@@ -918,6 +918,7 @@ pub fn check_expressions(
         judge.spent_rule(node, &children);
         judge.promise_rules(node, &children);
         judge.made_rules(node, &children);
+        judge.flag_rule(node, &children);
         let operates = matches!(
             node.kind(),
             NodeKind::BinaryExpr

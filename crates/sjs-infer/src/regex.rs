@@ -191,6 +191,62 @@ impl Typer<'_> {
         Some(taken)
     }
 
+    /// E002 for what depends on a flag the regex does not have (SPEC.md §2):
+    /// `text.matchAll(regex)` and `text.replaceAll(regex, …)` without `g`, which
+    /// throw, and `regex.lastIndex`, which only `g` and `y` ever move.
+    pub(crate) fn flag_rule(&mut self, node: NodeRef<'_>, children: &[Element<'_>]) {
+        let target = match (node.kind(), children.first()) {
+            (NodeKind::CallExpr, Some(Element::Node(callee))) => *callee,
+            _ => node,
+        };
+        if target.kind() != NodeKind::MemberExpr {
+            return;
+        }
+        let (key, at) = self.key_of(target);
+        let calls = node.kind() == NodeKind::CallExpr;
+        let all = calls && ["matchAll", "replaceAll"].contains(&key.as_str());
+        // An assignment to `lastIndex` is removed (E133): that is its finding.
+        let written = node.parent().is_some_and(|parent| {
+            parent.kind() == NodeKind::AssignExpr
+                && parent.span().byte_start == node.span().byte_start
+        });
+        if !all && (calls || written || key != "lastIndex") {
+            return;
+        }
+        let Some((receiver, _)) = self.receiver(target, false) else {
+            return;
+        };
+        // The regex: what the method of a string is passed, or what is read from.
+        let passed = arguments(children).first().copied();
+        let (regex, at) = if all {
+            let text = self.members_of(receiver);
+            let of_text = text.iter().all(|member| is_string(self.types.get(*member)));
+            let pattern = passed.filter(|_| of_text);
+            let at = pattern.as_ref().map_or(at, element_span_of);
+            (pattern.and_then(|pattern| self.type_of(pattern)), at)
+        } else {
+            (Some(receiver), at)
+        };
+        let needed = if all { "g" } else { "gy" };
+        let lacking = regex.into_iter().flat_map(|regex| self.members_of(regex));
+        let lacking = lacking.filter_map(|member| self.regex_parts(member));
+        let mut lacking = lacking.map(|(_, _, flags)| flags);
+        let Some(flags) = lacking.find(|flags| !flags.contains(|flag| needed.contains(flag)))
+        else {
+            return;
+        };
+        let message = if all {
+            format!(
+                "`{key}` takes a regex with the `g` flag, and this one has `{flags}`: it throws without it (SPEC.md §2)"
+            )
+        } else {
+            format!(
+                "`lastIndex` is read of a regex with the flags `{flags}`: only `g` and `y` move it (SPEC.md §2)"
+            )
+        };
+        self.report(true, Code::E002, at, message);
+    }
+
     /// The type of `Intl.name(…)`: what `ambient/intl.toml` says a function of `Intl`
     /// gives.
     pub(crate) fn intl_static(&mut self, name: &str) -> Option<TypeId> {

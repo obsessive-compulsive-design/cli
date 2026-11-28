@@ -166,6 +166,7 @@ fn a_regex_literal_carries_its_groups_and_its_flags() {
             "E133 @7:11 RegExp(\"a\")",
             "E125 @8:80 groups.b",
             "E125 @8:91 one",
+            "E002 @10:28 plain",
             "E136 @10:52 extra",
             "E138 @11:45 /",
             "E137 @12:17 nope",

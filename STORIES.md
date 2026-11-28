@@ -4077,7 +4077,24 @@ message suggests `at(-1)`); a non-mutating call between proof and read keeps it.
 1` keeps int32 only inside the US-115 loop form.
 
 #### US-117 Regex flag-dependent checks and match typing
-§2, E002, §6.1 · After: US-098, US-111 · Size: S · M2
+§2, E002, §6.1 · After: US-098, US-111 · Size: S · M2 · **Status: complete** (2026-11-28)
+
+> Delivered in `sjs-infer` (`regex.rs`: `flag_rule`, called from
+> `check_expressions`). Tests: `crates/sjs-infer/tests/regex_flags.rs`; fixtures
+> under `tests/conformance/02-lexical/E002`. The type of a match, with `m[0]` a
+> `string`, each group `string | undefined` and `null` to be told apart first
+> (E137), was there from US-098 and US-111: this story tests it and adds the flags.
+> **Decisions:** (1) the flags are part of the type of a regex (US-098), so they
+> go with it through a `const`, a parameter and a union; a use is refused when
+> any regex it may be lacks the flag; (2) `text.matchAll(regex)` and
+> `text.replaceAll(regex, …)` need `g` (`y` is not enough), E002 at the regex
+> passed; they are judged when the receiver is a string and the argument a regex
+> whose flags are known; `split`, `replace`, `match`, `search` and `test` take any
+> regex; (3) `regex.lastIndex` read of a regex with neither `g` nor `y` is E002 at
+> the key; an assignment to it stays E133 alone; (4) a group past those the regex
+> has is E137, as any key a shape lacks.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `matchAll`/`replaceAll` with a regex lacking `g` and `lastIndex` reads on a regex
