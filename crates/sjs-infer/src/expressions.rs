@@ -276,7 +276,15 @@ impl<'a> Typer<'a> {
 
     /// What typing found: E125 for each template filled with what is no text.
     #[must_use]
-    pub fn finish(self) -> Diagnostics {
+    pub fn finish(mut self) -> Diagnostics {
+        // Of what is read from a caught value that may be anything, E131 is the one
+        // finding: not also what the read of an `unknown` is.
+        let caught = std::mem::take(&mut self.narrowing.caught);
+        self.diagnostics.retain(|found| {
+            let (start, end) = (found.span.byte_start, found.span.byte_end);
+            let within = |range: &(usize, usize)| range.0 <= start && end <= range.1;
+            found.code == Code::E131 || !caught.iter().any(within)
+        });
         self.diagnostics
     }
 
@@ -305,6 +313,12 @@ impl<'a> Typer<'a> {
         match (declaration, text) {
             _ if local.is_some() => local,
             (Some(declaration), _) if self.json.contains(&declaration) => Some(TypeId::UNKNOWN),
+            // What a `catch` binds may be anything at all (SPEC.md §3.6).
+            (Some(declaration), _)
+                if self.bindings.declarations[declaration].kind == sjs_bind::DeclKind::Catch =>
+            {
+                Some(TypeId::UNKNOWN)
+            }
             (Some(declaration), _) => self.facts.declarations.get(&declaration).copied(),
             (None, "undefined") => Some(TypeId::UNDEFINED),
             (None, "NaN" | "Infinity") => Some(TypeId::NUMBER),
@@ -919,6 +933,8 @@ pub fn check_expressions(
         judge.promise_rules(node, &children);
         judge.made_rules(node, &children);
         judge.flag_rule(node, &children);
+        judge.throw_rule(node, &children);
+        judge.caught_rule(node, &children);
         let operates = matches!(
             node.kind(),
             NodeKind::BinaryExpr

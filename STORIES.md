@@ -4106,7 +4106,29 @@ message suggests `at(-1)`); a non-mutating call between proof and read keeps it.
 through a function parameter; `split` with `g` (fine); a `y` regex with `matchAll` (E002).
 
 #### US-118 Errors and the result-object pattern
-§3.6, E130, E131 · After: US-111, US-092 · Size: S · M2
+§3.6, E130, E131 · After: US-111, US-092 · Size: S · M2 · **Status: complete** (2026-11-28)
+
+> Delivered in `sjs-infer` (`errors.rs`: `throw_rule`, `caught_rule`, with changes
+> to `expressions.rs`). Tests: `crates/sjs-infer/tests/errors.rs`; fixtures under
+> `tests/conformance/03-errors` (the result pattern end to end in `pass/errors.js`
+> and `E103/result-not-handled.js`).
+> **Decisions:** (1) what a `catch` binds is `unknown`; `instanceof` and `typeof`
+> narrow it as they do any `unknown` (US-111), so `e.message` is a `string` after
+> `e instanceof Error`; (2) E130 is for a `throw` of a value some member of whose
+> type is known to be no `Error` and no class under it; what may be anything
+> (`unknown`, a type parameter) is thrown on as it is, which is how a caught value
+> is rethrown, and what has no type yet is not judged; (3) E131 is for `e.key`,
+> `e[key]`, `e?.key` and `e(…)` on a caught name that is still `unknown`, at the
+> name; it is the one finding for that read: the E137, E139 or E121 an `unknown`
+> gets elsewhere is left out; a copy of it (`const c = e`) is an `unknown` like
+> another; (4) the result pattern needs nothing new: the two shapes are told apart
+> by `ok` (US-111) and a `switch` on it is exhaustive or E103 (US-114).
+> **Limit found:** a function that passes its parameter straight on as an argument
+> of another (`f(text)` inside `g(text)`) leaves both untyped today, and so
+> unjudged; the tests and fixtures build the argument instead. This is an
+> inference gap older than this story.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `throw x` where `x` is not an `Error` (or subclass or union of such) is `E130`; `catch

@@ -104,6 +104,8 @@ pub(crate) struct Narrowing<'t> {
     pub(crate) captured: BTreeSet<usize>,
     /// What each comparison tells of an index or of a length, by its bytes.
     pub(crate) orders: BTreeMap<Range, Vec<Fact>>,
+    /// The reads from a caught value refused (E131): the bytes of each.
+    pub(crate) caught: Vec<Range>,
     /// The reads of an array already refused (E124), by their bytes.
     pub(crate) refused: BTreeSet<Range>,
     /// What is proven of an index into an array at each node, by function.
@@ -392,6 +394,19 @@ fn asked_in<'t>(node: NodeRef<'t>, parts: &[Element<'t>]) -> Vec<Element<'t>> {
     bare
 }
 
+/// Makes each `const` that is an arrow the predicate that arrow is: it is the
+/// function the `const` names.
+fn name_arrows<'t>(
+    consts: &BTreeMap<usize, Element<'t>>,
+    arrows: &BTreeMap<usize, Predicate<'t>>,
+    predicates: &mut BTreeMap<usize, Predicate<'t>>,
+) {
+    for (declared, value) in consts {
+        let arrow = arrows.get(&crate::expressions::element_span_of(value).byte_start);
+        predicates.extend(arrow.map(|arrow| (*declared, arrow.clone())));
+    }
+}
+
 impl<'t> Narrowing<'t> {
     /// Reads the tests of a file, and what it assigns to.
     pub(crate) fn new(
@@ -477,21 +492,18 @@ impl<'t> Narrowing<'t> {
                 _ => {}
             }
         }
-        // A `const` that is an arrow is the function it names.
-        for (declared, value) in &reader.consts {
-            let arrow = arrows.get(&crate::expressions::element_span_of(value).byte_start);
-            predicates.extend(arrow.map(|arrow| (*declared, arrow.clone())));
-        }
+        name_arrows(&reader.consts, &arrows, &mut predicates);
         let orders = orders_of(&reader.names, &testing);
         let (mut tests, cases, calls) = reader.read(testing, truths);
         told_by_calls(&reader.names, &predicates, &calls, &mut tests);
-        let all = tests.values().flatten();
         Self {
             predicates,
             arrows,
             depth: 0,
             spent: Vec::new(),
-            tested: all.map(|test| test.path.clone()).collect(),
+            tested: (tests.values().flatten())
+                .map(|test| test.path.clone())
+                .collect(),
             tests,
             cases,
             assigned: reader.assigned,
@@ -500,6 +512,7 @@ impl<'t> Narrowing<'t> {
             orders,
             proofs: BTreeMap::new(),
             refused: BTreeSet::new(),
+            caught: Vec::new(),
             flows: BTreeMap::new(),
             states: BTreeMap::new(),
         }
@@ -736,7 +749,7 @@ impl<'a> Typer<'a> {
     }
 
     /// Whether the class `class` is `base`, or extends it however far up.
-    fn extends(&self, class: ClassId, base: ClassId) -> bool {
+    pub(crate) fn extends(&self, class: ClassId, base: ClassId) -> bool {
         let above = |class: &ClassId| self.facts.superclass.get(class).copied();
         let mut line = std::iter::successors(Some(class), above).take(256);
         line.any(|class| class == base)
