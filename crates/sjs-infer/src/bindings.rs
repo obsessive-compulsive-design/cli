@@ -341,6 +341,20 @@ pub(crate) fn empty_collection(typer: &Typer<'_>, value: &Element<'_>) -> Option
 /// else an array, mutated or not as its binding is; any other array is mutated when
 /// its binding is.
 fn held(typer: &mut Typer<'_>, value: Element<'_>, holder: &Holder<'_, '_>) -> Option<TypeId> {
+    // What `Object.freeze` returns is what it is passed, held as that is.
+    let frozen = match value {
+        Element::Node(call) => typer.freezes(call),
+        Element::Token(_) => None,
+    };
+    held_as_written(typer, frozen.unwrap_or(value), holder)
+}
+
+/// [`held`] for a value as it is written.
+fn held_as_written(
+    typer: &mut Typer<'_>,
+    value: Element<'_>,
+    holder: &Holder<'_, '_>,
+) -> Option<TypeId> {
     let empty = empty_collection(typer, &value).map(|empty| match empty {
         "[]" => Empty::Array,
         "new Map()" => Empty::Map,
@@ -788,10 +802,7 @@ pub fn infer_bindings(
     // What the file mutates, with what `facts` says is mutated from elsewhere.
     let uses = uses_of(source, tree, bindings);
     let outright: BTreeSet<usize> = uses.direct.union(&facts.mutated).copied().collect();
-    let parameter = |callee: usize, place: usize| {
-        let parameters = uses.functions.get(&callee);
-        parameters.and_then(|parameters| parameters.get(place).copied().flatten())
-    };
+    let parameter = |callee: usize, place: usize| uses.taking(callee, place);
     let mutated = settled(outright, &uses.calls, &parameter);
     // A binding written in a way that is not followed here has no type yet.
     let unfollowed = bindings.references.iter().filter(|reference| {

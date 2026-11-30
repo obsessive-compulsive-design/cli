@@ -96,7 +96,10 @@ fn forms() -> Vec<Form> {
         },
         Form {
             name: "literal",
-            setup: &["const onlyA = { a: 1 }", "const onlyB = { b: 2 }"],
+            setup: &[
+                "const onlyA = Object.freeze({ a: 1 })",
+                "const onlyB = Object.freeze({ b: 2 })",
+            ],
             subject: "flag ? \"a\" : \"b\"",
             plain: "subject === \"a\"",
             negated: "subject !== \"a\"",

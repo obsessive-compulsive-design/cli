@@ -1,6 +1,6 @@
 // A key every member has, a literal key, `?.` on a value that may be absent, and
 // the keys of a shape: no diagnostic.
-const box = { width: 1, height: 2, tag: "box" }
+const box = Object.freeze({ width: 1, height: 2, tag: "box" })
 
 const key = "height"
 

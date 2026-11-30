@@ -50,6 +50,46 @@ pub(crate) struct Uses<'t> {
     pub functions: BTreeMap<usize, Vec<Option<usize>>>,
     /// A binding passed by name: the argument, the function called, the place.
     pub calls: Vec<(usize, usize, usize)>,
+    /// A function passed to a function: the function called, the place, and the
+    /// parameters of what is passed there, an arrow's or those of a function by name.
+    pub handed: Vec<(usize, usize, Handed)>,
+}
+
+/// A function passed as an argument.
+pub(crate) enum Handed {
+    /// An arrow written there, with its parameters.
+    Arrow(Vec<Option<usize>>),
+    /// A function by its name.
+    Named(usize),
+}
+
+impl Uses<'_> {
+    /// The parameters that may take what is passed at `place` of a call of
+    /// `callee`: that of the function it names; and, when it is a parameter that is
+    /// itself called, that of each function passed for it.
+    pub(crate) fn taking(&self, callee: usize, place: usize) -> Vec<usize> {
+        let at = |parameters: &Vec<Option<usize>>| parameters.get(place).copied().flatten();
+        let own = self.functions.get(&callee).and_then(at);
+        // The function `callee` is a parameter of, and where.
+        let owners = self.functions.iter().filter_map(|(function, parameters)| {
+            let index = parameters
+                .iter()
+                .position(|parameter| *parameter == Some(callee));
+            index.map(|index| (*function, index))
+        });
+        let mut taking: Vec<usize> = own.into_iter().collect();
+        for (function, index) in owners {
+            let handed = self
+                .handed
+                .iter()
+                .filter(|(to, place, _)| (*to, *place) == (function, index));
+            taking.extend(handed.filter_map(|(_, _, handed)| match handed {
+                Handed::Arrow(parameters) => at(parameters),
+                Handed::Named(named) => self.functions.get(named).and_then(at),
+            }));
+        }
+        taking
+    }
 }
 
 /// The arguments of a call: what is between its parentheses, commas apart.
@@ -109,14 +149,46 @@ impl<'t> Collector<'_, 't> {
             .collect()
     }
 
+    /// The bindings an argument may be: a name, or the names a `?:`, a `??` or
+    /// parentheses choose among.
+    fn names_in(&self, argument: &Element<'t>, names: &mut Vec<usize>) {
+        names.extend(self.named(Some(argument)));
+        let Element::Node(node) = argument else {
+            return;
+        };
+        let parts: Vec<Element<'t>> = node.children().collect();
+        let chosen: &[usize] = match (node.kind(), punct(parts.get(1))) {
+            (NodeKind::ParenExpr, _) => &[1],
+            (NodeKind::CondExpr, _) => &[2, 4],
+            (NodeKind::BinaryExpr, Some(Punct::QuestionQuestion)) => &[0, 2],
+            _ => &[],
+        };
+        for part in chosen.iter().filter_map(|at| parts.get(*at)) {
+            self.names_in(part, names);
+        }
+    }
+
     fn call(&mut self, children: &[Element<'t>]) {
         let passed = arguments(children);
         if let Some(callee) = self.named(children.first()) {
             for (place, argument) in passed.iter().enumerate() {
-                let argument = self.named(Some(argument));
+                // Each binding the argument may be: one name, or one of several.
+                let mut names = Vec::new();
+                self.names_in(argument, &mut names);
+                let calls = names.iter().map(|&argument| (argument, callee, place));
+                self.uses.calls.extend(calls);
+                // A function passed on: one by name, or an arrow, which alone of
+                // what is written there has parameters.
+                let arrow = match argument {
+                    Element::Node(arrow) => {
+                        let parts: Vec<Element<'t>> = arrow.children().collect();
+                        Some(Handed::Arrow(self.parameters(&parts)))
+                    }
+                    Element::Token(_) => self.named(Some(argument)).map(Handed::Named),
+                };
                 self.uses
-                    .calls
-                    .extend(argument.map(|argument| (argument, callee, place)));
+                    .handed
+                    .extend(arrow.map(|handed| (callee, place, handed)));
             }
         }
         // `name.method(…)`.
@@ -242,17 +314,18 @@ pub(crate) fn uses_of<'t>(
 
 /// Every mutated binding, given the ones mutated outright: a binding passed to a
 /// parameter that is mutated is mutated too, and so on until nothing is added.
-/// `parameter` is the parameter at a place of a function.
+/// `parameter` gives the parameters that may take what is passed at a place of a
+/// function.
 pub(crate) fn settled<Id: Ord + Copy>(
     mut mutated: BTreeSet<Id>,
     calls: &[(Id, Id, usize)],
-    parameter: &dyn Fn(Id, usize) -> Option<Id>,
+    parameter: &dyn Fn(Id, usize) -> Vec<Id>,
 ) -> BTreeSet<Id> {
     loop {
         let before = mutated.len();
         for &(argument, callee, place) in calls {
             let taken = parameter(callee, place);
-            if taken.is_some_and(|taken| mutated.contains(&taken)) {
+            if taken.iter().any(|taken| mutated.contains(taken)) {
                 mutated.insert(argument);
             }
         }

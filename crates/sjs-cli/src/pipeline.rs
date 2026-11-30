@@ -68,6 +68,11 @@ pub fn check_files(files: &[InputFile]) -> Diagnostics {
                     let found_typed =
                         sjs_infer::check_expressions(&source, &tree, &bindings, &facts, &mut types);
                     diagnostics.extend(found_typed.iter().cloned());
+                    // The style finding of what is never mutated and never frozen
+                    // (US-119): S020, which no tool applies.
+                    let candidates =
+                        sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, &mut types);
+                    diagnostics.extend(candidates.iter().cloned());
                 }
             }
         }

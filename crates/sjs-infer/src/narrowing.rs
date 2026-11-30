@@ -104,6 +104,8 @@ pub(crate) struct Narrowing<'t> {
     pub(crate) captured: BTreeSet<usize>,
     /// What each comparison tells of an index or of a length, by its bytes.
     pub(crate) orders: BTreeMap<Range, Vec<Fact>>,
+    /// What the file freezes (US-119).
+    pub(crate) frozen: crate::frozen::Frozen,
     /// The reads from a caught value refused (E131): the bytes of each.
     pub(crate) caught: Vec<Range>,
     /// The reads of an array already refused (E124), by their bytes.
@@ -169,7 +171,7 @@ impl Names<'_> {
     }
 
     /// The declaration a place is reached from: the first name written in it.
-    fn root(&self, place: NodeRef<'_>) -> Option<usize> {
+    pub(crate) fn root(&self, place: NodeRef<'_>) -> Option<usize> {
         let mut names = place.tokens().iter();
         let first = names.find(|token| token.kind == TokenKind::Ident);
         first.and_then(|first| self.declared(first.span.byte_start))
@@ -513,6 +515,7 @@ impl<'t> Narrowing<'t> {
             proofs: BTreeMap::new(),
             refused: BTreeSet::new(),
             caught: Vec::new(),
+            frozen: crate::frozen::Frozen::default(),
             flows: BTreeMap::new(),
             states: BTreeMap::new(),
         }

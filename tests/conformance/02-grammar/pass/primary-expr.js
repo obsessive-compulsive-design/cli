@@ -9,11 +9,11 @@ class A {
   }
 }
 
-const a = [1, "s", true, undefined, 2n, /re/v]
+const a = Object.freeze([1, "s", true, undefined, 2n, /re/v])
 
 const b = a
 
-const c = { k: 1 }
+const c = Object.freeze({ k: 1 })
 
 const d = (x) => x
 

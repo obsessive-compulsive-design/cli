@@ -25,6 +25,6 @@ export function shout(flag) {
 }
 
 export function words(flag) {
-  const mixed = [flag ? "a" : 1, "b"]
+  const mixed = Object.freeze([flag ? "a" : 1, "b"])
   return mixed.filter(isString).map((word) => word.toUpperCase())
 }

@@ -2,9 +2,9 @@
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test narrowing
 const isIt = (value, wanted) => value === wanted
 
-const onlyA = { a: 1 }
+const onlyA = Object.freeze({ a: 1 })
 
-const onlyB = { b: 2 }
+const onlyB = Object.freeze({ b: 2 })
 
 export function inIf(flag) {
   const subject = flag ? "a" : "b"

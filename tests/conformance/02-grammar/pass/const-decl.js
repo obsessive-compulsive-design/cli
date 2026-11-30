@@ -1,9 +1,9 @@
 // ConstDecl: a name, an object pattern and an array pattern, each initialised.
 import { f } from "./names.js"
 
-const o = { a: 1, b: 2 }
+const o = Object.freeze({ a: 1, b: 2 })
 
-const xs = [1, 2]
+const xs = Object.freeze([1, 2])
 
 const a = 1
 

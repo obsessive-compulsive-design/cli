@@ -4,7 +4,7 @@ const ages = new Map([["ada", 36]])
 
 ages.set("alan", 41)
 
-const key = { id: 1 }
+const key = Object.freeze({ id: 1 })
 
 const seen = new WeakMap([[key, true]])
 

@@ -1,6 +1,6 @@
 // The methods of an array are typed from what it holds, callbacks included; `at`
 // may find nothing; a dictionary is made by `Object.fromEntries`: no diagnostic.
-const sizes = [10, 9, 1]
+const sizes = Object.freeze([10, 9, 1])
 
 export const total = sizes
   .filter((size) => size > 1)
@@ -13,7 +13,7 @@ export const found = [sizes.indexOf(9), sizes.indexOf(9.5)]
 
 export const flat = [[1], [2, 3]].flat().join(",")
 
-const shape = { low: 1, high: 2 }
+const shape = Object.freeze({ low: 1, high: 2 })
 
 export const byKey = Object.fromEntries(Object.entries(shape))
 

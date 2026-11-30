@@ -1,5 +1,5 @@
 // A shape, `undefined` and a union of the two spread: no diagnostic.
-const base = { size: 0 }
+const base = Object.freeze({ size: 0 })
 
 let maybe = undefined
 

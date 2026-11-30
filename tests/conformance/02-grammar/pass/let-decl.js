@@ -1,7 +1,7 @@
 // LetDecl: always with an initializer.
-const o = { a: 1 }
+const o = Object.freeze({ a: 1 })
 
-const xs = [1]
+const xs = Object.freeze([1])
 
 let a = 1
 

@@ -147,10 +147,9 @@ fn mutated_anywhere(
             (canonical(at, argument), canonical(at, callee), place)
         }));
     }
-    let parameter = |(at, callee): (usize, usize), place: usize| {
-        let parameters = uses[at].functions.get(&callee);
-        let taken = parameters.and_then(|parameters| parameters.get(place).copied().flatten());
-        taken.map(|taken| (at, taken))
+    let parameter = |(at, callee): (usize, usize), place: usize| -> Vec<(usize, usize)> {
+        let taking = uses[at].taking(callee, place);
+        taking.into_iter().map(|taken| (at, taken)).collect()
     };
     settled(outright, &calls, &parameter)
 }

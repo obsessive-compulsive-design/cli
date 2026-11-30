@@ -27,7 +27,7 @@ export function first(values) {
 }
 
 export function both() {
-  const pair = [1.5, "a"]
+  const pair = Object.freeze([1.5, "a"])
   const [size, name] = pair
   return pair[0] + size + name.length
 }

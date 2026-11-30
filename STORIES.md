@@ -4142,7 +4142,44 @@ e` where `e` was narrowed to `string` is E130; a user class not extending `Error
 E130.
 
 #### US-119 Mutability, `Object.freeze`, S020
-§3.4, E122, S020 · After: US-087, US-095 · Size: M · M2
+§3.4, E122, S020 · After: US-087, US-095 · Size: M · M2 · **Status: complete** (2026-11-28)
+
+> Delivered in `sjs-infer` (`frozen.rs`: `frozen_rule` in `check_expressions`, and
+> the new entry point `freeze_candidates`; changes to `mutation.rs`, `bindings.rs`
+> and `program.rs`), called from the CLI pipeline. Tests:
+> `crates/sjs-infer/tests/frozen.rs`; fixtures under
+> `tests/conformance/03-mutability`.
+> **Decisions:** (1) frozen is a fact of a binding along the control flow, not a
+> part of its type: the type `Object.freeze(x)` gives is the type of `x`, and a
+> `const` given `Object.freeze(<literal>)` holds the literal as it would unfrozen
+> (its literal types, a tuple); a binding is frozen from the `Object.freeze(name)`
+> that names it, or from being given what `Object.freeze` returns or what a
+> frozen binding holds, on some way to the write; a function sees as frozen what
+> is declared outside it and frozen anywhere; (2) E122 is for `x.key = v`,
+> `x[i] = v` (any assignment, `++` and `--`) on a frozen `x`, at the place; for a
+> method that changes a frozen array (`push`, `sort`, …), at the method; for a
+> frozen name passed to a parameter the function mutates, at the argument; and
+> for `this.key = v` in a method or an accessor of a class an instance of which
+> is frozen, its constructor aside; (3) the freeze is shallow: `x.inner.key = v`
+> and `x.items.push(v)` are not refused, a spread copy is not frozen, and a
+> frozen `Map` or `Set` is still filled (a freeze does not keep them);
+> `Object.isFrozen` tells nothing; (4) S020 is for a `const` name given an object
+> or an array literal that is not mutated (US-087, whole-program), not written
+> through however deep (a `push` on a nested array counts), never frozen and not
+> exported: what another module does with an export is not seen by the pass that
+> reports it; the finding is at the literal and carries
+> `Object.freeze(<literal>)` as its replacement, which no tool applies
+> (`is_hand_edit`); it is reported by `freeze_candidates`, apart from
+> `check_expressions`, as a style finding is; (5) an argument that is one of
+> several bindings (`c ? a : b`, `a ?? b`, in parentheses) marks each mutated when
+> the parameter is, and a parameter that is called is mutated at a place when a
+> function passed for it (an arrow, or one by name) mutates its parameter there.
+> **Fixtures changed:** 24 fixtures had a `const` literal that is now a
+> candidate; each is wrapped in `Object.freeze(…)` (the matrix of US-111 through
+> its generator), and `02-grammar/pass/object-lit.js` was laid out anew by the
+> formatter.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `Object.freeze(x)` returns the (shallow) frozen type and freezes `x` along the flow;

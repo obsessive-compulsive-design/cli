@@ -934,6 +934,7 @@ pub fn check_expressions(
         judge.made_rules(node, &children);
         judge.flag_rule(node, &children);
         judge.throw_rule(node, &children);
+        judge.frozen_rule(node, &children);
         judge.caught_rule(node, &children);
         let operates = matches!(
             node.kind(),
