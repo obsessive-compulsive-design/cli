@@ -365,6 +365,15 @@ impl Typer<'_> {
         }
     }
 
+    /// Whether a declaration is exported: where it is declared, or in a list. What
+    /// another module does with it is not seen from this one.
+    pub(crate) fn is_exported(&self, declared: usize) -> bool {
+        let mut uses = self.bindings.references.iter();
+        let listed =
+            uses.any(|reference| reference.export && reference.declaration == Some(declared));
+        self.bindings.declarations[declared].exported || listed
+    }
+
     /// S020 for a `const` given an object or an array literal that is never mutated
     /// and never frozen.
     fn candidate_rule(&mut self, node: NodeRef<'_>, children: &[Element<'_>]) {
@@ -386,13 +395,7 @@ impl Typer<'_> {
         let Some((literal, declared)) = literal.zip(declared) else {
             return;
         };
-        // What another module does with what this one exports is not seen here.
-        let exported = self.bindings.declarations[declared].exported
-            || self
-                .bindings
-                .references
-                .iter()
-                .any(|reference| reference.export && reference.declaration == Some(declared));
+        let exported = self.is_exported(declared);
         let touched = exported
             || self.facts.mutated.contains(&declared)
             || told.written.contains(&declared)

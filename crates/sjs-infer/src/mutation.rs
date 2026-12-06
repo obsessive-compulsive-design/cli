@@ -50,6 +50,9 @@ pub(crate) struct Uses<'t> {
     pub functions: BTreeMap<usize, Vec<Option<usize>>>,
     /// A binding passed by name: the argument, the function called, the place.
     pub calls: Vec<(usize, usize, usize)>,
+    /// The keys of what each declaration holds that are assigned `undefined` by
+    /// name: `name.key = undefined`, which is how a key is emptied (SPEC.md §12).
+    pub cleared: BTreeMap<usize, BTreeSet<String>>,
     /// A function passed to a function: the function called, the place, and the
     /// parameters of what is passed there, an arrow's or those of a function by name.
     pub handed: Vec<(usize, usize, Handed)>,
@@ -265,6 +268,19 @@ impl<'t> Collector<'_, 't> {
                     });
                     let plain = punct(children.get(1)) == Some(Punct::Eq);
                     let value = children.last().copied().filter(|_| plain);
+                    // `name.key = undefined`.
+                    let emptied = value.filter(|value| {
+                        let span = crate::expressions::element_span_of(value);
+                        self.source.slice(&span) == Some("undefined")
+                    });
+                    let keyed = into.filter(|target| target.kind() == NodeKind::MemberExpr);
+                    let keyed = keyed.filter(|target| target.tokens().len() == 3);
+                    let key = keyed.and_then(|target| target.tokens().last());
+                    let key = key.and_then(|key| self.source.slice(&key.span));
+                    if let Some(((object, key), _)) = object.zip(key).zip(emptied) {
+                        let cleared = self.uses.cleared.entry(object).or_default();
+                        cleared.insert(key.to_owned());
+                    }
                     if let Some((holder, value)) = holder.zip(value) {
                         let fills = self.uses.fills.entry(holder).or_default();
                         fills.push(Fill::Elements(vec![value]));

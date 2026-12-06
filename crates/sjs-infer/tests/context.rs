@@ -222,10 +222,14 @@ fn a_use_the_expectation_cannot_support_names_where_it_comes_from() {
         "what is read from is no name: nothing says where it comes from"
     );
     let parameter = "const get = (o) => o.missing\nexport const g = get({ k: 1 })\n";
-    assert_eq!(found(parameter), ["E137 @1:22 missing"]);
+    assert_eq!(
+        found(parameter),
+        ["E137 @1:22 missing", "E101 @2:24 k"],
+        "and the key passed is one the function never reads (US-120)"
+    );
     assert_eq!(
         related(parameter),
-        [["2:22 passed a `{ k: int32 }` here"]],
+        [vec!["2:22 passed a `{ k: int32 }` here"], Vec::new()],
         "a parameter of a function declared by name: its calls"
     );
 }

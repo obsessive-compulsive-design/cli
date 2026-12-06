@@ -46,6 +46,7 @@ mod conditions;
 mod context;
 mod document;
 mod errors;
+mod excess;
 mod exhaustive;
 mod expressions;
 mod frozen;

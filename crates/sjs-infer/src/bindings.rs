@@ -545,6 +545,32 @@ fn contributed(
     }
 }
 
+/// A type whose shapes hold `undefined` too at each of `keys`.
+fn emptied(typer: &mut Typer<'_>, id: TypeId, keys: &BTreeSet<String>) -> TypeId {
+    let mut members = Vec::new();
+    for member in typer.members_of(id) {
+        let ty = match typer.types().get(member).clone() {
+            Type::Object(properties) => {
+                let mut wider = Vec::new();
+                for property in properties {
+                    let clears = keys.contains(&property.key);
+                    let ty = if clears {
+                        typer.types_mut().union([property.ty, TypeId::UNDEFINED])
+                    } else {
+                        property.ty
+                    };
+                    // What is written to holds no literal type already.
+                    wider.push(Property { ty, ..property });
+                }
+                typer.types_mut().intern(Type::Object(wider))
+            }
+            _ => member,
+        };
+        members.push(ty);
+    }
+    typer.types_mut().union(members)
+}
+
 /// What every binding of the file is given.
 fn collected<'a, 't>(
     source: &'a SourceFile,
@@ -654,6 +680,8 @@ struct Inputs<'a, 't> {
     followed: &'a [usize],
     mutated: &'a BTreeSet<usize>,
     fills: &'a BTreeMap<usize, Vec<Fill<'t>>>,
+    /// The keys of what each declaration holds that are assigned `undefined`.
+    cleared: &'a BTreeMap<usize, BTreeSet<String>>,
     functions: &'a [Declared<'t>],
     calls: &'a [Call<'t>],
     classes: &'a [Class<'t>],
@@ -729,6 +757,13 @@ fn rounds(
                 (&known, unknown),
                 (&mut next, &mut partial),
             );
+        }
+        // A key that is assigned `undefined` holds it, or what it held (US-120).
+        for (&at, keys) in inputs.cleared {
+            let held = next.declarations.get(&at).copied();
+            let emptied = held.map(|held| emptied(&mut judge, held, keys));
+            next.declarations
+                .extend(emptied.map(|emptied| (at, emptied)));
         }
         judge.classes(inputs.classes, (&known, unknown), (&mut next, &mut partial));
         let all = 0..inputs.extent;
@@ -879,6 +914,7 @@ pub fn infer_bindings(
         followed: &followed,
         mutated: &mutated,
         fills: &uses.fills,
+        cleared: &uses.cleared,
         functions: &functions,
         calls: &calls,
         classes: &collected.classes,

@@ -4195,7 +4195,35 @@ function; **Decision:** a write through a nested array of a `const` object count
 mutation for S020; `Object.isFrozen(x)` does not narrow.
 
 #### US-120 Shape stability and excess properties
-§3.3, §4.5, E101, E129 · After: US-089, US-092 · Size: S · M2
+§3.3, §4.5, E101, E129 · After: US-089, US-092 · Size: S · M2 · **Status: complete** (2026-11-29)
+
+> Delivered in `sjs-infer` (`excess.rs`: `excess_rule`; `mutation.rs` and
+> `bindings.rs` for the emptied keys). Tests: `crates/sjs-infer/tests/excess.rs`;
+> fixtures under `tests/conformance/03-shapes/E101` and
+> `04-objects/E129/near-miss-emptied.js`.
+> **Decisions:** (1) E101 is for an object literal written as an argument of a
+> function called by its name, when every use of that parameter reads a key
+> (`p.key`, read or written) and the literal spells a key none of them names; it
+> is at the key, names the parameter and the function, and gives the read key
+> fewest single changes away as the likely typo; it is per receiver, so one shape
+> at two parameters is told at each the key that one never reads; (2) a parameter
+> that is used whole (returned, passed on, spread, asked its keys, read by a
+> computed key), a generic one, one never read and a pattern read every key: no
+> E101; so does a value passed by name, which may carry more; (3) a literal put
+> into an array by `push` or `unshift` is E101 for a key that nothing in the file
+> reads by that name (`x.key` or a pattern's key), unless the file asks the keys
+> of any value (`Object.keys`, `entries`, `values`, `JSON.stringify`) or the array
+> is exported; (4) E129 was complete for new keys on shapes and instances
+> (US-086, US-092); `name.key = undefined` is now how a key is emptied: the key of
+> what the binding or the parameter holds is then `T | undefined`, so the
+> assignment is taken and a read is told from `undefined`. **Limits:** the reads
+> of a key are those of one file (a key read only in a test file is seen for an
+> exported array by not judging it, and a parameter is read only in its
+> function); a field of a class instance holds `undefined` only when the class
+> body says so; a binding passed to a function that empties a key is not itself
+> widened.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `E101` when an object *literal* is passed directly to a parameter or stored in a typed
