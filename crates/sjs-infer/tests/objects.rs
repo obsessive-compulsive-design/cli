@@ -223,7 +223,7 @@ fn a_spread_takes_from_each_kind_of_value() {
     );
     assert_eq!(
         of("{ a: 1, ...s, ...raw }").1,
-        ["E138 @9:19 ...s", "E138 @9:25 ...raw"]
+        ["E138 @9:19 ...s", "E138 @9:28 raw"]
     );
     assert_eq!(
         of("{ ...w }").1,

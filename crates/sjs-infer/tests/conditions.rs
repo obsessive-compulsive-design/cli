@@ -116,7 +116,8 @@ fn a_value_that_may_be_false_is_not_asked_for_its_truth() {
         c.found,
         [
             "E102 @1:11",
-            "E102 @2:11",
+            // A use of an `unknown` is E138 (US-121).
+            "E138 @2:11",
             "E102 @3:11",
             "E102 @4:5 -> num !== 0"
         ]

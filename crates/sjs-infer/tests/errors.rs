@@ -116,7 +116,7 @@ fn what_is_caught_is_told_before_it_is_read() {
             "E131 @6:9",
             "E131 @7:5",
             "E131 @8:9",
-            "E137 @11:14",
+            "E138 @11:9",
             "E131 @12:5",
             "E138 @12:9"
         ],
@@ -132,8 +132,8 @@ fn what_is_caught_is_told_before_it_is_read() {
     // Once narrowed it is judged as what it is.
     assert_eq!(
         found("const raw = JSON.parse(\"1\")\nfunction f(run) {\n  try {\n    run(raw.message)\n  } catch (e) {\n    if (typeof e === \"string\") {\n      throw e\n    }\n    if (e instanceof Error) {\n      return e.nope\n    }\n  }\n  return \"\"\n}\nexport const r = f(() => 1)\n"),
-        ["E137 @4:13", "E130 @7:13", "E137 @10:16"],
-        "another `unknown` is E137 as before; a string is no `Error` to throw"
+        ["E138 @4:9", "E130 @7:13", "E137 @10:16"],
+        "another `unknown` is E138 (US-121); a string is no `Error` to throw"
     );
     // In a loop, what is caught anew is told anew.
     assert_eq!(

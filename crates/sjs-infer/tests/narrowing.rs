@@ -90,17 +90,18 @@ fn typeof_narrows_to_the_kind_and_removes_it() {
         "`typeof x === \"object\"` leaves `null`"
     );
     // Of what may be anything, the test says what it is when a type says that.
-    let text = "const x = JSON.parse(\"1\")\nconst a = typeof x === \"string\" ? x : \"\"\nconst b = typeof x === \"number\" ? x : 0\nconst c = typeof x === \"object\" ? x : 0\nconst d = typeof x === \"string\" ? 0 : x\nconst e = typeof x === \"bigint\" ? x : 0n\nconst g = typeof x === \"boolean\" ? x : false\nconst h = typeof x === \"undefined\" ? x : 0\n";
+    let text = "const x = JSON.parse(\"1\")\nconst a = typeof x === \"string\" ? x : \"\"\nconst b = typeof x === \"number\" ? x : 0\nconst c = typeof x === \"object\" ? x : 0\nconst d = typeof x === \"string\" ? 0 : x\nconst e = typeof x === \"bigint\" ? x : 0n\nconst g = typeof x === \"boolean\" ? x : false\nconst h = typeof x === \"undefined\" ? x : 0\nconst i = typeof x === \"function\" ? x : 0\n";
     assert_eq!(
-        types(text, &["a", "b", "c", "d", "e", "g", "h"]),
+        types(text, &["a", "b", "c", "d", "e", "g", "h", "i"]),
         [
             "string",
             "number",
-            "unknown",
+            "0 | { [key: string]: unknown } | null",
             "unknown",
             "bigint",
             "boolean",
-            "0 | undefined"
+            "0 | undefined",
+            "unknown"
         ]
     );
     // Only `typeof` asks the kind: `!flag` is no `typeof flag`.

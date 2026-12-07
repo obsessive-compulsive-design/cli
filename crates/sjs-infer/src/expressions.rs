@@ -167,6 +167,8 @@ pub struct Typer<'a> {
     pub(crate) origins: BTreeMap<usize, Vec<(Span, String)>>,
     /// What the conditions of the file tell of its names, and where.
     pub(crate) narrowing: Narrowing<'a>,
+    /// The uses of an `unknown` refused (E138).
+    pub(crate) open: Vec<crate::boundary::Opened>,
     diagnostics: Diagnostics,
 }
 
@@ -260,6 +262,7 @@ impl<'a> Typer<'a> {
             arrows: BTreeMap::new(),
             origins: BTreeMap::new(),
             narrowing,
+            open: Vec::new(),
             diagnostics: Diagnostics::new(),
         }
     }
@@ -280,11 +283,25 @@ impl<'a> Typer<'a> {
         // Of what is read from a caught value that may be anything, E131 is the one
         // finding: not also what the read of an `unknown` is.
         let caught = std::mem::take(&mut self.narrowing.caught);
+        // Of a use of an `unknown`, E138 is the one finding: not also what the
+        // operator, the read or the call says of it (SPEC.md §6.3).
+        let open = std::mem::take(&mut self.open);
+        let within = |span: &Span, range: &(usize, usize)| {
+            range.0 <= span.byte_start && span.byte_end <= range.1
+        };
         self.diagnostics.retain(|found| {
-            let (start, end) = (found.span.byte_start, found.span.byte_end);
-            let within = |range: &(usize, usize)| range.0 <= start && end <= range.1;
-            found.code == Code::E131 || !caught.iter().any(within)
+            let replaced = open.iter().any(|used| {
+                let beside = used.beside.iter().any(|range| within(&found.span, range));
+                within(&found.span, &used.around) && !beside
+            });
+            let read = caught.iter().any(|range| within(&found.span, range));
+            found.code == Code::E131 || !(read || replaced)
         });
+        for used in open {
+            if !caught.iter().any(|range| within(&used.found.span, range)) {
+                self.diagnostics.push(used.found);
+            }
+        }
         self.diagnostics
     }
 
@@ -982,6 +999,14 @@ pub fn check_expressions(
         }
     }
     judge.spent_report();
+    // What uses an `unknown` is asked last, when every expression has been judged:
+    // typing one here is never the first time it is typed.
+    let mut pending = vec![tree.root()];
+    while let Some(node) = pending.pop() {
+        let children: Vec<Element<'_>> = node.children().collect();
+        pending.extend(nodes(node));
+        judge.boundary_rule(node, &children);
+    }
     for &parameter in &facts.unconstrained {
         let declared = &bindings.declarations[parameter];
         let message = format!(

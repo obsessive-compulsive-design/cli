@@ -192,8 +192,8 @@ fn a_key_some_member_lacks_is_e137() {
     );
     assert_eq!(
         found("raw.k\n"),
-        ["E137 @1:5 k"],
-        "nor has `unknown`, until it is narrowed"
+        ["E138 @1:1 raw"],
+        "an `unknown` is told apart before it is read from"
     );
     assert_eq!(
         found("point.w\npoint3.w\npoint.z\n"),
@@ -397,7 +397,7 @@ fn a_write_needs_the_key_and_a_value_it_takes() {
     );
     assert_eq!(
         found("maybe.k = 1\nraw.k = 1\nmaybe?.k\n"),
-        ["E129 @1:7 k", "E129 @2:5 k"]
+        ["E129 @1:7 k", "E138 @2:1 raw"]
     );
     assert_eq!(
         found("one?.k\n;[one.k, one.missing] = [1, 2]\n"),

@@ -747,7 +747,7 @@ impl<'a> Typer<'a> {
         matches!(self.types.get(id), Type::Literal(_)) && self.may_be_false(id)
     }
 
-    fn is_open(&self, id: TypeId) -> bool {
+    pub(crate) fn is_open(&self, id: TypeId) -> bool {
         matches!(self.types.get(id), Type::Unknown | Type::Var(_))
     }
 
@@ -782,8 +782,12 @@ impl<'a> Typer<'a> {
                     // type says that.
                     let open = names.len() > 1;
                     let given = names.contains(&kind.as_str());
-                    let exact =
-                        primitive_named(kind).filter(|_| holds && member == TypeId::UNKNOWN);
+                    // An object that may be anything is a dictionary of what may be
+                    // anything, or `null` (SPEC.md §4.6).
+                    let object = (kind == "object").then(|| self.any_object());
+                    let exact = primitive_named(kind)
+                        .or(object)
+                        .filter(|_| holds && member == TypeId::UNKNOWN);
                     let stays = if holds { given } else { open || !given };
                     kept.extend(stays.then_some(exact.unwrap_or(member)));
                 }
@@ -827,7 +831,8 @@ impl<'a> Typer<'a> {
                         element: TypeId::UNKNOWN,
                         mutated: false,
                     };
-                    let made = (holds && member == TypeId::UNKNOWN).then(|| self.types.intern(any));
+                    let anything = [TypeId::UNKNOWN, self.any_dictionary()].contains(&member);
+                    let made = (holds && anything).then(|| self.types.intern(any));
                     let stays = if holds { list || made.is_some() } else { !list };
                     kept.extend(stays.then_some(made.unwrap_or(member)));
                 }
@@ -849,13 +854,24 @@ impl<'a> Typer<'a> {
         kept.map_or(ty, |kept| self.types.union(kept))
     }
 
+    /// A dictionary of what may be anything.
+    fn any_dictionary(&mut self) -> TypeId {
+        self.types.intern(Type::Dictionary(TypeId::UNKNOWN))
+    }
+
+    /// What `typeof` calls an object, of what may be anything.
+    fn any_object(&mut self) -> TypeId {
+        let dictionary = self.any_dictionary();
+        self.types.union([dictionary, TypeId::NULL])
+    }
+
     /// What is left of `members` when they have, or have not, a key of their own.
     fn owning(&mut self, members: &[TypeId], key: &str, holds: bool) -> Vec<TypeId> {
         let mut kept = Vec::new();
         for &member in members {
             let shape = match self.types.get(member).clone() {
                 Type::Object(properties) => Some(properties),
-                Type::Unknown => Some(Vec::new()),
+                Type::Unknown | Type::Dictionary(TypeId::UNKNOWN) => Some(Vec::new()),
                 _ => None,
             };
             let has = shape

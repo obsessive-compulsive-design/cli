@@ -36,9 +36,12 @@
 //! ([`platform`]): what is passed to one is to be what it takes (E138). US-100 writes
 //! `types.json` ([`types_document`]): the type of every export, the same whatever order
 //! the modules were found in.
+//! US-121 holds the boundary of §6.3: an `unknown` is told apart, compared, stored or
+//! passed where anything is taken, and any other use of it is E138.
 
 mod ambient;
 mod bindings;
+mod boundary;
 mod builtins;
 mod classes;
 mod collections;

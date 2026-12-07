@@ -387,10 +387,10 @@ fn a_template_is_filled_with_text() {
             "E125 @12:4 hidden",
             "E125 @12:13 numbered",
             "E125 @12:24 neither",
-            "E125 @12:34 raw",
+            "E138 @12:34 raw",
             "E125 @13:13 [x]",
             "E125 @14:4 x ?? undefined",
-            "E125 @15:14 JSON.parse(x)",
+            "E138 @15:14 JSON.parse(x)",
         ],
         "`undefined`, an array, a class without a `toString()` that returns a string, `unknown`; a template in a template once"
     );

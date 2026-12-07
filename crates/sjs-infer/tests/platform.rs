@@ -385,7 +385,7 @@ fn the_globals_of_the_platform_are_typed_from_their_idl() {
     assert_eq!(c.of("bus"), "boolean");
     assert_eq!(
         found("const ws = new WebSocket(\"wss://x/\")\nws.addEventListener(\"message\", (event) => event.data.nope)\nws.addEventListener(\"message\", (event) => event.nope)\n"),
-        ["E137 @2:54 nope", "E133 @3:49 nope"],
+        ["E138 @2:43 event.data", "E133 @3:49 nope"],
         "the data of a message is `unknown`: nothing is read from it"
     );
     assert_eq!(c.of("e"), "[undefined, number, string]");

@@ -4238,7 +4238,33 @@ stored in an array of shapes (E101 applies); **Decision:** E101 is per receiver,
 shape used at two parameters reports at the one that never reads the key.
 
 #### US-121 Boundary narrowing of `unknown`
-§6.3, §5.1, §6.2 · After: US-113 · Size: S · M2
+§6.3, §5.1, §6.2 · After: US-113 · Size: S · M2 · **Status: complete** (2026-12-06)
+
+> Delivered in `crates/sjs-infer/src/boundary.rs` (the E138 rule) and
+> `narrowing.rs` (the dictionary). `typeof x === "object"` leaves an `unknown` as
+> `{ [key: string]: unknown } | null`; `Object.hasOwn(x, "k")` makes of that
+> dictionary, as of an `unknown`, a shape with `k: unknown`, and its false branch
+> leaves it as it was; `Array.isArray` makes an `unknown[]` of either. Any use of an
+> `unknown` but telling it apart, `===`/`!==`/`switch`, storing, or passing it where
+> anything is taken is E138 at the value, and is the one finding of that use: it
+> replaces the E137, E139, E129, E125, E102, E121, E119 and operator E138 that were
+> reported of an `unknown` before. Fixtures under `tests/conformance/06-ambient/`.
+> **Decisions:** (1) the rule runs after every other check, so that typing an
+> expression for it never hides another finding; (2) an argument is passed "where
+> anything is taken" when the parameter is `unknown` or generic by the callee's type;
+> a function of the ambient library that has no such type takes an `unknown` only
+> when it is one of a short list (`Array.isArray`, `Object.hasOwn`, `Object.is`,
+> `Object.freeze`, `Number.isNaN`/`isFinite`/`isInteger`/`isSafeInteger`,
+> `JSON.stringify`, `JSON.isRawJSON`, `structuredClone`, `Promise.resolve`,
+> `Array.of`, `console.*`), so `String(x)`, `Number(x)`, `Math.abs(x)`,
+> `Object.keys(x)`, `new Error(x)` and a string method are E138; (3) a read from
+> what a `catch` binds stays E131 alone; (4) only a dictionary of `unknown` becomes
+> a shape under `hasOwn`: one of known values keeps them.
+> **Limits:** a method of an ambient class instance whose table says it takes
+> anything (`date.toISOString(x)`) is not refused; `let n = x` followed by `n += 1`
+> leaves `n` untyped and is not reported; `"k" in x` is E000 from the parser alone.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `typeof x === "object" && x !== null` narrows `unknown` to a dictionary of `unknown`;
