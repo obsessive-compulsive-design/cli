@@ -4,7 +4,7 @@ const limit = 1
 
 {
   const limit = 2
-  limit
+  console.log(limit)
 }
 
 export const kept = limit

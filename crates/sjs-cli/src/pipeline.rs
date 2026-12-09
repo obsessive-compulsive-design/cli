@@ -53,6 +53,10 @@ pub fn check_files(files: &[InputFile]) -> Diagnostics {
                     // E109 for a `return` in a `finally`, E114 for a field a path
                     // through the constructor leaves unassigned.
                     diagnostics.extend(sjs_check::check_flow(&source, &tree));
+                    // What a statement and a comment say of themselves (US-123): E116
+                    // for a statement that does nothing, E132 for a comment that is
+                    // code.
+                    diagnostics.extend(sjs_check::check_statements(&source, &tree));
                     // What the expressions say of themselves (US-083): E100 for a
                     // `null` the program writes, E125 for a template filled with what
                     // is no text.
@@ -182,7 +186,7 @@ mod tests {
     fn each_invalid_file_reports_its_own_e000() {
         let diagnostics = check_files(&[
             file("bom.js", b"\xEF\xBB\xBFx"),
-            file("ok.js", b"undefined\n"),
+            file("ok.js", b"export const a = 1\n"),
             file("bad.js", b"a\xFF"),
         ]);
         let found: Vec<(&str, Code, Position)> = diagnostics

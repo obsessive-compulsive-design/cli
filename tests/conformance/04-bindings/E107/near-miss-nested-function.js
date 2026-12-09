@@ -16,10 +16,10 @@ export class Box {
 
 {
   const fetch = size
-  fetch
+  console.log(fetch)
 }
 
 {
   const fetch = 2
-  fetch
+  console.log(fetch)
 }

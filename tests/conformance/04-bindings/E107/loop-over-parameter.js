@@ -2,7 +2,7 @@
 // The loop is in the function whose parameter is `item`.
 export const each = (item, items) => {
   for (const item of items) {
-    item
+    console.log(item)
   }
   return item
 }

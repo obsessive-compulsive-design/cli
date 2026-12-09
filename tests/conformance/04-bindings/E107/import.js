@@ -4,7 +4,7 @@ import { size } from "./size.js"
 
 {
   const size = 2
-  size
+  console.log(size)
 }
 
 export const kept = size

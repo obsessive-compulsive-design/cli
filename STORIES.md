@@ -4313,7 +4313,32 @@ keeps the key absent.
 on one member; `Function` as a constructor; `eval` as a property name (`o.eval`, fine).
 
 #### US-123 Statement-level checks
-E116, E120, E132 · After: US-110 · Size: M · M2
+E116, E120, E132 · After: US-110 · Size: M · M2 · **Status: complete** (2026-12-08)
+
+> Delivered in `crates/sjs-check/src/statements.rs` (`check_statements`, run by the
+> pipeline after `check_flow`). E116 for an expression statement that is no call
+> (`f()`, `f?.()`), `new`, assignment, `await`, `yield`, update or `import()`, seen
+> through parentheses and `?.`; a string on a line of its own says that a module is
+> strict already. E132 for a comment that is no doc comment and whose text is code:
+> consecutive `//` lines joined (a blank line, code, or another kind of comment parts
+> them; a comment after code on its line stands alone), a block comment without its
+> ends and the `*` that leads each line. Fixtures under
+> `tests/conformance/08-correctness/`. E120 was delivered by US-088.
+> **Decisions:** (1) a short circuit or a conditional as a statement (`a && f()`,
+> `a ? f() : g()`) is E116: an `if` says it; (2) an empty pattern (`const {} = x`) is
+> E116, as US-029 put off to here; (3) the text of a comment is tried at the top of a
+> module and inside a function, so that `return`, `await` and `yield` parse; style
+> findings of the parse (a semicolon) do not unmake code; (4) a comment that parses
+> only as statements E116 would refuse is prose (`// (see above)`, `// [draft]`):
+> §8.1's "prose never qualifies" is read to win over its letter there.
+> **Limits:** an arrow, a template, or a literal of an array or an object at the
+> start of a line is E001 from the grammar before it is E116 (only the first
+> statement of a file can be one); a comment that holds part of a statement (a lone
+> `// }`) is not code. **Older tests changed:** five `04-bindings` fixtures used a
+> bare name as a use (now `console.log(name)`), `near-miss-patterns.js` lost its
+> `const {} = q`, and a pipeline unit test's valid file is now a declaration.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `E116` for an expression statement with no effect (bare identifier, literal, member
