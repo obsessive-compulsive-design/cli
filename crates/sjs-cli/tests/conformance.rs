@@ -5,7 +5,7 @@
 //! marked complete in STORIES.md, and a failure afterwards.
 
 use sjs_bind::Disk;
-use sjs_cli::pipeline::{check_files, check_graph, InputFile};
+use sjs_cli::pipeline::{check_files_with, check_graph, InputFile};
 use sjs_diag::{Code, Diagnostics};
 use sjs_testkit::conformance::{
     compare, discover, expectations_of, out_of_range, Finding, Fixture,
@@ -65,7 +65,12 @@ fn run_fixture(root: &Path, fixture: &Fixture) -> Vec<String> {
             bytes: f.bytes.clone(),
         })
         .collect();
-    let mut diagnostics = check_files(&inputs);
+    // A fixture that says `// flags: --ci` is checked as `--ci` checks (US-124).
+    let ci = fixture
+        .files
+        .iter()
+        .any(|file| String::from_utf8_lossy(&file.bytes).contains("// flags: --ci\n"));
+    let mut diagnostics = check_files_with(&inputs, ci);
     let directory = root.join(&fixture.name);
     if directory.is_dir() {
         let graph = check_graph(&Disk, &directory, &[directory.join(&fixture.root)]);

@@ -291,6 +291,14 @@ impl Typer<'_> {
         matches!(self.held(instance, name), Held::Method(_))
     }
 
+    /// What the `length` of a value of the type `instance` is, when it has one.
+    pub(crate) fn length_of(&mut self, instance: TypeId) -> Option<TypeId> {
+        match self.held(instance, "length") {
+            Held::Value(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
     /// Whether `element` is a name of the ambient library: one the file does not
     /// declare.
     pub(crate) fn is_global(&self, element: &Element<'_>) -> bool {

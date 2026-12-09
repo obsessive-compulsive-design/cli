@@ -25,9 +25,17 @@ pub struct InputFile {
     pub bytes: Vec<u8>,
 }
 
-/// Runs every pass that exists over `files` and collects their findings.
+/// Runs every pass that exists over `files` and collects their findings, as a local
+/// run has them: without what only `--ci` refuses.
 #[must_use]
 pub fn check_files(files: &[InputFile]) -> Diagnostics {
+    check_files_with(files, false)
+}
+
+/// Runs every pass that exists over `files` and collects their findings: under `ci`,
+/// with E302 for a focused test and E304 for a skip that does not say why.
+#[must_use]
+pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
     let mut diagnostics = Diagnostics::new();
     for file in files {
         match SourceFile::new(file.path.clone(), file.bytes.clone()) {
@@ -57,6 +65,9 @@ pub fn check_files(files: &[InputFile]) -> Diagnostics {
                     // for a statement that does nothing, E132 for a comment that is
                     // code.
                     diagnostics.extend(sjs_check::check_statements(&source, &tree));
+                    // What a test file says of its tests (US-124): E301 for a test
+                    // that asserts nothing, E302 and E304 under `--ci`.
+                    diagnostics.extend(sjs_check::check_tests(&source, &tree, &bindings, ci));
                     // What the expressions say of themselves (US-083): E100 for a
                     // `null` the program writes, E125 for a template filled with what
                     // is no text.

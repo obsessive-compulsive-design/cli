@@ -467,6 +467,10 @@ impl<'a> Typer<'a> {
     /// The type of a call: of a built-in by its name, of a method of a built-in
     /// value, or of what a name or an expression gives.
     fn called(&mut self, node: NodeRef<'_>, children: &[Element<'_>]) -> Option<TypeId> {
+        // A call of the test API, in a test file (SPEC.md §10.2).
+        if let Some(tested) = self.tested(node, children) {
+            return Some(tested);
+        }
         // `JSON.parse(…)`, of the global `JSON`: anything at all.
         let callee = children.first().map(element_span);
         let text = callee
@@ -954,6 +958,7 @@ pub fn check_expressions(
         judge.frozen_rule(node, &children);
         judge.excess_rule(node, &children);
         judge.caught_rule(node, &children);
+        judge.fake_rule(node, &children);
         let operates = matches!(
             node.kind(),
             NodeKind::BinaryExpr

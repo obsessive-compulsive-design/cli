@@ -1,8 +1,10 @@
-// A test file may assign a global, to put a fake in its place: no diagnostic.
+// A test file may assign a global, to put a fake of its type in its place: no diagnostic.
 const real = fetch
 
+const answer = () => Promise.resolve(new Response("fake"))
+
 const fake = () => {
-  fetch = undefined
+  fetch = answer
 }
 
 const restore = () => {

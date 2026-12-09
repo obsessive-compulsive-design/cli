@@ -9,12 +9,16 @@
 //!   `super()`, where the text has one before it (the binder judges the text).
 //!
 //! And what a statement and a comment say of themselves ([`check_statements`]): E116
-//! for a statement that does nothing, E132 for a comment that is code.
+//! for a statement that does nothing, E132 for a comment that is code. And what a
+//! test file says of its tests ([`check_tests`]): E301 for a test that asserts
+//! nothing, E302 and E304 under `--ci`.
 
 mod statements;
+mod tests;
 
 pub use sjs_bind::{graphs, Cfg, Edge, Node, ENTRY, EXIT, RAISE};
 pub use statements::check_statements;
+pub use tests::check_tests;
 
 use sjs_bind::{body_of, running};
 use sjs_diag::{Code, Diagnostic, SourceFile, Span};

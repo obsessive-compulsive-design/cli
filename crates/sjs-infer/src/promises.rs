@@ -386,9 +386,20 @@ impl Typer<'_> {
             let looped = node.kind() == NodeKind::ForOfStmt && awaits(self, node);
             waits |= node.kind() == NodeKind::AwaitExpr || looped;
         }
+        // The body of a test, or of a hook: the runner waits for nothing it makes.
+        let test = function.parent().and_then(|call| self.test_function(call));
+        let (code, message) = match test {
+            Some(name) => (
+                Code::E303,
+                format!("this `async` body of a `{name}` never awaits: the runner waits for a promise nothing is in; drop `async`, or `await` what the test makes (SPEC.md §8.1)"),
+            ),
+            None => (
+                Code::E118,
+                "this `async` function never awaits: drop `async`, or `await` the promises it makes (SPEC.md §8.1)".to_owned(),
+            ),
+        };
         if !waits {
-            let message = "this `async` function never awaits: drop `async`, or `await` the promises it makes (SPEC.md §8.1)";
-            self.report(first, Code::E118, marked, message.to_owned());
+            self.report(first, code, marked, message);
         }
     }
 }

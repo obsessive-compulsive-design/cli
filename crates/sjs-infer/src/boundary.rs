@@ -16,7 +16,7 @@ use sjs_types::{Type, TypeId};
 
 /// The functions of the ambient library that take whatever they are passed, by
 /// what is called.
-const TAKES_ANYTHING: [&str; 13] = [
+const TAKES_ANYTHING: [&str; 14] = [
     "Array.isArray",
     "Array.of",
     "JSON.isRawJSON",
@@ -29,6 +29,7 @@ const TAKES_ANYTHING: [&str; 13] = [
     "Object.hasOwn",
     "Object.is",
     "Promise.resolve",
+    "expect",
     "structuredClone",
 ];
 

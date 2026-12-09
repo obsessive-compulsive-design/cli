@@ -40,6 +40,9 @@
 //! passed where anything is taken, and any other use of it is E138.
 //! US-122 lists the members removed from values of the built-in types
 //! ([`removed_members`]), and refuses one that any member of a union removes (E133).
+//! US-124 types the test API of a test file: `describe`, `it`, the hooks, and every
+//! matcher of `expect` against its narrowed subject (E138, E105, E102, E204, E136,
+//! E303).
 
 mod ambient;
 mod bindings;
@@ -70,6 +73,7 @@ mod program;
 mod promises;
 mod regex;
 mod removed;
+mod testing;
 mod typed_arrays;
 
 pub use bindings::infer_bindings;

@@ -4355,7 +4355,42 @@ are strict); `// return x` (no listed character: not E132); `// return f(x)` (E1
 URL (prose); `// TODO: fix x = 1` (does not parse: prose).
 
 #### US-124 Test-file typing
-§10.1–10.4, E301–E304 · After: US-114, US-094, US-068 · Size: L · M2
+§10.1–10.4, E301–E304 · After: US-114, US-094, US-068 · Size: L · M2 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-infer/src/testing.rs` (the typed API) and
+> `crates/sjs-check/src/tests.rs` (`check_tests`: E301, E302, E304); the pipeline
+> gained `check_files_with(files, ci)`. In a `.test.js` file `describe`, `it` (with
+> `.skip`/`.only`) and the four hooks take a name that is a string and a body that
+> takes nothing (E136, E138); `expect(actual)` is followed by `.not`, `.resolves` or
+> `.rejects` and one of the 18 matchers of §10.2, each judged against the narrowed
+> type of `actual`: E138 for what a matcher asks of its subject or its argument,
+> E105 for `toBe`/`toEqual`/`toStrictEqual` between types that share no value, E102
+> for `toBeTruthy`/`toBeFalsy` on what is no boolean, E204 for a matcher or a
+> modifier the list does not have, E136 for a wrong count. An assertion gives
+> `undefined`, after `.resolves`/`.rejects` a promise (so E113 when it is not
+> awaited). E303 replaces E118 for the `async` body of a test, a hook or a group.
+> A global assigned in a test file takes a value of its type (E138). Fixtures under
+> `tests/conformance/10-testing/`; a fixture that says `// flags: --ci` is checked
+> as `--ci` checks.
+> **Decisions:** (1) `toBe(x)` on a subject of which a member is never an `x` is
+> E138 (the spec's `number | undefined` case), but not when it is denied (`.not`) or
+> when `x` is `undefined`, which asks for the absent value by name; (2)
+> `toBeUndefined`, `toBeDefined` and `toBeNull` are E138 on a subject that is never
+> that; (3) after `.rejects` the subject is `unknown`, and `toThrow` there needs no
+> function; (4) E301 follows calls by name to functions of the file and into
+> callbacks that are passed on; a function that is only written is not reached; a
+> body or a helper imported from another `.test.js` file is trusted, one imported
+> from the code under test asserts nothing; unreachable code is E117's, not asked
+> again here; (5) the reason of a skip is a `//` comment on the line `it` or
+> `describe` is on, or the one before; (6) `expect` takes an `unknown` (US-121).
+> **Limits:** an arrow written inline in `expect(…)` that takes a parameter has no
+> type and is not refused by `toThrow` (one of the file by name is); restoring a
+> faked global is not enforced; `--ci` reaches the checks through
+> `check_files_with`, which the commands call when they exist (US-137 on).
+> **Older tests changed:** `06-ambient/E138/near-miss-fake.test.js` put `undefined`
+> in the place of `fetch`, and now puts a function of its type.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Scope.** Types for `describe`, `it` (+`.skip`/`.only`), hooks, `expect` and every
 §10.2 matcher as a typed builtin table; per-matcher subject constraints (`toBeNull` only
