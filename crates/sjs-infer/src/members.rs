@@ -13,6 +13,7 @@ use crate::expressions::{element_span_of, punct, ClassFacts, Others, Typer};
 use crate::primitives::{
     is_numeric, is_string, NUMBER_METHODS, REMOVED_STRING_METHODS, STRING_METHODS,
 };
+use crate::removed::REMOVED_OF_FUNCTION;
 use crate::typed_arrays::{ambient_class, element_of};
 use sjs_diag::{Code, Span};
 use sjs_syntax::{Element, NodeKind, NodeRef, Punct};
@@ -142,10 +143,7 @@ impl Typer<'_> {
             // The methods of a string and of a number are called, by the built-ins;
             // they have no other key.
             ty if is_string(&ty) => {
-                let removed = REMOVED_STRING_METHODS
-                    .iter()
-                    .any(|(removed, _)| *removed == key);
-                if removed || STRING_METHODS.contains(&key) {
+                if STRING_METHODS.contains(&key) {
                     Held::Method(None)
                 } else {
                     Held::Missing
@@ -261,6 +259,31 @@ impl Typer<'_> {
         let shape = self.shape_of(instance);
         let removed = shape.is_some_and(|shape| shape.removed.contains(key));
         removed || self.others_of(instance) == Others::Removed
+    }
+
+    /// What is said of the member `key` when the language removes it from values of
+    /// the type `instance`: of a string and of a function with what is written in
+    /// its stead.
+    fn removal(&mut self, instance: TypeId, key: &str) -> Option<String> {
+        let (table, section): (&[(&str, &str)], &str) = match self.types.get(instance) {
+            Type::Function(_) => (&REMOVED_OF_FUNCTION, "§12"),
+            ty if is_string(ty) => (&REMOVED_STRING_METHODS, "§6.1"),
+            _ => (&[], ""),
+        };
+        let instead = table.iter().find(|(removed, _)| *removed == key);
+        if let Some((_, instead)) = instead {
+            return Some(format!(
+                "`{key}` is removed: write {instead} (SPEC.md {section})"
+            ));
+        }
+        let missing = matches!(self.held(instance, key), Held::Missing);
+        let gone = missing && self.removes(instance, key);
+        gone.then(|| {
+            format!(
+                "`{key}` is removed from `{}` (SPEC.md §6.1)",
+                self.print(instance)
+            )
+        })
     }
 
     /// Whether a value of the type `instance` has a method `name`.
@@ -441,18 +464,19 @@ impl Typer<'_> {
         let mut known = true;
         if node.kind() == NodeKind::MemberExpr {
             let (key, span) = self.key_of(node);
+            // What is removed from one value this may be is removed, whatever the
+            // others have.
+            let removal = members
+                .iter()
+                .find_map(|&member| self.removal(member, &key));
+            if let Some(message) = removal {
+                self.report(first, Code::E133, span, message);
+                return None;
+            }
             for member in members {
                 match self.held(member, &key) {
                     Held::Value(ty) => values.push(ty),
                     Held::Unknown => known = false,
-                    Held::Missing if self.removes(member, &key) => {
-                        let message = format!(
-                            "`{key}` is removed from `{}` (SPEC.md §6.1)",
-                            self.print(member)
-                        );
-                        self.report(first, Code::E133, span, message);
-                        return None;
-                    }
                     Held::Missing => {
                         let message = format!(
                             "`{key}` is not a key of `{}`: every value this may be must have it (SPEC.md §3.2)",

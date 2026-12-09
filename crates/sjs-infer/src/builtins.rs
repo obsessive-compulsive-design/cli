@@ -73,6 +73,9 @@ const VISITORS: [&str; 10] = [
 /// How deep `flat` is followed at most.
 const DEPTH: usize = 8;
 
+/// The methods that order an array: without a comparator, by text (SPEC.md §6.1).
+pub(crate) const SORTS: [&str; 2] = ["sort", "toSorted"];
+
 /// A call of a method of an array.
 pub(crate) struct Listed {
     /// The method.
@@ -201,7 +204,7 @@ impl Typer<'_> {
             Some(vec![element, index, receiver])
         } else if ["reduce", "reduceRight"].contains(&name) {
             Some(vec![self.start(&listed, passed), element, index, receiver])
-        } else if ["sort", "toSorted"].contains(&name) {
+        } else if SORTS.contains(&name) {
             Some(vec![element, element])
         } else {
             None
@@ -219,7 +222,7 @@ impl Typer<'_> {
         let passed = arguments(children);
         let item = listed.element;
         let name = listed.name.as_str();
-        let sorts = ["sort", "toSorted"].contains(&name);
+        let sorts = SORTS.contains(&name);
         if sorts && passed.is_empty() && item != TypeId::STRING {
             let message = format!(
                 "`{name}()` without a comparator orders by text, and this is a `{}`: pass one, `(a, b) => a - b` for numbers (SPEC.md §8.1)",

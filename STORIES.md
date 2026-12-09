@@ -4280,7 +4280,29 @@ shape used at two parameters reports at the one that never reads the key.
 keeps the key absent.
 
 #### US-122 Removed members and forms
-§6, §12, E133 · After: US-095 … US-099 · Size: S · M2
+§6, §12, E133 · After: US-095 … US-099 · Size: S · M2 · **Status: complete** (2026-12-08)
+
+> Delivered in `crates/sjs-infer/src/removed.rs`: `removed_members()` lists every
+> member the checker removes from values of the built-in types (55: 16 of a string,
+> 4 of a function, 27 of a `Date`, `compile` and `lastIndex =` of a `RegExp`, `sort`
+> and `toSorted` without a comparator and `length =` of an array, `then`/`catch`/
+> `finally` of a promise), read from the tables the checker itself reads.
+> `crates/sjs-cli/tests/removed.rs` generates `tests/conformance/06-ambient/members/`
+> from it (14 fixtures, one use per member; `SJS_UPDATE_SNAPSHOTS=1` writes them
+> anew), and the conformance harness holds the compiler to each. Hand-written edge
+> fixtures are in `06-ambient/E133/`. **Decisions:** (1) a member that any member of
+> a union removes is E133, whatever the others have or lack (it was missed for a
+> string beside a shape, and E137 for a `Date` beside a number); (2) a removed string
+> method is E133 whether or not it is called (a bare read was E138); (3) `.call`,
+> `.apply`, `.bind` and `.prototype` on a function are E133 (§12; they were not
+> refused); (4) the promise members stay E128, their own code; (5) `new Function(…)`
+> and `Function(…)` are E133 from the globals table, as before.
+> **Limits:** `eval` is a key like another after a dot (`o.eval`), but the lexer
+> still refuses it as a key written in an object literal or a class; a member of a
+> platform class that its table does not list is covered by the US-068 fixtures, not
+> these.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - The generated fixture set covers every removed member once more at the checker level

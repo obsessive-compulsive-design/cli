@@ -9,7 +9,7 @@
 use crate::expressions::{element_span_of, punct, Typer};
 use crate::mutation::arguments;
 use crate::typed_arrays::{ambient_class, element_of, is_ambient};
-use sjs_diag::{Code, Span};
+use sjs_diag::Code;
 use sjs_syntax::{Element, NodeKind, NodeRef, Punct};
 use sjs_types::{Literal, Type, TypeId};
 
@@ -98,8 +98,6 @@ const CONSTANTS: [&str; 16] = [
 pub(crate) struct Spoken {
     /// The method.
     name: String,
-    /// Where it is named.
-    at: Span,
     /// Whether it is called on a string: else on a number or a bigint.
     text: bool,
     /// Whether a `?.` before it may have found nothing.
@@ -175,7 +173,7 @@ impl Typer<'_> {
         if target.kind() != NodeKind::MemberExpr {
             return None;
         }
-        let (name, at) = self.key_of(target);
+        let (name, _) = self.key_of(target);
         let (receiver, short) = self.receiver(target, false)?;
         let members = self.members_of(receiver);
         let text = members
@@ -186,27 +184,13 @@ impl Typer<'_> {
             let member = self.types.get(*member);
             is_string(member) || is_numeric(member)
         });
-        either.then_some(Spoken {
-            name,
-            at,
-            text,
-            short,
-        })
+        either.then_some(Spoken { name, text, short })
     }
 
-    /// The type of a call of a method of a string, a number or a bigint; E133 for a
-    /// method of a string that is removed.
-    pub(crate) fn spoken_call(&mut self, spoken: &Spoken, node: NodeRef<'_>) -> Option<TypeId> {
-        let first = self.first_time(node);
+    /// The type of a call of a method of a string, a number or a bigint: none for a
+    /// method that is removed, which the read of it says (E133).
+    pub(crate) fn spoken_call(&mut self, spoken: &Spoken) -> Option<TypeId> {
         let name = spoken.name.as_str();
-        let removed = REMOVED_STRING_METHODS
-            .iter()
-            .find(|(removed, _)| *removed == name);
-        if let Some((_, instead)) = removed.filter(|_| spoken.text) {
-            let message = format!("`{name}` is removed: write {instead} (SPEC.md §6.1)");
-            self.report(first, Code::E133, spoken.at, message);
-            return None;
-        }
         let kept = if spoken.text {
             STRING_METHODS.contains(&name)
         } else {

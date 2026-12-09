@@ -504,7 +504,7 @@ impl<'a> Typer<'a> {
                     return self.helper_call(&helped, children);
                 }
                 if let Some(spoken) = self.spoken(&children[0]) {
-                    return self.spoken_call(&spoken, node);
+                    return self.spoken_call(&spoken);
                 }
                 if let Some(keyed) = self.keyed(&children[0]) {
                     return self.keyed_call(&keyed, node, children);

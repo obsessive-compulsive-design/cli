@@ -16,6 +16,9 @@ use sjs_diag::Code;
 use sjs_syntax::{Element, NodeKind, NodeRef};
 use sjs_types::{Function, Literal, Param, Property, Type, TypeId};
 
+/// The members of a promise that chain it: removed for `await` (SPEC.md §12).
+pub(crate) const CHAINED: [&str; 3] = ["then", "catch", "finally"];
+
 /// Whether the child at `at` of `node` goes where a promise is used: awaited,
 /// returned, passed on or stored.
 pub(crate) fn consumes(node: NodeRef<'_>, at: usize) -> bool {
@@ -327,7 +330,7 @@ impl Typer<'_> {
             }
             NodeKind::MemberExpr => {
                 let (key, at) = self.key_of(node);
-                let chained = ["then", "catch", "finally"].contains(&key.as_str());
+                let chained = CHAINED.contains(&key.as_str());
                 let receiver = chained.then_some(node);
                 let receiver = receiver.and_then(|node| self.receiver(node, false));
                 if receiver.is_some_and(|(receiver, _)| self.may_be_promise(receiver)) {

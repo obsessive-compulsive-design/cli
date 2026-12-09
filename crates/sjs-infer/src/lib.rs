@@ -38,6 +38,8 @@
 //! the modules were found in.
 //! US-121 holds the boundary of §6.3: an `unknown` is told apart, compared, stored or
 //! passed where anything is taken, and any other use of it is E138.
+//! US-122 lists the members removed from values of the built-in types
+//! ([`removed_members`]), and refuses one that any member of a union removes (E133).
 
 mod ambient;
 mod bindings;
@@ -67,6 +69,7 @@ mod primitives;
 mod program;
 mod promises;
 mod regex;
+mod removed;
 mod typed_arrays;
 
 pub use bindings::infer_bindings;
@@ -75,3 +78,4 @@ pub use expressions::{check_expressions, ClassFacts, Facts, Others, Shared, Type
 pub use frozen::freeze_candidates;
 pub use functions::{Passed, Site};
 pub use program::{infer_program, ModuleTypes};
+pub use removed::{removed_members, Removed, Use};

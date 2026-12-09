@@ -38,7 +38,7 @@ const UTC_GETTERS: [&str; 8] = [
 
 /// The members of a `Date` that are removed: the setters, and the getters that read
 /// it in the local time zone.
-const REMOVED_OF_DATE: [&str; 27] = [
+pub(crate) const REMOVED_OF_DATE: [&str; 27] = [
     "getFullYear",
     "getMonth",
     "getDate",
@@ -67,6 +67,12 @@ const REMOVED_OF_DATE: [&str; 27] = [
     "setUTCMilliseconds",
     "toGMTString",
 ];
+
+/// The members of a `RegExp` that are removed.
+pub(crate) const REMOVED_OF_REGEXP: [&str; 1] = ["compile"];
+
+/// The members of a `RegExp` that are read and never assigned.
+pub(crate) const UNWRITTEN_OF_REGEXP: [&str; 1] = ["lastIndex"];
 
 /// The flags of a `RegExp` it tells of itself.
 const FLAGS_OF_REGEXP: [&str; 8] = [
@@ -175,8 +181,10 @@ pub(crate) fn add_named_classes(facts: &mut Facts, types: &mut Types) {
                     told.field(flag, TypeId::BOOLEAN);
                 }
                 told.field("lastIndex", TypeId::INT32);
-                told.known.unwritten.insert("lastIndex".to_owned());
-                told.known.removed.insert("compile".to_owned());
+                let unwritten = UNWRITTEN_OF_REGEXP.iter().map(|name| (*name).to_owned());
+                told.known.unwritten.extend(unwritten);
+                let removed = REMOVED_OF_REGEXP.iter().map(|name| (*name).to_owned());
+                told.known.removed.extend(removed);
                 // What `exec` gives is told by the literal: see `regex.rs`.
                 told.known.declared.insert("exec".to_owned());
                 told.methods.insert("exec".to_owned());
