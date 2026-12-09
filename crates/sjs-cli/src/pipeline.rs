@@ -68,6 +68,8 @@ pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
                     // What a test file says of its tests (US-124): E301 for a test
                     // that asserts nothing, E302 and E304 under `--ci`.
                     diagnostics.extend(sjs_check::check_tests(&source, &tree, &bindings, ci));
+                    // The limits of size and complexity (US-130): E140 to E145.
+                    diagnostics.extend(sjs_lint::check_limits(&source, &tree));
                     // What the expressions say of themselves (US-083): E100 for a
                     // `null` the program writes, E125 for a template filled with what
                     // is no text.

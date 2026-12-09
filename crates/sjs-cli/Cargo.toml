@@ -12,6 +12,7 @@ sjs-check = { path = "../sjs-check" }
 sjs-diag = { path = "../sjs-diag" }
 sjs-format = { path = "../sjs-format" }
 sjs-infer = { path = "../sjs-infer" }
+sjs-lint = { path = "../sjs-lint" }
 sjs-syntax = { path = "../sjs-syntax" }
 sjs-types = { path = "../sjs-types" }
 

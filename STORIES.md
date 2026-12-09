@@ -4420,7 +4420,29 @@ file (accepted).
 ### Epic 7 · Linter, reporter and build
 
 #### US-130 Complexity and size limits
-§8.2 · After: US-110 · Size: M · M3
+§8.2 · After: US-110 · Size: M · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-lint/src/limits.rs`, the first code of `sjs-lint` (the
+> placeholder is gone): six pure measures (`function_lines`, `complexity`,
+> `nesting_depth`, `parameter_count`, `file_lines`, `class_members`), their limits as
+> constants, and `check_limits`, which the pipeline runs. Each finding names what is
+> measured, gives the value and the limit, and is at the name of the function or the
+> class (of the `const` or the field an arrow is the value of; else at its first
+> token); E144 is at the first token past line 600, or at the end of the file.
+> `crates/sjs-cli/tests/limits.rs` generates `tests/conformance/08-limits/` from the
+> constants: one fixture under, one at and one over each limit (18;
+> `SJS_UPDATE_SNAPSHOTS=1` writes them anew).
+> **Decisions:** (1) lines are lines: those of a function inside count for the one
+> around it, while its branches and its blocks are its own; (2) a line is a line of
+> code when a token of the body is on it, so a statement or a template over lines is
+> each of them; (3) an arrow that gives an expression is measured by the lines of
+> that expression; (4) `default` is no `case`, `finally` no branch, `&&=` and `||=`
+> no branch (§8.2 lists `??=` alone); (5) the block of a `case`, a bare block and a
+> static block are blocks; an `else if` is no deeper than its `if`; (6) what follows
+> the last line terminator is a line only when something is there, so 600 lines
+> with or without a final newline are 600.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `E140` function-length, `E141` cyclomatic-complexity, `E142` nesting-depth, `E143`
