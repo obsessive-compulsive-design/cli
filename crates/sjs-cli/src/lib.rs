@@ -4,7 +4,7 @@
 //! command honours `--help`, a malformed invocation is a usage error (exit 2) that prints
 //! the command's help, and an I/O failure is an internal failure (exit 70). Commands other
 //! than `help` are stubs that exit 70 until their own story lands. US-006 resolves the
-//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`.
+//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`, US-150 `sjs map --format json`.
 
 mod args;
 mod build;
@@ -12,6 +12,7 @@ mod commands;
 mod exit;
 mod format;
 mod lint;
+mod map;
 mod options;
 pub mod pipeline;
 pub mod report;
@@ -114,7 +115,7 @@ fn dispatch(
         Command::Lint => lint::run(options, cwd, stdout),
         Command::Format => format::run(options, cwd, stdout, stderr),
         Command::Test => not_implemented(stderr, Command::Test, "US-148"),
-        Command::Map => not_implemented(stderr, Command::Map, "US-150"),
+        Command::Map => map::run(options, cwd, stdout, stderr),
         Command::Docs => not_implemented(stderr, Command::Docs, "US-154"),
         Command::Lsp => not_implemented(stderr, Command::Lsp, "US-162"),
     }
@@ -348,7 +349,6 @@ mod tests {
     fn unimplemented_commands_exit_seventy_naming_their_story() {
         for (command, story) in [
             (Command::Test, "US-148"),
-            (Command::Map, "US-150"),
             (Command::Docs, "US-154"),
             (Command::Lsp, "US-162"),
         ] {
@@ -443,6 +443,7 @@ mod tests {
     fn write_failures_on_stderr_still_exit_seventy() {
         let dir = project();
         for list in [
+            &["test"][..],
             &["map"][..],
             &["Lint"][..],
             &["lint", "--bogus"][..],

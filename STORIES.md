@@ -4786,7 +4786,27 @@ interrupted build (simulated I/O failure) leaves the previous `dist/` untouched.
 ### Epic 9 · map, docs and help
 
 #### US-150 `sjs map` data model and `json`
-§13.6 · After: US-100, US-070 · Size: M · M3
+§13.6 · After: US-100, US-070 · Size: M · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-map` (`model.rs`, `json.rs`) and
+> `crates/sjs-cli/src/map.rs`: `map_of(graph, links, roots)` builds the `Map`
+> (modules with purity, exports with signatures and globals; the dependency graph
+> with depths; classes; shared shapes; call reach of exported functions),
+> `Map::to_json`/`from_json` are the versioned document (`MAP_VERSION` 1), and
+> `sjs map --format json` writes `<out>/map.json` (default `map/`).
+> **Decisions:** depth is by breadth-first search from the roots, a root is 0 and
+> the shortest path wins; a shape is shared when the same inferred shape appears
+> in the types of two or more exports (through functions, arrays, tuples, unions,
+> promises and keys) and is named by its keys; calls are followed by name to the
+> top-level functions and through imports, only exported functions are listed,
+> and a function that calls itself reaches itself; the map is written even when
+> the program has errors, the findings are printed as `sjs lint` prints them
+> (`--json` prints a report document) and decide the exit code; the other
+> formats exit 70 naming US-151, US-152 and US-153.
+> **Limits:** mutually recursive functions have no inferred signature (`unknown`);
+> calls through namespaces, methods or values are not followed.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (70873/70873), mutants 64 tested, 53 caught, 11 unviable, 0 missed.
 
 **Done when**
 - The four layers are computed from binder and inference only: modules (exports with

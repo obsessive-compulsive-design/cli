@@ -6,5 +6,15 @@ license.workspace = true
 publish.workspace = true
 description = "Architectural map (sjs map)."
 
+[dependencies]
+sjs-bind = { path = "../sjs-bind" }
+sjs-diag = { path = "../sjs-diag" }
+sjs-infer = { path = "../sjs-infer" }
+sjs-syntax = { path = "../sjs-syntax" }
+sjs-types = { path = "../sjs-types" }
+
+[dev-dependencies]
+sjs-testkit = { path = "../sjs-testkit" }
+
 [lints]
 workspace = true

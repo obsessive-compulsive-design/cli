@@ -1,0 +1,427 @@
+//! STORIES.md US-150: the map of a program and its JSON (SPEC.md §13.6).
+
+use sjs_bind::{Disk, ModuleGraph};
+use sjs_map::{map_of, Map};
+use sjs_testkit::fs::TempDir;
+use sjs_testkit::snapshot;
+use std::path::PathBuf;
+
+const INDEX: &str = "import data from \"./data.json\" with { type: \"json\" }\nimport { Circle, origin } from \"./shapes.js\"\nimport { clamp, isSmall } from \"./util.js\"\n\n/**\n * The area of a circle of a radius, clamped.\n *\n * @param radius The radius.\n * @returns The area.\n */\nexport const area = (radius) => new Circle(clamp(radius)).area()\n\n/**\n * Whether the area of a circle is small.\n *\n * @param radius The radius.\n * @returns Whether it is.\n */\nexport function isSmallArea(radius) {\n  return isSmall(area(radius))\n}\n\n/** Where everything starts, and what the file holds. */\nexport const start = [origin, data]\n\nconsole.log(area(1), fetch)\n";
+const SHAPES: &str = "import { clamp } from \"./util.js\"\n\n/**\n * A shape.\n *\n * @field name What it is called.\n */\nclass Shape {\n  name = \"shape\"\n\n  describe() {\n    return this.name\n  }\n}\n\n/**\n * A circle.\n *\n * @field radius How far its edge is from its middle.\n */\nexport class Circle extends Shape {\n  radius = 0\n\n  #drawn = 0\n\n  constructor(radius) {\n    super()\n    this.radius = clamp(radius)\n  }\n\n  area() {\n    this.#drawn += 1\n    return Math.PI * this.radius * this.radius\n  }\n}\n\n/** The middle of the drawing. */\nexport const origin = Object.freeze({ x: 0, y: 0 })\n\n/**\n * A point moved across.\n *\n * @param by How far.\n * @returns The point.\n */\nexport const moved = (by) => ({ x: by, y: 0 })\n";
+const UTIL: &str = "/** The most a side may be. */\nexport const MAX = 100\n\n/**\n * A number no more than the most.\n *\n * @param value The number.\n * @returns The number, or the most.\n */\nexport const clamp = (value) => (value > MAX ? MAX : value)\n\n/**\n * Whether a number is small: by halves, until it is.\n *\n * @param value The number.\n * @returns Whether it is.\n */\nexport function isSmall(value) {\n  return value < 1 || (value < 4 && isSmall(value / 2))\n}\n\n/**\n * Counts down, by way of another.\n *\n * @param value From where.\n * @returns Zero.\n */\nexport function down(value) {\n  return value > 0 ? other(value) : 0\n}\n\n/**\n * Counts down, by way of the first.\n *\n * @param value From where.\n * @returns Zero.\n */\nexport function other(value) {\n  return down(value - 1)\n}\n\n/** One point. */\nexport const corner = { x: 1, y: 1 }\n\n/** Another, with a name. */\nexport const named = { x: 1, y: 1, name: \"n\" }\n";
+
+/// The map of a program on disk, from its roots.
+fn mapped(files: &[(&str, &str)], roots: &[&str]) -> Map {
+    let dir = TempDir::new("us150").expect("a temporary directory");
+    for (path, text) in files {
+        dir.write(path, text).expect("a file");
+    }
+    let base = std::fs::canonicalize(dir.path()).expect("the project");
+    let roots: Vec<PathBuf> = roots.iter().map(|root| base.join(root)).collect();
+    let (graph, _) = ModuleGraph::load(&Disk, &base, &roots).expect("the program loads");
+    let (links, _) = graph.link();
+    map_of(&graph, &links, &roots)
+}
+
+fn program() -> Map {
+    mapped(
+        &[
+            ("src/index.js", INDEX),
+            ("src/shapes.js", SHAPES),
+            ("src/util.js", UTIL),
+            ("src/data.json", "{ \"a\": 1 }\n"),
+        ],
+        &["src/index.js"],
+    )
+}
+
+#[test]
+fn the_map_of_a_program_is_its_four_layers() {
+    let map = program();
+    let written = map.to_json();
+    snapshot!("map", &written);
+    assert_eq!(
+        Map::from_json(&written),
+        Ok(map.clone()),
+        "read back as written"
+    );
+    assert_eq!(
+        program().to_json(),
+        written,
+        "a second run writes the same bytes"
+    );
+}
+
+#[test]
+fn a_module_is_as_deep_as_the_shortest_way_to_it() {
+    let map = program();
+    let depths: Vec<String> = map
+        .dependencies
+        .iter()
+        .map(|module| {
+            format!(
+                "{} {} [{}]",
+                module.path,
+                module.depth,
+                module.imports.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        depths,
+        [
+            "src/data.json 1 []",
+            "src/index.js 0 [src/data.json, src/shapes.js, src/util.js]",
+            "src/shapes.js 1 [src/util.js]",
+            "src/util.js 1 []"
+        ],
+        "`util.js` is one import from the root, and two by way of `shapes.js`"
+    );
+    let chain = mapped(
+        &[
+            ("a.js", "import { B } from \"./b.js\"\nexport const A = B\n"),
+            ("b.js", "import { C } from \"./c.js\"\nimport { C as again } from \"./c.js\"\nexport const B = C + again\n"),
+            ("c.js", "export const C = 1\n"),
+        ],
+        &["a.js", "c.js"],
+    );
+    let depths: Vec<(&str, usize)> = chain
+        .dependencies
+        .iter()
+        .map(|m| (m.path.as_str(), m.depth))
+        .collect();
+    assert_eq!(
+        depths,
+        [("a.js", 0), ("b.js", 1), ("c.js", 0)],
+        "a root is at 0, whatever imports it"
+    );
+    assert_eq!(
+        chain.dependencies[1].imports,
+        ["c.js"],
+        "a module imported twice is named once"
+    );
+}
+
+#[test]
+fn a_module_says_its_exports_whether_it_is_pure_and_the_globals_it_names() {
+    let map = program();
+    let modules: Vec<String> = map
+        .modules
+        .iter()
+        .map(|module| {
+            let exports: Vec<&str> = module
+                .exports
+                .iter()
+                .map(|e| e.signature.as_str())
+                .collect();
+            format!(
+                "{} pure={} [{}] [{}]",
+                module.path,
+                module.pure,
+                exports.join("; "),
+                module.globals.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        modules,
+        [
+            "src/data.json pure=true [] []",
+            "src/index.js pure=false [area(radius: number): number; isSmallArea(radius: number): boolean; start: [{ x: 0, y: 0 }, unknown]] [console, fetch]",
+            "src/shapes.js pure=false [Circle(radius: number): Circle; moved<T>(by: T): { y: 0, x: T }; origin: { x: 0, y: 0 }] [Math, Object]",
+            "src/util.js pure=true [MAX: 100; clamp(value: number): number; corner: { x: 1, y: 1 }; down: unknown; isSmall(value: number): boolean; named: { name: \"n\", x: 1, y: 1 }; other: unknown] []"
+        ]
+    );
+}
+
+#[test]
+fn a_class_has_its_members_and_what_it_extends() {
+    let map = program();
+    let classes: Vec<String> = map
+        .classes
+        .iter()
+        .map(|class| {
+            let members = |list: &[sjs_map::Member]| {
+                let all: Vec<String> = list
+                    .iter()
+                    .map(|m| format!("{}: {}", m.name, m.ty))
+                    .collect();
+                all.join("; ")
+            };
+            format!(
+                "{}#{} extends [{}] fields [{}] methods [{}]",
+                class.module,
+                class.name,
+                class.extends.join(", "),
+                members(&class.fields),
+                members(&class.methods)
+            )
+        })
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            "src/shapes.js#Circle extends [Shape] fields [#drawn: int32; radius: number] methods [area: (): number]",
+            "src/shapes.js#Shape extends [] fields [name: string] methods [describe: (): string]"
+        ],
+        "where it is declared, and not where it is imported"
+    );
+    let errors = mapped(
+        &[(
+            "a.js",
+            "class Mine extends RangeError {}\nexport const made = new Mine(\"m\")\n",
+        )],
+        &["a.js"],
+    );
+    assert_eq!(
+        errors.classes[0].extends,
+        ["RangeError", "Error"],
+        "the whole chain, the nearest first"
+    );
+}
+
+#[test]
+fn a_shape_is_listed_when_two_exports_share_it() {
+    let map = program();
+    let shapes: Vec<String> = map
+        .shapes
+        .iter()
+        .map(|shape| {
+            format!(
+                "{} = {} in [{}]",
+                shape.name,
+                shape.ty,
+                shape.exports.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        shapes,
+        ["{ x, y } = { x: 0, y: 0 } in [src/index.js#start, src/shapes.js#origin]"],
+        "in a tuple and by itself; a shape of one export is not shared"
+    );
+    let shared = mapped(
+        &[("a.js", "export const one = { k: 1 }\nexport const two = { k: 1 }\nexport const give = () => [{ k: 1 }]\nexport const take = (p = { k: 1 }) => p\nconst hidden = { k: 1 }\nexport const deep = { inner: { k: 1 }, also: Promise.resolve({ k: 1 }) }\nexport const alone = { j: hidden }\n")],
+        &["a.js"],
+    );
+    let shapes: Vec<String> = shared
+        .shapes
+        .iter()
+        .map(|s| format!("{} {}", s.name, s.exports.len()))
+        .collect();
+    assert_eq!(shapes, ["{ k } 5"], "what a function gives, an array, a promise and a key hold it too; what one export alone has is not listed: {:?}", shared.shapes);
+}
+
+#[test]
+fn an_exported_function_reaches_what_it_calls_through_what_it_calls() {
+    let map = program();
+    let calls: Vec<String> = map
+        .calls
+        .iter()
+        .map(|reach| {
+            format!(
+                "{}#{} -> [{}]",
+                reach.module,
+                reach.name,
+                reach.reaches.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "src/index.js#area -> [src/util.js#clamp]",
+            "src/index.js#isSmallArea -> [src/index.js#area, src/util.js#clamp, src/util.js#isSmall]",
+            "src/shapes.js#moved -> []",
+            "src/util.js#clamp -> []",
+            "src/util.js#down -> [src/util.js#down, src/util.js#other]",
+            "src/util.js#isSmall -> [src/util.js#isSmall]",
+            "src/util.js#other -> [src/util.js#down, src/util.js#other]"
+        ],
+        "through an import; a function that calls itself reaches itself, and two that call each other both"
+    );
+    let through = mapped(
+        &[
+            ("a.js", "import { shown } from \"./b.js\"\nimport * as ns from \"./b.js\"\nconst hidden = (v) => shown(v)\nexport const top = (v) => {\n  const inner = () => hidden(v)\n  return [inner(), ns.shown(v), v.shown(), missing(v)]\n}\nexport const value = 1\nexport { hidden as open }\n"),
+            ("b.js", "export const shown = (v) => v\nexport const SHOWN = shown(1)\n"),
+        ],
+        &["a.js"],
+    );
+    let calls: Vec<String> = through
+        .calls
+        .iter()
+        .map(|reach| {
+            format!(
+                "{}#{} -> [{}]",
+                reach.module,
+                reach.name,
+                reach.reaches.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "a.js#hidden -> [b.js#shown]",
+            "a.js#top -> [a.js#hidden, b.js#shown]",
+            "b.js#shown -> []"
+        ],
+        "through a function that is not exported, by name alone; exported in a list is exported"
+    );
+}
+
+#[test]
+fn a_program_the_grammar_rejects_and_an_empty_one_have_a_map() {
+    let empty = mapped(&[("a.js", "")], &["a.js"]);
+    assert_eq!(
+        empty.to_json(),
+        "{\n  \"version\": 1,\n  \"modules\": [\n    {\n      \"path\": \"a.js\",\n      \"pure\": true,\n      \"exports\": [],\n      \"globals\": []\n    }\n  ],\n  \"dependencies\": [\n    {\n      \"path\": \"a.js\",\n      \"depth\": 0,\n      \"imports\": []\n    }\n  ],\n  \"types\": {\n    \"classes\": [],\n    \"shapes\": []\n  },\n  \"calls\": []\n}\n"
+    );
+    let rejected = mapped(
+        &[("a.js", "import { B } from \"./b.js\"\nimport { gone } from \"./gone.js\"\nexport const A = B\n"), ("b.js", "export const B = 1\nvar x = console\n")],
+        &["a.js"],
+    );
+    let paths: Vec<(&str, usize)> = rejected
+        .modules
+        .iter()
+        .map(|m| (m.path.as_str(), m.exports.len()))
+        .collect();
+    assert_eq!(
+        paths,
+        [("a.js", 1), ("b.js", 1)],
+        "listed, its exports unknown"
+    );
+    assert_eq!(
+        rejected.modules[1].globals, [""; 0],
+        "what the grammar rejects is not read further"
+    );
+    assert_eq!(
+        rejected.dependencies[0].imports,
+        ["b.js"],
+        "a path that names no module is no dependency"
+    );
+}
+
+#[test]
+fn what_is_no_map_is_refused_with_what_is_wrong() {
+    let written = program().to_json();
+    assert!(Map::from_json("{").is_err());
+    assert_eq!(
+        Map::from_json(&written.replacen("\"version\": 1", "\"version\": 3", 1)),
+        Err("not version 1 of the map".to_owned())
+    );
+    for key in [
+        "modules",
+        "path",
+        "pure",
+        "exports",
+        "name",
+        "signature",
+        "globals",
+        "dependencies",
+        "depth",
+        "imports",
+        "types",
+        "classes",
+        "module",
+        "extends",
+        "fields",
+        "type",
+        "methods",
+        "shapes",
+        "calls",
+        "reaches",
+    ] {
+        let wanted = format!("\"{key}\": ");
+        let places: Vec<usize> = written.match_indices(&wanted).map(|(at, _)| at).collect();
+        assert!(!places.is_empty(), "{key}");
+        for place in places {
+            let mut broken = written.clone();
+            broken.replace_range(place..place + wanted.len(), &format!("\"x{key}\": "));
+            assert_eq!(
+                Map::from_json(&broken),
+                Err(format!("`{key}` is missing or of another kind")),
+                "{key} at {place}"
+            );
+        }
+    }
+    for (from, to, key) in [
+        ("\"depth\": 0", "\"depth\": -1", "depth"),
+        ("\"depth\": 0", "\"depth\": \"0\"", "depth"),
+        ("\"console\"", "1", "globals"),
+        ("\"pure\": true", "\"pure\": 1", "pure"),
+    ] {
+        assert_eq!(
+            Map::from_json(&written.replacen(from, to, 1)),
+            Err(format!("`{key}` is missing or of another kind")),
+            "{to}"
+        );
+    }
+}
+
+#[test]
+fn shapes_are_found_in_unions_named_with_their_classes_and_listed_by_name() {
+    let shared = mapped(
+        &[("a.js", "class Pin {}\nconst flag = Math.random() < 0.5\nexport const either = flag ? { k: 1 } : 1\nexport const one = { k: 1 }\nexport const held = { pin: new Pin() }\nexport const again = [held]\nexport const first = { a: 1 }\nexport const second = [{ a: 1 }]\n")],
+        &["a.js"],
+    );
+    let shapes: Vec<String> = shared
+        .shapes
+        .iter()
+        .map(|shape| format!("{} = {} in {}", shape.name, shape.ty, shape.exports.len()))
+        .collect();
+    assert_eq!(
+        shapes,
+        [
+            "{ a } = { a: 1 } in 2",
+            "{ k } = { k: 1 } in 2",
+            "{ pin } = { pin: Pin } in 2"
+        ]
+    );
+}
+
+#[test]
+fn only_a_function_at_the_top_of_a_module_is_reached_and_only_an_exported_one_listed() {
+    let through = mapped(
+        &[
+            ("a.js", "import data from \"./data.json\" with { type: \"json\" }\nimport * as ns from \"./b.js\"\nimport { shown, made } from \"./b.js\"\nimport { lost } from \"./bad.js\"\nconst quiet = () => shown(1)\nexport const handler = made\nexport const go = () => [handler(), quiet(), data(), ns(), lost(), made()]\n"),
+            ("b.js", "export const shown = (v) => v\nconst pick = () => shown\nexport const made = pick()\n"),
+            ("bad.js", "export const lost = () => 1\nvar x = 2\n"),
+            ("data.json", "[1]\n"),
+        ],
+        &["a.js"],
+    );
+    let calls: Vec<String> = through
+        .calls
+        .iter()
+        .map(|reach| {
+            format!(
+                "{}#{} -> [{}]",
+                reach.module,
+                reach.name,
+                reach.reaches.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        ["a.js#go -> [b.js#shown]", "b.js#shown -> []"],
+        "through `quiet`, which is not exported; `handler` and `made` are exported and no functions of the text; what a rejected module, a JSON module and a namespace are is not followed"
+    );
+}
+
+#[test]
+fn a_global_is_a_name_of_the_ambient_table_that_the_module_does_not_declare() {
+    let named = mapped(
+        &[(
+            "a.js",
+            "const fetch = () => 1\nexport const out = [fetch(), mystery, console, console]\n",
+        )],
+        &["a.js"],
+    );
+    assert_eq!(
+        named.modules[0].globals,
+        ["console"],
+        "once; not what is declared, nor what is unknown"
+    );
+}

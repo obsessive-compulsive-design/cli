@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "modules": [
+    {
+      "path": "src/data.json",
+      "pure": true,
+      "exports": [],
+      "globals": []
+    },
+    {
+      "path": "src/index.js",
+      "pure": false,
+      "exports": [
+        {
+          "name": "area",
+          "signature": "area(radius: number): number"
+        },
+        {
+          "name": "isSmallArea",
+          "signature": "isSmallArea(radius: number): boolean"
+        },
+        {
+          "name": "start",
+          "signature": "start: [{ x: 0, y: 0 }, unknown]"
+        }
+      ],
+      "globals": [
+        "console",
+        "fetch"
+      ]
+    },
+    {
+      "path": "src/shapes.js",
+      "pure": false,
+      "exports": [
+        {
+          "name": "Circle",
+          "signature": "Circle(radius: number): Circle"
+        },
+        {
+          "name": "moved",
+          "signature": "moved<T>(by: T): { y: 0, x: T }"
+        },
+        {
+          "name": "origin",
+          "signature": "origin: { x: 0, y: 0 }"
+        }
+      ],
+      "globals": [
+        "Math",
+        "Object"
+      ]
+    },
+    {
+      "path": "src/util.js",
+      "pure": true,
+      "exports": [
+        {
+          "name": "MAX",
+          "signature": "MAX: 100"
+        },
+        {
+          "name": "clamp",
+          "signature": "clamp(value: number): number"
+        },
+        {
+          "name": "corner",
+          "signature": "corner: { x: 1, y: 1 }"
+        },
+        {
+          "name": "down",
+          "signature": "down: unknown"
+        },
+        {
+          "name": "isSmall",
+          "signature": "isSmall(value: number): boolean"
+        },
+        {
+          "name": "named",
+          "signature": "named: { name: \"n\", x: 1, y: 1 }"
+        },
+        {
+          "name": "other",
+          "signature": "other: unknown"
+        }
+      ],
+      "globals": []
+    }
+  ],
+  "dependencies": [
+    {
+      "path": "src/data.json",
+      "depth": 1,
+      "imports": []
+    },
+    {
+      "path": "src/index.js",
+      "depth": 0,
+      "imports": [
+        "src/data.json",
+        "src/shapes.js",
+        "src/util.js"
+      ]
+    },
+    {
+      "path": "src/shapes.js",
+      "depth": 1,
+      "imports": [
+        "src/util.js"
+      ]
+    },
+    {
+      "path": "src/util.js",
+      "depth": 1,
+      "imports": []
+    }
+  ],
+  "types": {
+    "classes": [
+      {
+        "module": "src/shapes.js",
+        "name": "Circle",
+        "extends": [
+          "Shape"
+        ],
+        "fields": [
+          {
+            "name": "#drawn",
+            "type": "int32"
+          },
+          {
+            "name": "radius",
+            "type": "number"
+          }
+        ],
+        "methods": [
+          {
+            "name": "area",
+            "type": "(): number"
+          }
+        ]
+      },
+      {
+        "module": "src/shapes.js",
+        "name": "Shape",
+        "extends": [],
+        "fields": [
+          {
+            "name": "name",
+            "type": "string"
+          }
+        ],
+        "methods": [
+          {
+            "name": "describe",
+            "type": "(): string"
+          }
+        ]
+      }
+    ],
+    "shapes": [
+      {
+        "name": "{ x, y }",
+        "type": "{ x: 0, y: 0 }",
+        "exports": [
+          "src/index.js#start",
+          "src/shapes.js#origin"
+        ]
+      }
+    ]
+  },
+  "calls": [
+    {
+      "module": "src/index.js",
+      "name": "area",
+      "reaches": [
+        "src/util.js#clamp"
+      ]
+    },
+    {
+      "module": "src/index.js",
+      "name": "isSmallArea",
+      "reaches": [
+        "src/index.js#area",
+        "src/util.js#clamp",
+        "src/util.js#isSmall"
+      ]
+    },
+    {
+      "module": "src/shapes.js",
+      "name": "moved",
+      "reaches": []
+    },
+    {
+      "module": "src/util.js",
+      "name": "clamp",
+      "reaches": []
+    },
+    {
+      "module": "src/util.js",
+      "name": "down",
+      "reaches": [
+        "src/util.js#down",
+        "src/util.js#other"
+      ]
+    },
+    {
+      "module": "src/util.js",
+      "name": "isSmall",
+      "reaches": [
+        "src/util.js#isSmall"
+      ]
+    },
+    {
+      "module": "src/util.js",
+      "name": "other",
+      "reaches": [
+        "src/util.js#down",
+        "src/util.js#other"
+      ]
+    }
+  ]
+}

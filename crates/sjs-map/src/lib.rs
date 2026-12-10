@@ -1,8 +1,19 @@
-//! Architectural map (sjs map).
+//! The architectural map of a program (`sjs map`, SPEC.md §13.6): what the binder and
+//! inference say of it, and nothing that running it would.
 //!
-//! Placeholder crate created by STORIES.md US-002; `US-150` replaces [`MapPlaceholder`] with the
-//! real implementation. Nothing here is called.
+//! US-150 gives the four layers ([`map_of`]) and the map as JSON ([`Map::to_json`],
+//! read back by [`Map::from_json`]):
+//!
+//! 1. the modules: each file with its exports and their signatures, whether it is
+//!    pure, and the ambient globals it names;
+//! 2. the dependencies: what each module imports, and its depth from the roots, the
+//!    shortest way counting;
+//! 3. the types: each class with its fields, its methods and what it extends, and
+//!    each shape two or more exports share, named by its keys;
+//! 4. the calls: for each exported function, the exported functions it reaches.
 
-/// Placeholder type that US-150 replaces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MapPlaceholder;
+mod json;
+mod model;
+
+pub use json::MAP_VERSION;
+pub use model::{map_of, ClassEntry, Dependency, Export, Map, Member, ModuleEntry, Reach, Shape};
