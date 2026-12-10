@@ -11,7 +11,7 @@
 //! (US-060: E205 for a path that names no module; US-061: E203 for an import cycle; US-062: E207 for an unreachable module;
 //! US-067: E206 for a name a module does not export, E137 for a namespace's computed key).
 
-use sjs_bind::{Host, LoadError, ModuleGraph};
+use sjs_bind::{Content, Host, LoadError, ModuleGraph};
 use sjs_diag::{Code, Diagnostics, SourceFile};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -153,8 +153,43 @@ pub fn check_graph(
         diagnostics.extend(graph.import_cycles().iter().cloned());
         diagnostics.extend(graph.unreachable(host).iter().cloned());
         diagnostics.extend(graph.link().1.iter().cloned());
+        diagnostics.extend(narrowable(host, base, roots, &graph));
         diagnostics
     })
+}
+
+/// S021 for each exported function that takes more than any call passes (US-134):
+/// of the program with its tests, whose calls count like any other.
+fn narrowable(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    graph: &ModuleGraph,
+) -> Vec<sjs_diag::Diagnostic> {
+    let mut found = Vec::new();
+    let mut entries = roots.to_vec();
+    entries.extend(graph.test_files(host));
+    // The roots loaded once already: with the tests beside them they load again.
+    let tested: Vec<_> = ModuleGraph::load(host, base, &entries)
+        .into_iter()
+        .collect();
+    for (program, _) in tested {
+        let (links, _) = program.link();
+        let mut types = sjs_types::Types::new();
+        let inferred = sjs_infer::infer_program(&program, &links, &mut types);
+        for module in program.modules() {
+            let known = inferred.get(&module.path);
+            if let (Content::Script { source, .. }, Some(known)) = (&module.content, known) {
+                found.extend(sjs_lint::check_signatures(
+                    source,
+                    &known.bindings,
+                    &known.facts,
+                    &mut types,
+                ));
+            }
+        }
+    }
+    found
 }
 
 #[cfg(test)]

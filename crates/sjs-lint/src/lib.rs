@@ -6,6 +6,7 @@
 mod docs;
 mod limits;
 mod naming;
+mod signatures;
 mod structure;
 
 pub use docs::{
@@ -19,4 +20,5 @@ pub use naming::{
     check_naming, is_camel_case, is_module_name, is_pascal_case, is_upper_snake, kebab_case,
     reads_as_boolean,
 };
+pub use signatures::check_signatures;
 pub use structure::{check_structure, is_documented, names_an_issue};

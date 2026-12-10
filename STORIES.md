@@ -4610,7 +4610,25 @@ module comment followed by a blank line then `/**` (second attaches to the decla
 an `@throws` through an arrow stored in a `const`.
 
 #### US-134 S021 narrowable signature
-§8.5, §10.6 · After: US-090 · Size: S · M3
+§8.5, §10.6 · After: US-090 · Size: S · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-lint/src/signatures.rs` (`check_signatures`) and run by
+> `check_graph`, on the program with its test files, after `infer_program`: the
+> call sites of every module are in each function's facts. S021 at a parameter of
+> an exported function (exported where it is declared or in a list) whose type the
+> body gives, when the union of what the calls pass is narrower; the message shows
+> both, and the finding has no replacement (`Code::is_hand_edit`). Fixtures under
+> `tests/conformance/08-signatures/`.
+> **Decisions:** (1) a parameter has a body-inferred type when it is pinned
+> (US-090): passed on to a function that takes that type; any other parameter is
+> the union of its calls, and so never wider than they are; (2) a literal counts as
+> its primitive, as inference takes it, so a signature is not narrowed to the
+> values the calls happen to write, but an `int32` is narrower than a `number`;
+> (3) generic functions are exempt, and so is a function nothing calls; (4) the
+> check is of the program: a file checked alone has no S021, since its calls may be
+> elsewhere.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `S021` for an exported function whose body-inferred parameter type is wider than the
