@@ -5,10 +5,13 @@
 //! `host-node.js`, are built into this crate ([`RUNTIME`]) and written out where
 //! they are to run ([`materialise`]); [`run_node`] runs test files under them, a
 //! worker for each file, and reads what the host says ([`Event`], [`parse_line`]);
-//! [`summary`] says what came of each file.
+//! [`summary`] says what came of each file. US-142 finds the runtime to run on
+//! ([`detect`]).
 
+mod detect;
 mod node;
 mod protocol;
 
+pub use detect::{detect, launcher, parse_version, Detection, Kind, Runtime, Version};
 pub use node::{materialise, run_node, run_tests, Run, RUNTIME};
 pub use protocol::{parse_line, summary, Event, FileSummary, MARKER};

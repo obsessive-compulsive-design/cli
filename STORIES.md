@@ -5156,7 +5156,32 @@ do not see each other (isolation); a worker that never exits (infinite loop) is 
 at timeout; a test file with zero tests passes with a note.
 
 #### US-142 Runtime detection
-§10.1 · After: US-141 · Size: S · M4
+§10.1 · After: US-141 · Size: S · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-test/src/detect.rs`: `detect(vars)` reads the
+> environment it is given and finds the runtime to run the tests on, a `Runtime`
+> (kind, path, version; it prints as `node 24.1.0`, which is what a summary names)
+> with the notes of the search; `launcher(vars)` says which runtime's package
+> runner launched `sjs`; `parse_version` reads what `--version` prints.
+> **Decisions:** (1) the launcher is asked of `npm_config_user_agent` first, whose
+> first word names it: `bun/…` is Bun, `deno/…` is Deno (both set that variable
+> for what they run) and every other, `npm`, `pnpm` or `yarn`, is Node; then a
+> variable `DENO` or `DENO_…`; then `BUN` or `BUN_…`, but not `BUN_INSTALL`, which
+> Bun's installer leaves in every shell whether or not Bun launched anything;
+> (2) the launcher's runtime is looked for on the `PATH` like any other and must
+> be new enough; when it is not there the search goes on to the others, with a
+> note; (3) the minimums are Node 24, Deno 2 and any Bun (1), by major version;
+> (4) a version is the first word of the first line that is three whole numbers
+> with dots, a `v` before or not, a `-…` or `+…` after or not; a program that
+> says no such thing, cannot be run, or is a directory is as if it were not
+> there, without a note; (5) the search is by runtime and then by `PATH` order:
+> a `node` late on the `PATH` comes before a `deno` early on it.
+> **Limits:** none found is `runtime: None`; making that the usage error (exit 2)
+> and printing the summary are the command's (US-148, US-144). The program is
+> looked for by its bare name, so Windows's `node.exe` is not found. Only Node
+> has a host so far (US-143).
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (73449/73449), mutants 30 tested, 25 caught, 5 unviable, 0 missed.
 
 **Done when**
 - The runtime that launched `sjs` through a package runner is used: detected from
