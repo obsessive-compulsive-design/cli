@@ -10,6 +10,7 @@ mod args;
 mod build;
 mod commands;
 mod docs;
+mod examples;
 mod exit;
 mod format;
 mod lint;
@@ -26,6 +27,7 @@ pub use args::{parse, Invocation, UsageError};
 pub use commands::{
     command_list, help_text, spec_section, usage_text, Command, FlagSpec, Takes, UnknownCommand,
 };
+pub use examples::run_examples;
 pub use exit::{
     exit_code, Outcome, EXIT_COUNT_CAP, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK, EXIT_USAGE,
 };

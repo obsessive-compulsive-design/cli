@@ -5388,7 +5388,44 @@ and fails the threshold (cannot hide in the aggregate); thresholds of 0 and 100;
 `--coverage-lines=101` is a usage error.
 
 #### US-147 `@example` blocks as tests
-§13.7 · After: US-133, US-141 · Size: S · M4
+§13.7 · After: US-133, US-141 · Size: S · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-docs/src/model.rs` (`example_files`, `Docs::record`,
+> `Entry::local`) and `crates/sjs-cli/src/examples.rs` (`run_examples`), and
+> wired into `sjs docs`. `example_files(graph)` gives, for each module with an
+> example to run, a test file to put beside a copy of it: the module's own text,
+> so that everything it declares is in scope, exported or not, and after it an
+> `it` for each example, its code in an `async` function of its own.
+> `run_examples(graph, docs, vars)` finds the runtime as `sjs test` does, writes
+> the modules and these files to a directory under the temporary one, runs them
+> on the host, and records what came of each example in the documentation;
+> `sjs docs` then shows `passed`, `failed` with what was expected, or `not run`.
+> **Decisions:** (1) an example is in its module's scope by being after the
+> module's text in one file, which is what "module bindings visible" asks and
+> needs no export; `expect` is the host's, and an example with an `import` or an
+> `export` does not compile (E402 at its `@example`): it is in the scope of its
+> module and is no module itself; (2) an example that does not compile is no
+> test, has failed already (US-155), and fails the build of the documentation;
+> the others of its module still run; (3) two examples of one declaration are
+> two tests, so one failing does not stop the next; (4) an example that fails
+> when it runs is told on its page and is no finding: the exit code of `sjs
+> docs` is the checker's; (5) a module that throws before its examples are
+> declared fails them all with what it threw; (6) nothing is run, and every
+> example stays `not run`, when no runtime is found, when no example compiles,
+> or when a module is outside the directory the paths are from; (7) an example
+> may `await`; it has 5 000 ms like a test.
+> **Limits:** an example is checked by the parser only: it is not typed against
+> its module by the checker, so a wrong call in an example is found when it
+> runs, not when it is checked. A failing example is placed in the copy, not at
+> its line of the comment. The module's top level runs once more in the file of
+> its examples, as a module of its own. `sjs test` runs none of this yet: US-148
+> gives it these files to run with the others, which is also where an example
+> that does not compile fails `sjs test`.
+> **Older tests changed:** `crates/sjs-cli/tests/docs.rs` expects `passed` where
+> it expected `not run`; the docs tests now need a runtime on the PATH.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (75439/75439), mutants 39 tested on the diff and 25 again on `examples.rs`
+> after a last change, 0 missed.
 
 **Done when**
 - Each `@example` is compiled as a test file in its module's scope (module bindings

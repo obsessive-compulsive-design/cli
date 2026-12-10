@@ -2,7 +2,9 @@
 //! at the roots, from its doc comments and from inference. `--format md` writes a
 //! Markdown file for each module and an `index.md` into `--out`; `--format html`
 //! (US-155), the default, a page for each module and an `index.html`. An example
-//! that does not compile is a finding, so the build of the documentation fails. The program is checked as `sjs lint` checks it, the findings
+//! that does not compile is a finding, so the build of the documentation fails.
+//! The examples that compile are run (US-147), when a runtime is found to run them
+//! on, and each is told with what came of it. The program is checked as `sjs lint` checks it, the findings
 //! are printed as it prints them, and the exit code says whether any is an error:
 //! a comment that names a parameter the function does not have is one. The
 //! documentation is written either way.
@@ -14,6 +16,7 @@ use std::path::Path;
 use sjs_bind::{Disk, ModuleGraph};
 
 use crate::build::{put, From};
+use crate::examples::{environment, run_examples};
 use crate::exit::Outcome;
 use crate::lint::{printed, unloaded};
 use crate::options::{CommandOptions, DocsFormat, Options};
@@ -28,7 +31,8 @@ pub(crate) fn run(options: &Options, cwd: &Path, stdout: &mut dyn Write) -> io::
     found.extend(sjs_docs::example_findings(&graph));
     let built = built_loaded(&Disk, &base, &options.entries, false, &graph, found);
     let (links, _) = graph.link();
-    let docs = sjs_docs::docs_of(&graph, &links, &options.entries);
+    let mut docs = sjs_docs::docs_of(&graph, &links, &options.entries);
+    run_examples(&graph, &mut docs, &environment());
     let out = options.out.clone().unwrap_or(base.join("docs"));
     let markdown = CommandOptions::Docs {
         format: DocsFormat::Md,

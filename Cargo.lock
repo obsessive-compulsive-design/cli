@@ -34,6 +34,7 @@ dependencies = [
  "sjs-lint",
  "sjs-map",
  "sjs-syntax",
+ "sjs-test",
  "sjs-testkit",
  "sjs-types",
 ]

@@ -2,7 +2,9 @@
 //! its site (SPEC.md §13.7).
 
 use sjs_bind::{Disk, ModuleGraph};
-use sjs_docs::{docs_of, example_findings, Docs, Entry, Example, ModulePage, Status};
+use sjs_docs::{
+    docs_of, example_files, example_findings, Docs, Entry, Example, ExampleTest, ModulePage, Status,
+};
 use sjs_testkit::fs::TempDir;
 use sjs_testkit::snapshot;
 use std::path::PathBuf;
@@ -223,6 +225,7 @@ fn an_export_has_the_comment_of_what_it_names_and_the_rest_is_internal() {
         *bare,
         Entry {
             name: "bare".to_owned(),
+            local: "bare".to_owned(),
             signature: "bare: number".to_owned(),
             ..Entry::default()
         },
@@ -521,6 +524,7 @@ fn names_and_prose_are_escaped_on_every_page() {
     let pair = || vec![(odd.to_owned(), format!("{odd} `{odd}` after `open"))];
     let entry = Entry {
         name: odd.to_owned(),
+        local: odd.to_owned(),
         signature: odd.to_owned(),
         summary: format!("Sum `x < 1` {odd}"),
         description: odd.to_owned(),
@@ -651,4 +655,131 @@ fn an_example_that_does_not_compile_has_failed_and_is_a_finding() {
     assert!(example_findings(&graph)[0]
         .message
         .ends_with(&said["does not compile: ".len()..]));
+}
+
+/// US-147: a program whose modules have examples: the text of its `src/index.js`,
+/// its graph and its roots.
+fn exampled() -> (TempDir, String, ModuleGraph, Vec<PathBuf>) {
+    let index = "import { ONE } from \"./deep/one.js\"\n\nconst hidden = 2\n\n/**\n * Adds.\n *\n * @param left One.\n * @param right Another.\n * @returns The sum.\n * @example\n * ```js\n * expect(add(ONE, hidden)).toBe(3)\n * ```\n * @example\n * ```js\n * expect(add(1, 2).toBe(3)\n * ```\n * @example\n * ```js\n * import { x } from \"./x.js\"\n * expect(x).toBe(1)\n * ```\n * @example\n * @example\n * ```js\n * const sum = add(2, 2)\n * expect(sum).toBe(4)\n * ```\n */\nexport const add = (left, right) => left + right\n\n/**\n * Doubles.\n *\n * @example\n * ```js\n * expect(double(2)).toBe(4)\n * ```\n */\nconst double = (value) => add(value, value)\n\n/** Four. */\nexport const FOUR = double(2)\n\nexport { double as twice }\n";
+    let dir = TempDir::new("us147").expect("a temporary directory");
+    dir.write("src/index.js", index).expect("a file");
+    dir.write(
+        "src/deep/one.js",
+        "/**\n * One.\n *\n * @example\n * ```js\n * expect(ONE).toBe(1)\n * ```\n */\nexport const ONE = 1\n",
+    )
+    .expect("a file");
+    dir.write("src/bare.js", "/** Bare. */\nexport const BARE = 0\n")
+        .expect("a file");
+    dir.write("src/data.json", "{}\n").expect("a file");
+    dir.write(
+        "src/root.js",
+        "import data from \"./data.json\" with { type: \"json\" }\nimport { BARE } from \"./bare.js\"\nimport { FOUR } from \"./index.js\"\n\n/** All. */\nexport const all = [data, BARE, FOUR]\n",
+    )
+    .expect("a file");
+    let base = std::fs::canonicalize(dir.path()).expect("the project");
+    let roots = vec![base.join("src/root.js")];
+    let (graph, _) = ModuleGraph::load(&Disk, &base, &roots).expect("the program loads");
+    (dir, index.to_owned(), graph, roots)
+}
+
+#[test]
+fn the_examples_of_a_module_are_a_test_file_beside_it_with_the_module_in_scope() {
+    let (_dir, index, graph, _) = exampled();
+    let files = example_files(&graph);
+    let paths: Vec<(&str, &str)> = files
+        .iter()
+        .map(|file| (file.module.as_str(), file.path.as_str()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("src/deep/one.js", "src/deep/one.examples.test.js"),
+            ("src/index.js", "src/index.examples.test.js")
+        ],
+        "a module with no example to run has no file"
+    );
+    assert_eq!(
+        files[1].tests,
+        [
+            ExampleTest {
+                local: "add".to_owned(),
+                index: 0,
+                name: "add example 1".to_owned()
+            },
+            ExampleTest {
+                local: "add".to_owned(),
+                index: 4,
+                name: "add example 5".to_owned()
+            },
+            ExampleTest {
+                local: "double".to_owned(),
+                index: 0,
+                name: "double example 1".to_owned()
+            },
+        ],
+        "one that does not compile, one that imports and one with no code are no tests"
+    );
+    assert_eq!(
+        files[1].text,
+        format!("{index}\n\nit(\"add example 1\", async () => {{\nexpect(add(ONE, hidden)).toBe(3)\n}})\n\nit(\"add example 5\", async () => {{\nconst sum = add(2, 2)\nexpect(sum).toBe(4)\n}})\n\nit(\"double example 1\", async () => {{\nexpect(double(2)).toBe(4)\n}})\n")
+    );
+    let found: Vec<String> = example_findings(&graph)
+        .iter()
+        .map(|found| {
+            format!(
+                "{} {}:{} {}",
+                found.code.as_str(),
+                found.path,
+                found.span.start.line,
+                found.message
+            )
+        })
+        .collect();
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert_eq!(
+        found[1],
+        "E402 src/index.js:19 this example does not compile: an example imports and exports nothing: it is in the scope of its module"
+    );
+}
+
+#[test]
+fn what_came_of_an_example_is_recorded_by_its_name_in_the_module() {
+    let (_dir, _, graph, roots) = exampled();
+    let (links, _) = graph.link();
+    let mut docs = docs_of(&graph, &links, &roots);
+    let statuses = |docs: &Docs, path: &str, name: &str| -> Vec<Status> {
+        let page = page(docs, path);
+        let all = page.exports.iter().chain(&page.internal);
+        let entry = all
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .expect("the entry");
+        entry
+            .examples
+            .iter()
+            .map(|example| example.status.clone())
+            .collect()
+    };
+    let failed = Status::Failed("expected 4 to be 5".to_owned());
+    docs.record("src/index.js", "add", 0, &Status::Passed);
+    docs.record("src/index.js", "add", 4, &failed);
+    docs.record("src/index.js", "add", 9, &Status::Passed);
+    docs.record("src/index.js", "double", 0, &Status::Passed);
+    docs.record("src/index.js", "ONE", 0, &Status::Passed);
+    docs.record("src/missing.js", "add", 0, &failed);
+    let of_add = statuses(&docs, "src/index.js", "add");
+    assert_eq!(of_add[0], Status::Passed);
+    assert!(matches!(&of_add[1], Status::Failed(why) if why.starts_with("does not compile: ")));
+    assert!(
+        matches!(&of_add[2], Status::Failed(why) if why.contains("imports and exports nothing"))
+    );
+    assert_eq!((&of_add[3], &of_add[4]), (&Status::NotRun, &failed));
+    assert_eq!(
+        statuses(&docs, "src/index.js", "twice"),
+        [Status::Passed],
+        "an export under another name is recorded by its name in the module"
+    );
+    assert_eq!(statuses(&docs, "src/deep/one.js", "ONE"), [Status::NotRun]);
+    assert_eq!(export(&docs, "src/index.js", "twice").local, "double");
+    assert_eq!(export(&docs, "src/index.js", "add").local, "add");
 }

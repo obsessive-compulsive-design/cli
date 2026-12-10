@@ -44,7 +44,7 @@ fn md_writes_a_file_for_each_module_and_an_index() {
     );
     assert_eq!(
         read("docs/src/index.js.md"),
-        "# src/index.js\n\n[Index](../index.md). Depth 0.\n\nCounting.\n\n## Exports\n\n### `TWO`\n\n```text\nTWO: number\n```\n\nTwo.\n\n### `next`\n\n```text\nnext(value: int32): number\n```\n\nOne more than a number.\n\n**Parameters**\n\n- `value`: The number.\n\n**Returns** The next.\n\n**Example** (not run)\n\n```js\nexpect(next(1)).toBe(2)\n```\n\n## Imports\n\n- [src/one.js](../src/one.js.md)\n\n## Imported by\n\nNone.\n"
+        "# src/index.js\n\n[Index](../index.md). Depth 0.\n\nCounting.\n\n## Exports\n\n### `TWO`\n\n```text\nTWO: number\n```\n\nTwo.\n\n### `next`\n\n```text\nnext(value: int32): number\n```\n\nOne more than a number.\n\n**Parameters**\n\n- `value`: The number.\n\n**Returns** The next.\n\n**Example** (passed)\n\n```js\nexpect(next(1)).toBe(2)\n```\n\n## Imports\n\n- [src/one.js](../src/one.js.md)\n\n## Imported by\n\nNone.\n"
     );
     assert!(read("docs/src/one.js.md").starts_with("# src/one.js\n"));
     assert_eq!(

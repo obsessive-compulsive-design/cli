@@ -5,6 +5,7 @@ use sjs_bind::{Content, Links, ModuleGraph};
 use sjs_diag::{Code, Diagnostic, SourceFile};
 use sjs_lint::{documentation, Doc, Documentation};
 use sjs_map::map_of;
+use sjs_syntax::{Element, NodeKind};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -34,6 +35,8 @@ pub struct Example {
 pub struct Entry {
     /// Its name: the one it is exported by, when it is exported.
     pub name: String,
+    /// Its name in its module: the same but for an export under another name.
+    pub local: String,
     /// Its inferred signature, in the notation: empty for what is not exported.
     pub signature: String,
     /// The first paragraph of its comment.
@@ -99,7 +102,17 @@ fn failure(code: &str) -> Option<(Code, String)> {
         Ok(source) => source,
         Err(found) => return Some((found.code, found.message)),
     };
-    let (_, found) = sjs_syntax::parse(&source);
+    let (tree, found) = sjs_syntax::parse(&source);
+    let apart = tree.root().children().any(|child| match child {
+        Element::Node(node) => {
+            matches!(node.kind(), NodeKind::ImportDecl | NodeKind::ExportDecl)
+        }
+        Element::Token(_) => false,
+    });
+    if apart {
+        let why = "an example imports and exports nothing: it is in the scope of its module";
+        return Some((Code::E402, why.to_owned()));
+    }
     let first = found.iter().next()?;
     let at = first.span.start;
     let said = format!(
@@ -133,9 +146,10 @@ pub fn example_findings(graph: &ModuleGraph) -> Vec<Diagnostic> {
 }
 
 /// An entry by a name and a signature, with what its comment says.
-fn entry(name: &str, signature: &str, doc: Option<&Doc>) -> Entry {
+fn entry((name, local): (&str, &str), signature: &str, doc: Option<&Doc>) -> Entry {
     let mut entry = Entry {
         name: name.to_owned(),
+        local: local.to_owned(),
         signature: signature.to_owned(),
         ..Entry::default()
     };
@@ -190,7 +204,8 @@ pub fn docs_of(graph: &ModuleGraph, links: &Links, roots: &[PathBuf]) -> Docs {
         let exports = module.exports.iter().map(|export| {
             let listed = said.exports.iter().find(|(outer, _)| *outer == export.name);
             let local = listed.and_then(|(_, inner)| inner.as_deref());
-            entry(&export.name, &export.signature, local.and_then(of))
+            let names = (export.name.as_str(), local.unwrap_or(&export.name));
+            entry(names, &export.signature, local.and_then(of))
         });
         let hidden = said.declared.iter().filter(|declared| !declared.exported);
         let importers = map.dependencies.iter();
@@ -208,9 +223,92 @@ pub fn docs_of(graph: &ModuleGraph, links: &Links, roots: &[PathBuf]) -> Docs {
                 .collect(),
             exports: exports.collect(),
             internal: hidden
-                .map(|declared| entry(&declared.name, "", Some(&declared.doc)))
+                .map(|declared| {
+                    let names = (declared.name.as_str(), declared.name.as_str());
+                    entry(names, "", Some(&declared.doc))
+                })
                 .collect(),
         });
     }
     Docs { modules }
+}
+
+/// An example as a test of its module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExampleTest {
+    /// The declaration it is an example of, by its name in the module.
+    pub local: String,
+    /// Which of the declaration's examples it is, from 0.
+    pub index: usize,
+    /// The name of its test.
+    pub name: String,
+}
+
+/// The examples of a module as a test file (SPEC.md §13.7): the module itself, so
+/// that everything it declares is in scope, exported or not, and after it a test
+/// for each example.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExampleFile {
+    /// The module.
+    pub module: String,
+    /// Where the test file goes: beside the module, so that what the module
+    /// imports is where it looks for it.
+    pub path: String,
+    /// Its text.
+    pub text: String,
+    /// Its tests, in order.
+    pub tests: Vec<ExampleTest>,
+}
+
+/// The test file of each module that has an example to run: one that does not
+/// compile is no test, and has failed already.
+#[must_use]
+pub fn example_files(graph: &ModuleGraph) -> Vec<ExampleFile> {
+    let mut files = Vec::new();
+    for module in graph.modules() {
+        let Content::Script { source, tree, .. } = &module.content else {
+            continue;
+        };
+        let mut tests = Vec::new();
+        let mut text = vec![format!("{}\n", source.text())];
+        for declared in documentation(source, tree).declared {
+            for (index, tag) in declared.doc.tagged("example").enumerate() {
+                let code = tag.code.as_deref().unwrap_or_default();
+                if failure(code).is_some() || code.trim().is_empty() {
+                    continue;
+                }
+                let name = format!("{} example {}", declared.name, index + 1);
+                text.push(format!("\nit({name:?}, async () => {{\n{code}}})\n"));
+                tests.push(ExampleTest {
+                    local: declared.name.clone(),
+                    index,
+                    name,
+                });
+            }
+        }
+        let stem = module.name.strip_suffix(".js").unwrap_or(&module.name);
+        if !tests.is_empty() {
+            files.push(ExampleFile {
+                module: module.name.clone(),
+                path: format!("{stem}.examples.test.js"),
+                text: text.concat(),
+                tests,
+            });
+        }
+    }
+    files
+}
+
+impl Docs {
+    /// Records what came of running an example: that of the declaration named
+    /// `local` in `module`, the `index`th of its examples.
+    pub fn record(&mut self, module: &str, local: &str, index: usize, status: &Status) {
+        let pages = self.modules.iter_mut().filter(|page| page.path == module);
+        let entries = pages.flat_map(|page| page.exports.iter_mut().chain(&mut page.internal));
+        for entry in entries.filter(|entry| entry.local == local) {
+            for example in entry.examples.iter_mut().skip(index).take(1) {
+                example.status = status.clone();
+            }
+        }
+    }
 }
