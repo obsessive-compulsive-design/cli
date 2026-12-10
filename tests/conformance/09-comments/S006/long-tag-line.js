@@ -4,6 +4,7 @@
  * Prose.
  *
  * @param a  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ * @returns The same.
  */
 export function f(a) {
   return a

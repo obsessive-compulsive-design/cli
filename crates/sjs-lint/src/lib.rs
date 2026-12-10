@@ -3,10 +3,14 @@
 //! US-130 gives the limits of size and complexity ([`check_limits`], SPEC.md §8.2):
 //! each of E140 to E145 is a measure, a pure function of the tree, and a fixed limit.
 
+mod docs;
 mod limits;
 mod naming;
 mod structure;
 
+pub use docs::{
+    check_docs, exports_of, read_doc, resolve, unclosed_examples, Doc, Exports, Known, Tag, TAGS,
+};
 pub use limits::{
     check_limits, class_members, complexity, file_lines, function_lines, nesting_depth,
     parameter_count, CLASS_MEMBERS, COMPLEXITY, FILE_LINES, FUNCTION_LINES, NESTING, PARAMETERS,

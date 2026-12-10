@@ -13,6 +13,8 @@
 
 use sjs_bind::{Host, LoadError, ModuleGraph};
 use sjs_diag::{Code, Diagnostics, SourceFile};
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// A file of the program as the harness or a command hands it over: the path the
@@ -37,11 +39,32 @@ pub fn check_files(files: &[InputFile]) -> Diagnostics {
 #[must_use]
 pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
     let mut diagnostics = Diagnostics::new();
+    // What each file exports, for the doc comments of the others (US-133): a `@see`
+    // names an export, and a call of what another module deprecates is S030.
+    let mut exports = BTreeMap::new();
+    for file in files {
+        if let Ok(source) = SourceFile::new(file.path.clone(), file.bytes.clone()) {
+            let (tree, _) = sjs_syntax::parse(&source);
+            exports.insert(file.path.clone(), sjs_lint::exports_of(&source, &tree));
+        }
+    }
     for file in files {
         match SourceFile::new(file.path.clone(), file.bytes.clone()) {
             Err(diagnostic) => diagnostics.push(*diagnostic),
             Ok(source) => {
                 let (tree, found) = sjs_syntax::parse(&source);
+                // An example in which `*/` ends its comment (E403): what follows is
+                // the rest of the example, read as code, and says nothing more.
+                let unclosed = sjs_lint::unclosed_examples(&source, &tree);
+                if let Some(first) = unclosed.first() {
+                    let end = first.span.byte_start;
+                    let before = found
+                        .iter()
+                        .filter(|d| d.span.byte_start.cmp(&end) == Ordering::Less);
+                    diagnostics.extend(before.cloned());
+                    diagnostics.extend(unclosed);
+                    continue;
+                }
                 diagnostics.extend(found.iter().cloned());
                 // The formatter's S-codes (US-041 to US-048): its passes' findings and
                 // one for every other change its layout makes.
@@ -96,6 +119,15 @@ pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
                     diagnostics.extend(sjs_lint::check_naming(
                         &source, &tree, &bindings, &facts, &types,
                     ));
+                    // What the doc comments say (US-133): E401, E402, E301 for an
+                    // example that asserts nothing, S030 for a deprecated call.
+                    let known = sjs_lint::Known {
+                        bindings: &bindings,
+                        facts: &facts,
+                        types: &types,
+                        exports: &exports,
+                    };
+                    diagnostics.extend(sjs_lint::check_docs(&source, &tree, &known));
                 }
             }
         }
@@ -189,6 +221,23 @@ mod tests {
             path: path.to_owned(),
             bytes: bytes.to_vec(),
         }
+    }
+
+    #[test]
+    fn an_example_that_ends_its_comment_hides_what_follows_it_and_nothing_before() {
+        let text =
+            "var x = 1\n/**\n * @example\n * ```js\n * f(\"*/\")\n * ```\n */\nconst a = 1\n";
+        let diagnostics = check_files(&[file("a.js", text.as_bytes())]);
+        let found: Vec<(Code, Position)> =
+            diagnostics.iter().map(|d| (d.code, d.span.start)).collect();
+        assert_eq!(
+            found,
+            [
+                (Code::E000, Position::new(1, 1)),
+                (Code::E403, Position::new(5, 7))
+            ],
+            "the `var` before it is refused; what the rest of the example reads as is not"
+        );
     }
 
     #[test]

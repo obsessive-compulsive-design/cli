@@ -5,6 +5,7 @@ import { ns } from "./names.js"
  * A a.
  *
  * @field x The x.
+ * @field count The count.
  */
 class A extends ns.B {
   static count = 0

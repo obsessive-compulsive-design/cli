@@ -13,7 +13,6 @@
  *
  * @param value the number
  * @returns twice the number
- * @example double(2)
  */
 export function double(value) {
   // the caller checks that value >= 0

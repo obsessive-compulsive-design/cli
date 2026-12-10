@@ -3,6 +3,7 @@
  * A a.
  *
  * @field x The x.
+ * @field count The count.
  */
 class A {
   static count = 1

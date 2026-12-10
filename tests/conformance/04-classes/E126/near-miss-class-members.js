@@ -5,6 +5,7 @@
  *
  * @field count The count.
  * @field later The later.
+ * @field made The made.
  */
 export class NearMissClassMembers {
   static made = 0

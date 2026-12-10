@@ -4549,7 +4549,44 @@ the last capital of a run).
 `// TODO(#12)` and `// TODO see https://…` (fine), `// TODO 12` (E163).
 
 #### US-133 Doc comments
-§13.7, E401–E403, E301, S030 · After: US-132, US-089 · Size: L · M3
+§13.7, E401–E403, E301, S030 · After: US-132, US-089 · Size: L · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-lint/src/docs.rs`: `read_doc` reads a doc comment into
+> its summary, its description and its tags (each with the fenced block after it);
+> `check_docs` judges them, `unclosed_examples` finds E403, and `exports_of` says
+> what a module exports and deprecates, which the pipeline gathers from every file
+> it is given so that one file's comments may name another's exports. E401 for a
+> tag that is none of the eight. E402 for a `@param` that names no parameter
+> (`options` for a pattern, `options.key` for a key of it, one level), a parameter
+> of an exported function without one, a `@returns` on what gives no value and a
+> value-giving export without one, a `@throws` class nothing the function runs
+> throws, a `@field` that names no public field and a public field of an exported
+> class without one, a `@see` that is not `./module.js#name` or names no export of
+> a module that is known, an `@example` without a fenced block, and a tag of a
+> function or of a class on a comment that documents neither. E301 for an example
+> with no `expect(`. E403 at the `*/` that ends a comment inside a fence; the file
+> then reports that and what the parser found before it, and nothing after. S030
+> at each call (and `new`) of a name that is `@deprecated` in its module or in the
+> module it is imported from. Fixtures under `tests/conformance/13-docs/`.
+> **Decisions:** (1) a function gives a value by its inferred type when it has one
+> (a promise of nothing gives none), else by whether it returns one; (2) `@throws`
+> follows calls by name to the functions at the top of the module, an arrow a
+> `const` holds among them; a call of anything else (an import, a parameter, a
+> method) may throw anything, so the tag is then not refused; (3) a public field is
+> any field without `#`, static or not; (4) what is not exported, and a method, need
+> say nothing, but what they say is right; (5) a module that is not among the files
+> checked is not asked what it exports; (6) the comment of a module, and one that
+> floats, documents no function and no class; (7) an example is checked for an
+> `expect(` in its text: compiling and running it is US-147's.
+> **Limits:** a call through a namespace (`ns.old()`) is not S030; `@param` on a
+> class comment is refused rather than read as the constructor's.
+> **Older tests changed:** 14 fixtures: eight exported classes gained a `@field`
+> for a static field, two exports a `@returns`, two `async` functions lost one,
+> `near-miss-prose.js` lost an inline `@example`, and the long-parameter function
+> of `near-miss-matching-commas.js` is no longer exported. The tags US-132's tool
+> wrote ahead of this story fit everywhere else.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Scope.** Markdown-light parser (paragraphs, fenced blocks, tag lines); `@param` ⇄
 parameters, with `options` for a destructured parameter and optional `@param

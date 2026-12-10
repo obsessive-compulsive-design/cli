@@ -74,11 +74,7 @@ function* gen() {
   yield
 }
 
-/**
- * Run.
- *
- * @returns What it gives.
- */
+/** Run. */
 async function run() {
   await run()
 }

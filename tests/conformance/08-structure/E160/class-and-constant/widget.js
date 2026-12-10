@@ -1,6 +1,10 @@
-// expect: E160 mixed-exports @9:14
+// expect: E160 mixed-exports @13:14
 // A module that exports a class exports nothing else.
-/** A widget. */
+/**
+ * A widget.
+ *
+ * @field size The size.
+ */
 export class Widget {
   size = 1
 }

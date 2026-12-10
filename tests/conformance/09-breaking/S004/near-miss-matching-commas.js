@@ -15,4 +15,6 @@ const o = {
 /** F. */
 function f(_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ..._est) {}
 
-export { a, o, f }
+f(1)
+
+export { a, o }

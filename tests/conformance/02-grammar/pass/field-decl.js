@@ -4,6 +4,8 @@
  *
  * @field x The x.
  * @field y The y.
+ * @field s The s.
+ * @field t The t.
  */
 class A {
   static s
