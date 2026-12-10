@@ -23,6 +23,11 @@ sjs-types = { path = "../sjs-types" }
 name = "sjs"
 path = "src/main.rs"
 
+[[bench]]
+name = "throughput"
+path = "../../benches/throughput.rs"
+harness = false
+
 [dev-dependencies]
 sjs-testkit = { path = "../sjs-testkit" }
 

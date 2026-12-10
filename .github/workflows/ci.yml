@@ -130,6 +130,17 @@ jobs:
             echo "No Rust files changed; nothing to mutate."
           fi
 
+  bench:
+    name: benchmarks (100 000 lines/s per core, 10% of the baseline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      # US-160, SPEC.md §11.3: inference over a generated 50 000-line program and over the
+      # self-hosted corpus. The job fails when a throughput is below 100 000 lines a second
+      # on one core, or more than a tenth below `benches/baseline.txt`.
+      - run: cargo bench -p sjs-cli
+
   portability:
     name: portability (sjs test, Jest, Vitest and Bun agree)
     runs-on: ubuntu-latest

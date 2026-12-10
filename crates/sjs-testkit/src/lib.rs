@@ -13,6 +13,7 @@
 
 pub mod bench;
 pub mod conformance;
+pub mod corpus;
 pub mod fs;
 pub mod fuzz;
 pub mod html;

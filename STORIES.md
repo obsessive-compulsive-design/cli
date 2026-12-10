@@ -5539,7 +5539,48 @@ included to prove the comparison detects divergence.
 ### Epic 10 · Performance, incremental inference, LSP and adoption
 
 #### US-160 Benchmarks and performance gate
-§11.3 · After: US-137 · Size: S · M5
+§11.3 · After: US-137 · Size: S · M5 · **Status: complete** (2026-12-10) · **the gate it adds fails: see below**
+
+> **The gate fails today.** Measured here (Apple silicon, one core, release
+> build): 23 812 lines a second over the generated 50 000-line program and
+> 35 662 over the self-hosted corpus, against the 100 000 that SPEC.md §11.3
+> asks. `cargo bench -p sjs-cli` therefore exits 1 on the floor, and so will the
+> `bench` job in CI, until inference is some four times faster. The throughput
+> is the same at 1 000, 5 000, 20 000 and 50 000 lines, so it is the cost of a
+> line, not of the size: whole-program inference infers every module again in
+> each of its rounds, and a profile shows the time spread over allocation
+> (`Narrowing::new`, `Typer::new`, cloned maps) with no one place to fix. That
+> work is not this story's; US-161 (summaries by content) is where the rounds
+> stop repeating.
+> Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
+> `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
+> the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,
+> `read_baseline`, `write_baseline`, `gate`), with a `bench` job in CI. The bench
+> infers the generated program as the compiler does (load, link,
+> `infer_program`) and the corpus (the matcher module and its tests as one
+> program; the host shims and each of the conformance fixtures as a program of
+> one file), prints lines a second for each, and fails when either is below
+> 100 000 or more than a tenth below its baseline; `SJS_BENCH_UPDATE=1` stores
+> what was measured.
+> **Decisions:** (1) the generated program is modules of 98 lines, each importing
+> one before it and the first importing all, each with a function inference
+> makes generic (`same<T>`, `pair<T, U>`), narrowing by `typeof`, by
+> `instanceof` and by `=== undefined`, a class that becomes generic by its use
+> (`Box<int32>`), a loop, and calls that give every parameter its type; the
+> checker accepts it with no finding, which a test holds it to; (2) throughput
+> is whole lines a second by the median of three runs, and the comparisons are
+> in whole numbers; (3) one process on one thread is one core; (4) run without
+> `--bench`, as `cargo test --all-targets` runs every bench, it infers a small
+> program once and holds it to nothing; (5) the baseline is the figures of this
+> machine: a CI runner is another machine, and its first run should store its
+> own.
+> **Limits:** the baseline in the repository is slower than the floor, so the
+> floor is what fails first; the regression gate will matter once the floor is
+> met. A baseline of one machine held against another is noisy by more than a
+> tenth.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (76207/76207), mutants 32 tested, 32 caught. `cargo bench -p sjs-cli` runs and
+> exits 1, as said above.
 
 **Done when**
 - `benches/*.rs` (`harness = false`, `sjs-testkit::bench`) over a generated 50 000-line program and the self-hosted corpus
