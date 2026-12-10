@@ -1,1 +1,1 @@
-export const b = 2
+export const B = 2

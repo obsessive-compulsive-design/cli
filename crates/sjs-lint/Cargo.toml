@@ -7,6 +7,9 @@ publish.workspace = true
 description = "Size limits, naming, structure and doc comments."
 
 [dependencies]
+sjs-bind = { path = "../sjs-bind" }
+sjs-infer = { path = "../sjs-infer" }
+sjs-types = { path = "../sjs-types" }
 sjs-diag = { path = "../sjs-diag" }
 sjs-syntax = { path = "../sjs-syntax" }
 

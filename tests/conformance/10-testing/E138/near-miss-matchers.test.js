@@ -2,13 +2,13 @@
 // diagnostic.
 const found = [1, 2].find((n) => n > 1)
 
-const text = ["a", "b"].join("")
+const TEXT = ["a", "b"].join("")
 
 const fail = () => {
   throw new TypeError("no")
 }
 
-const host = /a/v.exec(text)
+const host = /a/v.exec(TEXT)
 
 const real = fetch
 
@@ -35,10 +35,10 @@ describe(
         it(
           "compares",
           () => {
-            expect(text).toBe("ab")
+            expect(TEXT).toBe("ab")
             expect([1, 2]).toEqual([1, 2])
             expect({ a: 1 }).toStrictEqual({ a: 1 })
-            expect(text).not.toBe("c")
+            expect(TEXT).not.toBe("c")
           },
         )
         it(
@@ -70,10 +70,10 @@ describe(
       "looks into what holds",
       () => {
         expect([1, 2]).toContain(1)
-        expect(text).toContain("a")
+        expect(TEXT).toContain("a")
         expect([1, 2]).toHaveLength(2)
-        expect(text).toHaveLength(2)
-        expect(text).toMatch(/^a/v)
+        expect(TEXT).toHaveLength(2)
+        expect(TEXT).toMatch(/^a/v)
       },
     )
     it(

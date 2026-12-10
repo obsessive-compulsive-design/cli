@@ -1,5 +1,5 @@
 // expect: E115 unused-binding @3:7
 // Nothing reads `limit`.
-const limit = 1
+const LIMIT = 1
 
-export const kept = 2
+export const KEPT = 2

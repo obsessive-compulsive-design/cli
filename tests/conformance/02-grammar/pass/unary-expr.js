@@ -3,16 +3,16 @@ import { f } from "./names.js"
 
 const p = Promise.resolve(1)
 
-const a = !true
+const IS_A = !true
 
-const b = -1
+const B = -1
 
-const c = +b
+const C = +B
 
-const d = ~b
+const D = ~B
 
-const e = typeof typeof d
+const E = typeof typeof D
 
-const g = await p
+const G = await p
 
-f(a, c, e, g)
+f(IS_A, C, E, G)

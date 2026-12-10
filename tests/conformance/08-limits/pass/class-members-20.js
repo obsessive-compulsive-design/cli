@@ -1,6 +1,6 @@
 // Generated from the limits of sjs-lint, not written by hand:
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test limits
-export class Wide {
+class Wide {
   field1 = 1
   field2 = 2
   field3 = 3
@@ -22,3 +22,5 @@ export class Wide {
   field19 = 19
   field20 = 20
 }
+
+export const wide = new Wide()

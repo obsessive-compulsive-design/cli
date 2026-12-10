@@ -2,4 +2,4 @@
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test limits
 export const sum = (part1, part2, part3) => part1 + part2 + part3
 
-export const total = sum(1, 2, 3)
+export const TOTAL = sum(1, 2, 3)

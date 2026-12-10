@@ -5,8 +5,8 @@ export function run(log) {
   if (true) {
     log("always")
   }
-  const verbose = false
-  if (verbose) {
+  const isVerbose = false
+  if (isVerbose) {
     log("never")
   }
 }

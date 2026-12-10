@@ -105,14 +105,16 @@ impl Fixture {
         let mut expected = Vec::new();
         let findings = self.uses.iter().filter(|(_, at)| at.is_some()).count();
         for (at, (used, finding)) in self.uses.iter().enumerate() {
-            let declared = format!("export const use{} = ", at + 1);
+            // In an array: a binding is named by what it holds (SPEC.md §8.3), and
+            // one that holds an array is named the same whatever is in it.
+            let declared = format!("export const use{} = [", at + 1);
             // After the `expect` lines and the two of the note, a line and a gap each.
             let row = findings + 3 + 2 * body.len();
             expected.extend(finding.map(|column| {
                 let column = declared.len() + column + 1;
                 format!("// expect: E133 removed-global-or-member @{row}:{column}\n")
             }));
-            body.push(format!("{declared}{used}"));
+            body.push(format!("{declared}{used}]"));
         }
         format!(
             "{}// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\n{}\n",
@@ -152,7 +154,9 @@ fn generated(tables: &[Interface]) -> BTreeMap<String, String> {
             // An interface with no member is used by being made.
             pass.uses.push((on.clone(), None));
         }
-        files.insert(format!("pass/{name}.js"), pass.text());
+        // A file is named in lower case (SPEC.md §8.3).
+        let file = name.to_lowercase();
+        files.insert(format!("pass/{file}.js"), pass.text());
         if table.kind == Kind::Interface {
             let mut removed = Fixture::default();
             let on = removed.instance(name);
@@ -164,7 +168,7 @@ fn generated(tables: &[Interface]) -> BTreeMap<String, String> {
                     .uses
                     .push((format!("{name}.{UNLISTED}"), Some(name.len() + 1)));
             }
-            files.insert(format!("E133/{name}.js"), removed.text());
+            files.insert(format!("E133/{file}.js"), removed.text());
         }
     }
     files
@@ -229,7 +233,7 @@ fn every_listed_member_is_used_and_an_unlisted_one_is_removed() {
     let files = generated(platform());
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
     for table in platform() {
-        let pass = text(&format!("pass/{}.js", table.name));
+        let pass = text(&format!("pass/{}.js", table.name.to_lowercase()));
         if table.name == "MessageEvent" {
             assert!(
                 pass.is_empty() && table.sample.is_none(),
@@ -244,19 +248,21 @@ fn every_listed_member_is_used_and_an_unlisted_one_is_removed() {
         }
     }
     assert_eq!(
-        text("E133/Headers.js"),
-        "// expect: E133 removed-global-or-member @7:29\n// expect: E133 removed-global-or-member @9:29\n// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\nconst headers = new Headers()\n\nexport const use1 = headers.notKept\n\nexport const use2 = Headers.notKept\n"
+        text("E133/headers.js"),
+        "// expect: E133 removed-global-or-member @7:30\n// expect: E133 removed-global-or-member @9:30\n// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\nconst headers = new Headers()\n\nexport const use1 = [headers.notKept]\n\nexport const use2 = [Headers.notKept]\n"
     );
-    assert!(text("pass/Headers.js").contains("export const use2 = headers.append(\"a\", \"a\")\n"));
-    assert!(text("pass/Headers.js").contains(" = [...headers]\n"));
-    assert!(text("pass/fetch.js").contains("export const use1 = fetch(\"a\")\n"));
-    assert!(text("pass/console.js").contains("console.groupEnd()\n"));
-    assert!(text("pass/Response.js").contains(" = Response.json(1)\n"));
-    assert!(text("pass/ReadableStream.js").contains(" = Array.fromAsync(readableStream)\n"));
-    assert!(text("pass/SubtleCrypto.js").starts_with("// Generated"));
     assert!(
-        text("pass/SubtleCrypto.js").contains("const cryptoKey = await crypto.subtle.importKey(")
+        text("pass/headers.js").contains("export const use2 = [headers.append(\"a\", \"a\")]\n")
     );
-    assert!(text("pass/Timeout.js").contains("export const use1 = timeout\n"));
+    assert!(text("pass/headers.js").contains(" = [[...headers]]\n"));
+    assert!(text("pass/fetch.js").contains("export const use1 = [fetch(\"a\")]\n"));
+    assert!(text("pass/console.js").contains("console.groupEnd()]\n"));
+    assert!(text("pass/response.js").contains(" = [Response.json(1)]\n"));
+    assert!(text("pass/readablestream.js").contains(" = [Array.fromAsync(readableStream)]\n"));
+    assert!(text("pass/subtlecrypto.js").starts_with("// Generated"));
+    assert!(
+        text("pass/subtlecrypto.js").contains("const cryptoKey = await crypto.subtle.importKey(")
+    );
+    assert!(text("pass/timeout.js").contains("export const use1 = [timeout]\n"));
     assert!(!files.contains_key("E133/console.js") && !files.contains_key("E133/fetch.js"));
 }

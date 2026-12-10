@@ -4460,7 +4460,38 @@ class with 20 members plus a `static {}` block (21: E145); a 600-line file with 
 newline (600).
 
 #### US-131 Naming rules
-§8.3 · After: US-100 · Size: M · M3
+§8.3 · After: US-100 · Size: M · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-lint/src/naming.rs` (`check_naming`, run by the pipeline
+> with the inferred types; the pure parts are `is_camel_case`, `is_pascal_case`,
+> `is_upper_snake`, `reads_as_boolean`, `kebab_case`, `is_module_name`). E150: a
+> class in PascalCase, a `const` of the module whose type is a primitive (or a union
+> of primitives and their literals) in UPPER_SNAKE, every other binding, function,
+> parameter, field and method in camelCase. E151: what is exactly a boolean, or a
+> function, method or getter that gives one, reads as one, and nothing else does.
+> E152: the name of the file, and the class a module is named by when `export
+> class` is its one export. E153 was US-065's. Fixtures under
+> `tests/conformance/08-naming/`.
+> **Decisions:** (1) in UPPER_SNAKE the boolean prefixes are `IS_`, `HAS_`, `CAN_`
+> and `SHOULD_`; (2) an import is named where it is declared, and the keys of an
+> object literal are not names of the program; (3) a name kept with a leading `_`
+> is judged after it, and `_` alone not at all; (4) what has no type is asked for
+> its case alone (a constant of the module may then be either case), and a type
+> parameter is not asked whether it is a boolean; (5) a digit stays with the word
+> before it in kebab-case (`Vec3` is `vec3`).
+> **Limits:** the types are those of the file alone, as the pipeline infers them: a
+> constant whose value is imported has none, and is not held to UPPER_SNAKE.
+> **Older tests changed:** every fixture was made to follow the rules. The
+> generators of `04-operators/table`, `06-ambient/table`, `06-ambient/platform`,
+> `06-ambient/members` and `08-limits` write each use in an array (`export const
+> use1 = [expr]`, so that the binding is named the same whatever it holds) and name
+> their files in lower case; 139 hand-written fixtures had bindings renamed (a
+> throwaway tool followed each binding to its uses and moved the columns of the
+> expectations), 16 importers took `{ A as a }`, 10 classes that are a module's one
+> export were named by their files, and `E207/dotfile/src/.hidden.js` now declares
+> the E152 its name is.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `E150`–`E153` exactly as §8.3 defines them, using inferred types to pick UPPER_SNAKE

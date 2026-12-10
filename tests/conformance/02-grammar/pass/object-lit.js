@@ -1,17 +1,17 @@
 // ObjectLit: shorthand, named, string and computed keys, a spread, and a trailing comma.
 import { f } from "./names.js"
 
-const a = 1
+const A = 1
 
-const k = "key"
+const K = "key"
 
 const o = Object
   .freeze(
     {
-      a,
+      a: A,
       b: 2,
       "c-d": 3,
-      [k]: 4,
+      [K]: 4,
       ...f,
     },
   )

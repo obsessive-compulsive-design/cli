@@ -1,3 +1,3 @@
-import { s } from "./shared.js"
+import { S as s } from "./shared.js"
 
 export const a = s

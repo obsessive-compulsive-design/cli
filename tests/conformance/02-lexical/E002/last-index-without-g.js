@@ -3,4 +3,4 @@
 // where it started.
 const vowel = /[aeiou]/v
 
-export const at = vowel.lastIndex
+export const AT = vowel.lastIndex

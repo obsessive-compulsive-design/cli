@@ -2,8 +2,8 @@
 // members each of them keeps: no diagnostic.
 const settings = Object.fromEntries([["eval", "strict"]])
 
-const flag = Math.random() < 0.5
+const IS_FLAG = Math.random() < 0.5
 
-const value = flag ? "text" : ["text"]
+const value = IS_FLAG ? "text" : ["text"]
 
 export const report = [settings.eval ?? "", value.at(0) ?? "", value.length]

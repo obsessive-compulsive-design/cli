@@ -90,6 +90,10 @@ pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
                     let candidates =
                         sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, &mut types);
                     diagnostics.extend(candidates.iter().cloned());
+                    // How things are named (US-131): E150, E151 and E152.
+                    diagnostics.extend(sjs_lint::check_naming(
+                        &source, &tree, &bindings, &facts, &types,
+                    ));
                 }
             }
         }
@@ -188,7 +192,7 @@ mod tests {
     #[test]
     fn valid_files_produce_nothing() {
         let diagnostics = check_files(&[
-            file("a.js", b"export const a = 1\n"),
+            file("a.js", b"export const A = 1\n"),
             file("b.js", "// \u{e9}\n".as_bytes()),
         ]);
         assert!(diagnostics.is_empty());
@@ -199,7 +203,7 @@ mod tests {
     fn each_invalid_file_reports_its_own_e000() {
         let diagnostics = check_files(&[
             file("bom.js", b"\xEF\xBB\xBFx"),
-            file("ok.js", b"export const a = 1\n"),
+            file("ok.js", b"export const A = 1\n"),
             file("bad.js", b"a\xFF"),
         ]);
         let found: Vec<(&str, Code, Position)> = diagnostics

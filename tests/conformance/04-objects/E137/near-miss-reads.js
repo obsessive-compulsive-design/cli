@@ -2,16 +2,16 @@
 // the keys of a shape: no diagnostic.
 const box = Object.freeze({ width: 1, height: 2, tag: "box" })
 
-const key = "height"
+const KEY = "height"
 
 let maybe = undefined
 
 maybe = { width: 3 }
 
-export const area = box.width * box[key]
+export const AREA = box.width * box[KEY]
 
 export const width = maybe?.width
 
-export const size = box.tag.length
+export const SIZE = box.tag.length
 
 export const keys = Object.keys(box)

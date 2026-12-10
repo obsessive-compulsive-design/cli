@@ -23,4 +23,4 @@ export const report = [
   sizes.has(3),
 ]
 
-export const view = new DataView(bytes.buffer).getUint8(0)
+export const VIEW = new DataView(bytes.buffer).getUint8(0)

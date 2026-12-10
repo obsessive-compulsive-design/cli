@@ -4,4 +4,4 @@ function loop() {
   return loop
 }
 
-export const kept = 2
+export const KEPT = 2

@@ -2,4 +2,4 @@
 // An arrow nothing takes is never called.
 () => 1
 
-export const kept = 1
+export const KEPT = 1

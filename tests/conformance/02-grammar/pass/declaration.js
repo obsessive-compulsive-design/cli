@@ -1,5 +1,5 @@
 // Declaration: const, let, function and class.
-const a = 1
+const A = 1
 
 let b = 2
 
@@ -7,7 +7,7 @@ function f() {}
 
 class C {}
 
-b += a
+b += A
 
 f()
 

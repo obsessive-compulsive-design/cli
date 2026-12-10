@@ -2,12 +2,12 @@
 // through one that calls another: no diagnostic.
 const sum = (a, b) => a + b
 
-const isThree = (value) => {
+const three = (value) => {
   expect(value).toBe(3)
 }
 
 function viaAnother(value) {
-  isThree(value)
+  three(value)
 }
 
 describe(
@@ -33,7 +33,7 @@ describe(
     it(
       "is checked by a helper",
       () => {
-        isThree(sum(1, 2))
+        three(sum(1, 2))
       },
     )
     it(
@@ -42,10 +42,10 @@ describe(
         viaAnother(sum(2, 1))
       },
     )
-    it("is checked by a body by name", isThreeNow)
+    it("is checked by a body by name", threeNow)
   },
 )
 
-function isThreeNow() {
-  isThree(sum(0, 3))
+function threeNow() {
+  three(sum(0, 3))
 }

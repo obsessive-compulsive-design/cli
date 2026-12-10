@@ -4,6 +4,6 @@ let count = 0
 
 count += 1
 
-const { name, missing = "none" } = { name: "a", missing: undefined }
+const { name: NAME, MISSING = "none" } = { name: "a", missing: undefined }
 
-export const label = `${count} ${name} ${missing}`
+export const LABEL = `${count} ${NAME} ${MISSING}`

@@ -19,7 +19,7 @@ export const attempt = (run) => {
   }
 }
 
-const _spare = 1
+const _SPARE = 1
 
 const { _dropped, ...others } = measure
 

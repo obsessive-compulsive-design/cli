@@ -1,7 +1,7 @@
 // Every permitted export form: no diagnostic.
 import { a } from "./a.js"
 
-export const b = 1
+export const B = 1
 
 export let c = 2
 
@@ -15,6 +15,6 @@ export async function e() {
 
 export class F {}
 
-export { a, b as g }
+export { a, B as g }
 
 export { h } from "./h.js"

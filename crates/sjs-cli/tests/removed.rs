@@ -67,6 +67,16 @@ fn slug(removed: &Removed) -> &'static str {
     }
 }
 
+/// A fixture as its kind spells it: a string is a primitive, and a constant of the
+/// module that is one is named in upper case (SPEC.md §8.3).
+fn spelled(on: &str, text: &str) -> String {
+    if on == "string" {
+        text.replace("subject", "SUBJECT")
+    } else {
+        text.to_owned()
+    }
+}
+
 /// The fixture of the removed members of a kind, by the code they are refused with.
 fn refused(kind: &Kind, members: &[&Removed]) -> String {
     let mut head = String::new();
@@ -74,7 +84,8 @@ fn refused(kind: &Kind, members: &[&Removed]) -> String {
     for (at, removed) in members.iter().enumerate() {
         let row = members.len() + 5 + 2 * at;
         let (before, after) = match removed.how {
-            Use::Called => (format!("export const use{} = subject.", at + 1), "()"),
+            // In an array: a binding is named by what it holds (SPEC.md §8.3).
+            Use::Called => (format!("export const use{} = [subject.", at + 1), "()]"),
             Use::Assigned => ("subject.".to_owned(), " = 0"),
         };
         let column = before.len() + 1;
@@ -90,17 +101,19 @@ fn generated(all: &[Removed]) -> BTreeMap<String, String> {
     for kind in &KINDS {
         let own: Vec<&Removed> = all.iter().filter(|removed| removed.on == kind.on).collect();
         let pass = format!(
-            "{HEAD}const subject = {}\n\nexport const use1 = {}\n",
+            "{HEAD}const subject = {}\n\nexport const use1 = [{}]\n",
             kind.subject, kind.kept
         );
-        files.insert(format!("pass/{}.js", kind.on), pass);
+        // A file is named in lower case (SPEC.md §8.3).
+        let file = kind.on.to_lowercase();
+        files.insert(format!("pass/{file}.js"), spelled(kind.on, &pass));
         // Each use is refused whether or not another is: one fixture per way of use.
         for (name, how) in [("", Use::Called), ("-assigned", Use::Assigned)] {
             let used: Vec<&Removed> = own.iter().copied().filter(|r| r.how == how).collect();
             let code = used.first().map(|removed| &slug(removed)[..4]);
             if let Some(code) = code {
-                let path = format!("{code}/{}{name}.js", kind.on);
-                files.insert(path, refused(kind, &used));
+                let path = format!("{code}/{file}{name}.js");
+                files.insert(path, spelled(kind.on, &refused(kind, &used)));
             }
         }
     }
@@ -174,22 +187,23 @@ fn every_removed_member_is_in_a_fixture() {
             removed.on
         );
         let used = match removed.how {
-            Use::Called => format!("subject.{}()\n", removed.member),
+            Use::Called => format!("subject.{}()]\n", removed.member),
             Use::Assigned => format!("\nsubject.{} = 0\n", removed.member),
         };
+        let used = spelled(removed.on, &used);
         let holding = files.values().filter(|text| text.contains(&used)).count();
         assert_eq!(holding, 1, "{}.{}", removed.on, removed.member);
     }
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
-    assert!(text("E133/string.js").starts_with("// expect: E133 removed-global-or-member @21:29\n"));
-    assert!(text("E133/string.js").contains("\nexport const use1 = subject.substr()\n"));
+    assert!(text("E133/string.js").starts_with("// expect: E133 removed-global-or-member @21:30\n"));
+    assert!(text("E133/string.js").contains("\nexport const use1 = [SUBJECT.substr()]\n"));
     assert_eq!(
         text("E133/array-assigned.js"),
         format!("// expect: E133 removed-global-or-member @6:9\n{HEAD}const subject = [2, 1]\n\nsubject.length = 0\n")
     );
-    assert!(text("E133/RegExp-assigned.js").contains("subject.lastIndex = 0\n"));
-    assert!(text("E128/Promise.js").contains("use3 = subject.finally()\n"));
-    assert!(text("E133/function.js").contains("use3 = subject.bind()\n"));
-    assert!(text("pass/Date.js").ends_with("export const use1 = subject.getTime()\n"));
+    assert!(text("E133/regexp-assigned.js").contains("subject.lastIndex = 0\n"));
+    assert!(text("E128/promise.js").contains("use3 = [subject.finally()]\n"));
+    assert!(text("E133/function.js").contains("use3 = [subject.bind()]\n"));
+    assert!(text("pass/date.js").ends_with("export const use1 = [subject.getTime()]\n"));
     assert_eq!(files.len(), 14, "six kept, six called, two assigned");
 }

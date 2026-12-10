@@ -2,6 +2,6 @@
 // expect: S008 layout @6:1 "    " -> ""
 import { f } from "./names.js"
 
-const a = 1  
+const A = 1  
     
-f(a)
+f(A)

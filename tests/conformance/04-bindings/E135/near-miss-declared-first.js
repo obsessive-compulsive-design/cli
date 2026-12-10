@@ -1,17 +1,17 @@
 // Each of these runs after what it names is declared.
 function total() {
-  return rate
+  return RATE
 }
 
-const rate = 2
+const RATE = 2
 
-export const later = total()
+export const LATER = total()
 
-export const lazy = () => after
+export const lazy = () => AFTER
 
-export { after }
+export { AFTER as after }
 
-const after = hoisted()
+const AFTER = hoisted()
 
 function hoisted() {
   return 1
@@ -23,10 +23,10 @@ export class Tree {
   static root = new Tree()
 
   grow() {
-    return [Tree, last]
+    return [Tree, LAST]
   }
 }
 
-const last = 1
+const LAST = 1
 
-export const [head, next = head] = [last]
+export const [HEAD, NEXT = HEAD] = [LAST]

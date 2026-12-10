@@ -32,6 +32,6 @@ export const square = new Square(2)
 
 square.scale = 3
 
-export const described = `${square}: ${square.area()}`
+export const DESCRIBED = `${square}: ${square.area()}`
 
 export const kinds = [Shape, Square]

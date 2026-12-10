@@ -1,7 +1,7 @@
 // expect: E135 use-before-declaration @3:22
 // `limit` is declared on the next line: here it holds nothing yet.
-export const first = limit
+export const FIRST = LIMIT
 
-const limit = 1
+const LIMIT = 1
 
-export const second = limit
+export const SECOND = LIMIT

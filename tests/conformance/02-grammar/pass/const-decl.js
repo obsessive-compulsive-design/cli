@@ -5,10 +5,10 @@ const o = Object.freeze({ a: 1, b: 2 })
 
 const xs = Object.freeze([1, 2])
 
-const a = 1
+const A = 1
 
-const { b, c = 3 } = o
+const { b: B, c = 3 } = o
 
-const [d, ...e] = xs
+const [D, ...e] = xs
 
-f(a, b, c, d, e)
+f(A, B, c, D, e)

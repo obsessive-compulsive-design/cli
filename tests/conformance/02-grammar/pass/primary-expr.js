@@ -17,7 +17,7 @@ const c = Object.freeze({ k: 1 })
 
 const d = (x) => x
 
-const e = `${b.length}`
+const E = `${b.length}`
 
 const g = new A()
 
@@ -25,6 +25,6 @@ const h = new ns.B()
 
 const i = await import("./i.js")
 
-const j = (1 + 2) * 3
+const J = (1 + 2) * 3
 
-f(c, d, e, g, h, i, j)
+f(c, d, E, g, h, i, J)

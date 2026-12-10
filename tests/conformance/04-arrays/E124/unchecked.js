@@ -5,4 +5,4 @@ export function twice(values, at) {
   return values[at] * 2
 }
 
-export const four = twice([1, 2], 1)
+export const FOUR = twice([1, 2], 1)

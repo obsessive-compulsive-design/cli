@@ -2,4 +2,4 @@
 // Only `hardwareConcurrency` is kept of `navigator`.
 export const agent = navigator.userAgent
 
-export const cores = navigator.hardwareConcurrency
+export const CORES = navigator.hardwareConcurrency

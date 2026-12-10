@@ -2,4 +2,4 @@
 // A replacer rewrites the value as it is written: shape it first.
 const config = Object.freeze({ name: "strict", secret: "x" })
 
-export const text = JSON.stringify(config, ["name"])
+export const TEXT = JSON.stringify(config, ["name"])

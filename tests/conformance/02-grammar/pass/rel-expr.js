@@ -5,8 +5,8 @@ class A {}
 
 const a = new A()
 
-const n = 1
+const N = 1
 
-const r = Object.freeze([n < 2, n > 0, n <= 1, n >= 1, a instanceof A])
+const r = Object.freeze([N < 2, N > 0, N <= 1, N >= 1, a instanceof A])
 
 f(r)

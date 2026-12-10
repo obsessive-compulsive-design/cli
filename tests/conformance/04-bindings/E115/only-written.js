@@ -4,4 +4,4 @@ let count = 0
 
 count = 1
 
-export const kept = 2
+export const KEPT = 2

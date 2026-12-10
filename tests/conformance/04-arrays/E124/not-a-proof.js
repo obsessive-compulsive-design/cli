@@ -13,4 +13,4 @@ export function sum(values, others) {
   return total
 }
 
-export const six = sum([1, 2], [3])
+export const SIX = sum([1, 2], [3])

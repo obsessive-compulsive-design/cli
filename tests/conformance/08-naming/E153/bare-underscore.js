@@ -2,4 +2,4 @@
 // `_` alone is such a name too.
 const _ = 1
 
-export const kept = _
+export const KEPT = _

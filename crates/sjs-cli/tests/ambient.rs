@@ -45,14 +45,16 @@ fn fixture(lines: &[Line]) -> String {
     let mut head = String::new();
     let mut body = String::new();
     for (at, line) in lines.iter().enumerate() {
-        let declared = format!("export const use{} = ", at + 1);
+        // In an array: a binding is named by what it holds (SPEC.md §8.3), and one
+        // that holds an array is named the same whatever is in it.
+        let declared = format!("export const use{} = [", at + 1);
         let row = expected + 3 + 2 * at;
         if let Some((code, column)) = line.expected {
             let column = declared.len() + column + 1;
             writeln!(head, "// expect: {code} @{row}:{column}").expect("a string");
         }
         let gap = if at == 0 { "" } else { "\n" };
-        writeln!(body, "{gap}{declared}{}", line.expression).expect("a string");
+        writeln!(body, "{gap}{declared}{}]", line.expression).expect("a string");
     }
     format!(
         "{head}// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\n{body}"
@@ -70,7 +72,9 @@ fn generated(table: &Table) -> BTreeMap<String, String> {
         let name = &global.name;
         let mut add = |directory: &str, suffix: &str, lines: &[Line]| {
             if !lines.is_empty() {
-                files.insert(format!("{directory}/{name}{suffix}"), fixture(lines));
+                // A file is named in lower case, with no `_` (SPEC.md §8.3).
+                let file = name.to_lowercase().replace('_', "");
+                files.insert(format!("{directory}/{file}{suffix}"), fixture(lines));
             }
         };
         if !global.missing().is_empty() {
@@ -184,24 +188,25 @@ fn every_global_of_the_table_has_its_fixtures() {
         let name = &global.name;
         let own = |path: &&String| {
             let file = path.split('/').nth(1).unwrap_or_default();
+            let name = name.to_lowercase().replace('_', "");
             file == format!("{name}.js") || file == format!("{name}.test.js")
         };
         assert!(files.keys().any(|path| own(&path)), "{name} has no fixture");
     }
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
     assert_eq!(
-        text("E204/Temporal.js"),
-        "// expect: E204 unknown-global @4:21\n// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\nexport const use1 = Temporal\n"
+        text("E204/temporal.js"),
+        "// expect: E204 unknown-global @4:22\n// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\nexport const use1 = [Temporal]\n"
     );
-    assert!(text("E204/Uint8Array.js").contains("use1 = Uint8Array.fromBase64\n"));
-    assert!(!text("pass/Uint8Array.js").contains("fromBase64"));
-    assert!(text("E133/navigator.js").contains("navigator.notKept\n"));
-    assert!(text("pass/navigator.js").contains("navigator.hardwareConcurrency\n"));
-    assert!(text("E133/Symbol.js").starts_with("// expect: E133 removed-global-or-member @"));
-    assert!(text("E133/Symbol.js").contains("use1 = Symbol\n"));
-    assert!(!text("pass/Symbol.js").contains("= Symbol\n"));
-    assert!(text("pass/describe.test.js").contains("describe.only\n"));
-    assert!(text("E133/eval.js").starts_with("// expect: E000 syntax @4:21\n"));
-    assert!(files.contains_key("E204/describe.js") && files.contains_key("E133/encodeURI.js"));
-    assert!(!files.contains_key("E133/Intl.js") && !files.contains_key("pass/window.js"));
+    assert!(text("E204/uint8array.js").contains("use1 = [Uint8Array.fromBase64]\n"));
+    assert!(!text("pass/uint8array.js").contains("fromBase64"));
+    assert!(text("E133/navigator.js").contains("navigator.notKept]\n"));
+    assert!(text("pass/navigator.js").contains("navigator.hardwareConcurrency]\n"));
+    assert!(text("E133/symbol.js").starts_with("// expect: E133 removed-global-or-member @"));
+    assert!(text("E133/symbol.js").contains("use1 = [Symbol]\n"));
+    assert!(!text("pass/symbol.js").contains("= [Symbol]\n"));
+    assert!(text("pass/describe.test.js").contains("describe.only]\n"));
+    assert!(text("E133/eval.js").starts_with("// expect: E000 syntax @4:22\n"));
+    assert!(files.contains_key("E204/describe.js") && files.contains_key("E133/encodeuri.js"));
+    assert!(!files.contains_key("E133/intl.js") && !files.contains_key("pass/window.js"));
 }

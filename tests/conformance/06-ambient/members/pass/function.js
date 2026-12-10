@@ -2,4 +2,4 @@
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test removed
 const subject = () => 1
 
-export const use1 = subject()
+export const use1 = [subject()]

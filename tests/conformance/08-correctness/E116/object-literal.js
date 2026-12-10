@@ -2,4 +2,4 @@
 // An object nothing takes: in parentheses it is an expression.
 ({ count: 1 })
 
-export const kept = 1
+export const KEPT = 1

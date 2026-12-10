@@ -2,4 +2,4 @@
 // An array nothing takes.
 [1]
 
-export const kept = 1
+export const KEPT = 1

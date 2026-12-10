@@ -1,6 +1,6 @@
 // expect: E137 missing-property @6:21
 import * as ns from "./lib.js"
 
-const key = "a"
+const KEY = "a"
 
-export const b = ns[key]
+export const b = ns[KEY]

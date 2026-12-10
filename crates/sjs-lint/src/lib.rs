@@ -4,8 +4,13 @@
 //! each of E140 to E145 is a measure, a pure function of the tree, and a fixed limit.
 
 mod limits;
+mod naming;
 
 pub use limits::{
     check_limits, class_members, complexity, file_lines, function_lines, nesting_depth,
     parameter_count, CLASS_MEMBERS, COMPLEXITY, FILE_LINES, FUNCTION_LINES, NESTING, PARAMETERS,
+};
+pub use naming::{
+    check_naming, is_camel_case, is_module_name, is_pascal_case, is_upper_snake, kebab_case,
+    reads_as_boolean,
 };

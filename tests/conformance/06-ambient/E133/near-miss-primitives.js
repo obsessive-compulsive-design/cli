@@ -1,15 +1,15 @@
 // The kept members of strings, numbers, `Math`, `BigInt` and `JSON`: no diagnostic.
-const name = "strict"
+const NAME = "strict"
 
-const ratio = Math.max(1, 2) / Math.PI
+const RATIO = Math.max(1, 2) / Math.PI
 
 export const text = [
-  name.slice(1).toUpperCase(),
-  ratio.toFixed(2),
+  NAME.slice(1).toUpperCase(),
+  RATIO.toFixed(2),
   BigInt.asIntN(8, 10n).toString(2),
-  JSON.stringify({ name }, undefined, 2),
+  JSON.stringify({ name: NAME }, undefined, 2),
 ]
 
-export const count = Number.parseInt("08", 10) + (name.codePointAt(0) ?? 0)
+export const COUNT = Number.parseInt("08", 10) + (NAME.codePointAt(0) ?? 0)
 
-export const copy = structuredClone({ name, parts: name.split("") })
+export const copy = structuredClone({ name: NAME, parts: NAME.split("") })

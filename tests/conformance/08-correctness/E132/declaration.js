@@ -2,4 +2,4 @@
 // A declaration that was commented out.
 
 // const limit = 10
-export const limit = 20
+export const LIMIT = 20

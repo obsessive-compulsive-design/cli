@@ -21,4 +21,4 @@ export function firstVowel(text) {
   return found.groups.vowel ?? found[0]
 }
 
-export const where = every.lastIndex
+export const WHERE = every.lastIndex

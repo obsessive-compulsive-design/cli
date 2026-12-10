@@ -3,8 +3,8 @@ import { a, f } from "./names.js"
 
 const b = a ?? 1
 
-const c = (a ?? b) || false
+const IS_C = (a ?? b) || false
 
-const d = a ?? (b && c)
+const d = a ?? (b && IS_C)
 
 f(d)

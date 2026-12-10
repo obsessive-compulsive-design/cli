@@ -5,6 +5,6 @@ function area(shape) {
   return shape.width * shape.height
 }
 
-export const small = area({ width: 1, height: 2 })
+export const SMALL = area({ width: 1, height: 2 })
 
-export const large = area({ width: 3, heigth: 4, height: 5 })
+export const LARGE = area({ width: 3, heigth: 4, height: 5 })

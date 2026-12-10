@@ -68,8 +68,11 @@ dependencies = [
 name = "sjs-lint"
 version = "0.1.0"
 dependencies = [
+ "sjs-bind",
  "sjs-diag",
+ "sjs-infer",
  "sjs-syntax",
+ "sjs-types",
 ]
 
 [[package]]

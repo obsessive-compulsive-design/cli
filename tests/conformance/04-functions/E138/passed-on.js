@@ -2,8 +2,8 @@
 // `half` takes a number, so `halved` does too: a string is none.
 const half = (n) => n / 2
 
-export const two = half(4)
+export const TWO = half(4)
 
 export const halved = (x) => half(x)
 
-export const wrong = halved("s")
+export const WRONG = halved("s")

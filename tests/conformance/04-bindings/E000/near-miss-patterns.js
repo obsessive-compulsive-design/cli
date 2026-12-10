@@ -1,12 +1,12 @@
 // Every pattern form: no diagnostic.
 import { k, p } from "./names.js"
 
-const a = 1
+const A = 1
 
-const b = a + 1
+const B = A + 1
 
 const { c, d: e, f = 1, g: [h, i = h], ...j } = k
 
 const [l, m = l, { n }, ...o] = p
 
-export { b, c, e, f, i, j, m, n, o }
+export { B as b, c, e, f, i, j, m, n, o }

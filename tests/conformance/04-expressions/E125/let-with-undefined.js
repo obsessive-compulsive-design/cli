@@ -7,4 +7,4 @@ export const note = (text) => {
   return text
 }
 
-export const shown = `${last}`
+export const SHOWN = `${last}`

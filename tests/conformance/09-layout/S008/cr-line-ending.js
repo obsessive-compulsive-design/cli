@@ -1,5 +1,5 @@
 // expect: S008 layout @2:12
-const a = 1
-const b = 2
+const A = 1
+const B = 2
 
-export { a, b }
+export { A as a, B as b }

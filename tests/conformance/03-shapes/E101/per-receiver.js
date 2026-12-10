@@ -6,4 +6,4 @@ function across(from, to) {
   return to.y - from.x
 }
 
-export const span = across({ x: 1, y: 2 }, { x: 3, y: 4 })
+export const SPAN = across({ x: 1, y: 2 }, { x: 3, y: 4 })

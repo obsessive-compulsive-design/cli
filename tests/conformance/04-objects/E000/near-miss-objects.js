@@ -1,9 +1,9 @@
 // Every permitted literal form: no diagnostic.
-const k = "key"
+const K = "key"
 
 const base = Object.freeze({ z: 0 })
 
-const o = Object.freeze({ a: 1, b: 2, "c-d": 3, [k]: 4, ...base })
+const o = Object.freeze({ a: 1, b: 2, "c-d": 3, [K]: 4, ...base })
 
 const p = Object.freeze({ a: 1, ...o, a: 2 })
 

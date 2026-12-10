@@ -1,1 +1,1 @@
-export { d as deep } from "./d5.js"
+export { D as deep } from "./d5.js"

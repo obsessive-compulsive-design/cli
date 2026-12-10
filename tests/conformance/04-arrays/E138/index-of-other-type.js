@@ -2,4 +2,4 @@
 // `sizes` holds numbers: a string is never found in it.
 const sizes = Object.freeze([10, 9, 1])
 
-export const place = sizes.indexOf("9")
+export const PLACE = sizes.indexOf("9")

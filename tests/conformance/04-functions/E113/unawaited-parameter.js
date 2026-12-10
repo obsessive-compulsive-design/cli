@@ -4,4 +4,4 @@ const load = async () => await Promise.resolve(1)
 
 const log = (_value) => "logged"
 
-export const logged = log(load())
+export const LOGGED = log(load())

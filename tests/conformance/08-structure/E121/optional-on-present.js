@@ -2,4 +2,4 @@
 // `box` is never `undefined` or `null`: `?.` asks a question with one answer.
 const box = Object.freeze({ width: 1 })
 
-export const width = box?.width
+export const WIDTH = box?.width

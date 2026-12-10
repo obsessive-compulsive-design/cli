@@ -1,2 +1,2 @@
 // Exports `b` and nothing else.
-export const b = 1
+export const B = 1

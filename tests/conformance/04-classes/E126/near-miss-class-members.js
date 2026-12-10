@@ -1,6 +1,6 @@
 // A field's value, a `static` block, a method, an accessor and the arrows in them
 // have `this`; so does a class declared in a method: no diagnostic.
-export class Counter {
+export class NearMissClassMembers {
   static made = 0
 
   static {

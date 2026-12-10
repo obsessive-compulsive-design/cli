@@ -1,6 +1,6 @@
 // A nested function may reuse an outer name: as a parameter, in its body, in a method.
 // A global such as `fetch` is no binding, and blocks side by side share nothing.
-const size = 1
+const SIZE = 1
 
 export const scale = (size) => {
   const kept = size
@@ -15,7 +15,7 @@ export class Box {
 }
 
 {
-  const fetch = size
+  const fetch = SIZE
   console.log(fetch)
 }
 

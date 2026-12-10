@@ -1,1 +1,1 @@
-export const d = 5
+export const D = 5

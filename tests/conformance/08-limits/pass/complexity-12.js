@@ -1,40 +1,40 @@
 // Generated from the limits of sjs-lint, not written by hand:
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test limits
-const value = Math.random()
+const VALUE = Math.random()
 
 export function grade() {
   let total = 0
-  if (value > 1) {
+  if (VALUE > 1) {
     total += 1
   }
-  if (value > 2) {
+  if (VALUE > 2) {
     total += 1
   }
-  if (value > 3) {
+  if (VALUE > 3) {
     total += 1
   }
-  if (value > 4) {
+  if (VALUE > 4) {
     total += 1
   }
-  if (value > 5) {
+  if (VALUE > 5) {
     total += 1
   }
-  if (value > 6) {
+  if (VALUE > 6) {
     total += 1
   }
-  if (value > 7) {
+  if (VALUE > 7) {
     total += 1
   }
-  if (value > 8) {
+  if (VALUE > 8) {
     total += 1
   }
-  if (value > 9) {
+  if (VALUE > 9) {
     total += 1
   }
-  if (value > 10) {
+  if (VALUE > 10) {
     total += 1
   }
-  if (value > 11) {
+  if (VALUE > 11) {
     total += 1
   }
   return total

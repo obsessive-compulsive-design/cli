@@ -1,7 +1,7 @@
-export const a = 1
+export const A = 1
 
-const q = 2
+const Q = 2
 
-export { q as r }
+export { Q as r }
 
 export { deep } from "./d1.js"

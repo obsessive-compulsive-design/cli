@@ -15,8 +15,8 @@ export function weight(flag, other) {
 }
 
 export function label(flag, other) {
-  const on = flag && other
-  switch (on) {
+  const isOn = flag && other
+  switch (isOn) {
     case true: {
       return "on"
     }

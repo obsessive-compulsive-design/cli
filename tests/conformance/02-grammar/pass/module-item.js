@@ -3,6 +3,6 @@ export function f(m) {
   return m
 }
 
-const n = 1
+const N = 1
 
-f(n)
+f(N)

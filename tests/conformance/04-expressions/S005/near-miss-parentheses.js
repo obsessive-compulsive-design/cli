@@ -4,17 +4,17 @@ import { b, c, d, p, s } from "./names.js"
 
 ({ r: p.x } = s)
 
-const a = (b ?? c) || d
+const IS_A = (b ?? c) || d
 
 const e = (b || c) ?? d
 
-const g = (-1) ** 2
+const G = (-1) ** 2
 
 const h = (await p).x
 
-const i = (() => 1)()
+const I = (() => 1)()
 
-const j = typeof (b + c)
+const J = typeof (b + c)
 
 const k = -(-b)
 
@@ -28,6 +28,6 @@ const o = (b?.c).d
 
 const q = () => ({})
 
-const t = `${(b)}`
+const T = `${(b)}`
 
-export { a, e, g, h, i, j, k, l, m, n, o, q, t }
+export { IS_A as a, e, G as g, h, I as i, J as j, k, l, m, n, o, q, T as t }

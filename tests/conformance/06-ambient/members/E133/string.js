@@ -1,51 +1,51 @@
-// expect: E133 removed-global-or-member @21:29
-// expect: E133 removed-global-or-member @23:29
-// expect: E133 removed-global-or-member @25:29
-// expect: E133 removed-global-or-member @27:29
-// expect: E133 removed-global-or-member @29:29
-// expect: E133 removed-global-or-member @31:29
-// expect: E133 removed-global-or-member @33:29
-// expect: E133 removed-global-or-member @35:29
-// expect: E133 removed-global-or-member @37:29
-// expect: E133 removed-global-or-member @39:30
-// expect: E133 removed-global-or-member @41:30
-// expect: E133 removed-global-or-member @43:30
-// expect: E133 removed-global-or-member @45:30
-// expect: E133 removed-global-or-member @47:30
-// expect: E133 removed-global-or-member @49:30
-// expect: E133 removed-global-or-member @51:30
+// expect: E133 removed-global-or-member @21:30
+// expect: E133 removed-global-or-member @23:30
+// expect: E133 removed-global-or-member @25:30
+// expect: E133 removed-global-or-member @27:30
+// expect: E133 removed-global-or-member @29:30
+// expect: E133 removed-global-or-member @31:30
+// expect: E133 removed-global-or-member @33:30
+// expect: E133 removed-global-or-member @35:30
+// expect: E133 removed-global-or-member @37:30
+// expect: E133 removed-global-or-member @39:31
+// expect: E133 removed-global-or-member @41:31
+// expect: E133 removed-global-or-member @43:31
+// expect: E133 removed-global-or-member @45:31
+// expect: E133 removed-global-or-member @47:31
+// expect: E133 removed-global-or-member @49:31
+// expect: E133 removed-global-or-member @51:31
 // Generated from the checker's tables of removed members, not written by hand:
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test removed
-const subject = "text"
+const SUBJECT = "text"
 
-export const use1 = subject.substr()
+export const use1 = [SUBJECT.substr()]
 
-export const use2 = subject.charCodeAt()
+export const use2 = [SUBJECT.charCodeAt()]
 
-export const use3 = subject.localeCompare()
+export const use3 = [SUBJECT.localeCompare()]
 
-export const use4 = subject.anchor()
+export const use4 = [SUBJECT.anchor()]
 
-export const use5 = subject.big()
+export const use5 = [SUBJECT.big()]
 
-export const use6 = subject.blink()
+export const use6 = [SUBJECT.blink()]
 
-export const use7 = subject.bold()
+export const use7 = [SUBJECT.bold()]
 
-export const use8 = subject.fixed()
+export const use8 = [SUBJECT.fixed()]
 
-export const use9 = subject.fontcolor()
+export const use9 = [SUBJECT.fontcolor()]
 
-export const use10 = subject.fontsize()
+export const use10 = [SUBJECT.fontsize()]
 
-export const use11 = subject.italics()
+export const use11 = [SUBJECT.italics()]
 
-export const use12 = subject.link()
+export const use12 = [SUBJECT.link()]
 
-export const use13 = subject.small()
+export const use13 = [SUBJECT.small()]
 
-export const use14 = subject.strike()
+export const use14 = [SUBJECT.strike()]
 
-export const use15 = subject.sub()
+export const use15 = [SUBJECT.sub()]
 
-export const use16 = subject.sup()
+export const use16 = [SUBJECT.sup()]

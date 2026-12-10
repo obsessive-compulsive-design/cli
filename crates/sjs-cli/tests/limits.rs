@@ -37,9 +37,9 @@ fn long_function(count: usize) -> (String, usize, usize) {
 /// A function of the complexity `count`: one `if` after another.
 fn branching_function(count: usize) -> (String, usize, usize) {
     let mut text =
-        "const value = Math.random()\n\nexport function grade() {\n  let total = 0\n".to_owned();
+        "const VALUE = Math.random()\n\nexport function grade() {\n  let total = 0\n".to_owned();
     for at in 1..count {
-        writeln!(text, "  if (value > {at}) {{\n    total += 1\n  }}").expect("a string");
+        writeln!(text, "  if (VALUE > {at}) {{\n    total += 1\n  }}").expect("a string");
     }
     text.push_str("  return total\n}\n");
     (text, 3, 17)
@@ -48,9 +48,9 @@ fn branching_function(count: usize) -> (String, usize, usize) {
 /// A function with `count` blocks one in another.
 fn nested_function(count: usize) -> (String, usize, usize) {
     let mut text =
-        "const value = Math.random()\n\nexport function sift() {\n  let total = 0\n".to_owned();
+        "const VALUE = Math.random()\n\nexport function sift() {\n  let total = 0\n".to_owned();
     for at in 1..=count {
-        writeln!(text, "{}if (value > {at}) {{", "  ".repeat(at)).expect("a string");
+        writeln!(text, "{}if (VALUE > {at}) {{", "  ".repeat(at)).expect("a string");
     }
     writeln!(text, "{}total += 1", "  ".repeat(count + 1)).expect("a string");
     for at in (1..=count).rev() {
@@ -65,7 +65,7 @@ fn wide_function(count: usize) -> (String, usize, usize) {
     let names: Vec<String> = (1..=count).map(|at| format!("part{at}")).collect();
     let passed: Vec<String> = (1..=count).map(|at| at.to_string()).collect();
     let text = format!(
-        "export const sum = ({}) => {}\n\nexport const total = sum({})\n",
+        "export const sum = ({}) => {}\n\nexport const TOTAL = sum({})\n",
         names.join(", "),
         names.join(" + "),
         passed.join(", ")
@@ -80,18 +80,19 @@ fn long_file(count: usize) -> (String, usize, usize) {
     for at in head + 1..count {
         writeln!(text, "// line {at} of the file").expect("a string");
     }
-    text.push_str("export const value = 1\n");
+    text.push_str("export const VALUE = 1\n");
     (text, count - head, 1)
 }
 
 /// A class of `count` members.
 fn wide_class(count: usize) -> (String, usize, usize) {
-    let mut text = "export class Wide {\n".to_owned();
+    let mut text = "class Wide {\n".to_owned();
     for at in 1..=count {
         writeln!(text, "  field{at} = {at}").expect("a string");
     }
-    text.push_str("}\n");
-    (text, 1, 14)
+    // A module that exports a class alone is named by it (SPEC.md §8.3).
+    text.push_str("}\n\nexport const wide = new Wide()\n");
+    (text, 1, 7)
 }
 
 const MEASURES: [Measure; 6] = [
@@ -232,7 +233,10 @@ fn each_measure_has_a_fixture_under_at_and_over_its_limit() {
     assert_eq!(text("E141/complexity-13.js").matches("if (").count(), 12);
     assert_eq!(text("E142/nesting-depth-5.js").matches("if (").count(), 5);
     assert!(text("E143/parameters-5.js").contains("(part1, part2, part3, part4, part5) =>"));
-    assert_eq!(text("pass/class-members-20.js").matches(" = ").count(), 20);
-    assert!(text("E145/class-members-21.js").starts_with("// expect: E145 class-members @4:14\n"));
+    assert_eq!(
+        text("pass/class-members-20.js").matches("  field").count(),
+        20
+    );
+    assert!(text("E145/class-members-21.js").starts_with("// expect: E145 class-members @4:7\n"));
     assert!(!text("pass/parameters-4.js").contains("expect:"));
 }

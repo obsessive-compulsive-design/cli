@@ -5,4 +5,4 @@ export function last(values) {
   return values[values.length - 1] + 1
 }
 
-export const three = last([1, 2])
+export const THREE = last([1, 2])

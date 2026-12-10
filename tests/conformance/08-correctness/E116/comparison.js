@@ -1,7 +1,7 @@
 // expect: E116 unused-expression @5:1
 // A comparison whose answer nothing takes.
-const count = Math.random()
+const COUNT = Math.random()
 
-count === 1
+COUNT === 1
 
-export const kept = count
+export const KEPT = COUNT

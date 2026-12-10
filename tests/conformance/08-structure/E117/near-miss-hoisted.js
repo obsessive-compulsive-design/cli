@@ -5,7 +5,7 @@ export function first(items, test) {
   let found = -1
   while (true) {
     found += 1
-    if (found === items.length || matches(items[found])) {
+    if (found === items.length || isMatches(items[found])) {
       break
     }
   }
@@ -16,7 +16,7 @@ export function first(items, test) {
   }
   return found
 
-  function matches(item) {
+  function isMatches(item) {
     return item === 0
   }
 }

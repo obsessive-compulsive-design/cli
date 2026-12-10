@@ -2,4 +2,4 @@
 // `sizes` is an array, whatever name it goes by.
 const sizes = Object.freeze([1, 2])
 
-export const label = `${sizes} items`
+export const LABEL = `${sizes} items`

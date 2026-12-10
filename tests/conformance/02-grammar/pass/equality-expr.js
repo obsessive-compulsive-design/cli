@@ -1,10 +1,10 @@
 // EqualityExpr: `===` and `!==`, chained with relational operands.
 import { a, f } from "./names.js"
 
-const b = a === 1
+const IS_B = a === 1
 
-const c = a !== 2
+const IS_C = a !== 2
 
-const d = a < 2 === b
+const IS_D = a < 2 === IS_B
 
-f(c, d)
+f(IS_C, IS_D)

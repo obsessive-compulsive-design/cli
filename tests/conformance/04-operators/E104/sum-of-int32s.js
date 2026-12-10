@@ -6,4 +6,4 @@ export function isEven(values) {
   return (count * 2 & 1) === 0
 }
 
-export const even = isEven([1, 2])
+export const IS_EVEN = isEven([1, 2])

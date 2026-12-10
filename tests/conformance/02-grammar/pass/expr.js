@@ -5,6 +5,6 @@ let a = 1
 
 a = a + 1
 
-const b = a === 2 ? a : 0
+const B = a === 2 ? a : 0
 
-f(a, b)
+f(a, B)

@@ -2,6 +2,6 @@
 // inside it is an ordinary name.
 export const first = (value, _index) => value
 
-const snake_case = 1
+const SNAKE_CASE = 1
 
-export const kept = snake_case
+export const KEPT = SNAKE_CASE

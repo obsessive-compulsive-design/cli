@@ -2,7 +2,7 @@
 // `this` is used before `super()` has been called.
 import { Base } from "./base.js"
 
-export class Derived extends Base {
+export class ThisBeforeSuper extends Base {
   constructor(size) {
     this.size = size
     super()

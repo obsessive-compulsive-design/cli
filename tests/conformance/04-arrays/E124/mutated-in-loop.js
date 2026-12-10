@@ -10,4 +10,4 @@ export function drain(values) {
   return total
 }
 
-export const sum = drain([1, 2, 3])
+export const SUM = drain([1, 2, 3])

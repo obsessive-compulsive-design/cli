@@ -596,4 +596,4 @@
 // line 596 of the file
 // line 597 of the file
 // line 598 of the file
-export const value = 1
+export const VALUE = 1

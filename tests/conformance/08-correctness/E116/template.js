@@ -2,4 +2,4 @@
 // A template whose text nothing takes.
 `text`
 
-export const kept = 1
+export const KEPT = 1
