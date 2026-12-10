@@ -1,4 +1,5 @@
-//! STORIES.md US-150: `sjs map --format json` (SPEC.md §13.6).
+//! STORIES.md US-150 and US-151: `sjs map --format json` and `--format dot`
+//! (SPEC.md §13.6).
 
 use sjs_cli::{run_in, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK};
 use sjs_map::Map;
@@ -140,7 +141,6 @@ fn the_other_formats_name_their_stories() {
     for (flags, format, story) in [
         (&["map"][..], "html", "US-153"),
         (&["map", "--format", "html"][..], "html", "US-153"),
-        (&["map", "--format", "dot"][..], "dot", "US-151"),
         (&["map", "--format", "md"][..], "md", "US-152"),
     ] {
         assert_eq!(
@@ -213,5 +213,39 @@ fn a_root_that_cannot_be_read_any_more_is_an_internal_failure() {
     fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).expect("permissions");
     let (code, out, err) = sjs(&dir, &["map", "--format", "json"]);
     fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("permissions");
+    assert_eq!((code, out.as_str()), (EXIT_INTERNAL, ""), "{err}");
+}
+
+#[test]
+fn dot_writes_the_two_graphs_and_exits_as_json_does() {
+    let dir = project(INDEX, &[("src/one.js", ONE.as_bytes())]);
+    assert_eq!(
+        sjs(&dir, &["map", "--format", "dot"]),
+        (
+            EXIT_OK,
+            "0 errors, 0 style findings\n".to_owned(),
+            String::new()
+        )
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).expect("a graph");
+    assert_eq!(
+        read("map/dependencies.dot"),
+        "digraph dependencies {\n  node [shape=box];\n  subgraph cluster_depth_0 {\n    label=\"depth 0\";\n    m0 [label=\"src/index.js\"];\n  }\n  subgraph cluster_depth_1 {\n    label=\"depth 1\";\n    m1 [label=\"src/one.js\"];\n  }\n  m0 -> m1;\n}\n"
+    );
+    assert_eq!(
+        read("map/classes.dot"),
+        "digraph classes {\n  rankdir=BT;\n  node [shape=record];\n}\n"
+    );
+    assert!(
+        !dir.path().join("map/map.json").exists(),
+        "one format a run"
+    );
+    let bad = project("export const one = 1 +\n", &[]);
+    let (code, out, _) = sjs(&bad, &["map", "--format=dot", "--out", "graphs"]);
+    assert_eq!(code, EXIT_ERRORS, "{out}");
+    assert!(bad.path().join("graphs/classes.dot").exists(), "{out}");
+    fs::remove_dir_all(bad.path().join("graphs")).expect("removed");
+    fs::create_dir_all(bad.path().join("graphs/dependencies.dot")).expect("in the way");
+    let (code, out, err) = sjs(&bad, &["map", "--format=dot", "--out", "graphs"]);
     assert_eq!((code, out.as_str()), (EXIT_INTERNAL, ""), "{err}");
 }

@@ -1,0 +1,13 @@
+digraph dependencies {
+  node [shape=box];
+  subgraph cluster_depth_0 {
+    label="depth 0";
+    m0 [label="src/a \"b\" \\c/in dex.js"];
+    m1 [label="src/a \"b\" \\c/other.js"];
+  }
+  subgraph cluster_depth_1 {
+    label="depth 1";
+    m2 [label="src/base.js"];
+  }
+  m0 -> m2;
+}

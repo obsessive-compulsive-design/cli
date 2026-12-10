@@ -4822,7 +4822,27 @@ a shape shared by exactly two exports vs one; recursive exported functions in th
 layer.
 
 #### US-151 `sjs map --format dot`
-§13.6 · After: US-150 · Size: S · M3
+§13.6 · After: US-150 · Size: S · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-map/src/dot.rs` and `crates/sjs-cli/src/map.rs`:
+> `Map::dependencies_dot` and `Map::classes_dot`, and `sjs map --format dot`
+> writes them to `<out>/dependencies.dot` and `<out>/classes.dot`.
+> **Decisions:** two files, one graph each, so `dot -Tsvg` gives one picture per
+> file; a node is named by its place in the map (`m0`, `c0`) and carries its path
+> or name as a label, so no path is ever an identifier: `"` and `\` are escaped in
+> every label, and `{ } | < >` as well in the record of a class; modules are in
+> one cluster per depth (`cluster_depth_N`), classes in one cluster per module,
+> each a record of its name, fields and methods with an edge to the class it
+> extends; that class is looked for by name in its own module and then in the
+> modules its module imports, and one that is neither (as `Error`) is a plain
+> node, one per name; findings and the exit code are as for `--format json`.
+> **Limits:** Graphviz is not installed where this was developed, so `dot -Tsvg`
+> runs only in CI (a new step in the `tests` job over the `*.dot.snap` snapshots,
+> which are the graphs byte for byte); the tests check the grammar with a small
+> reader of their own. A class extended under another name, or through a module
+> that only passes it on, is drawn as a plain node.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (71100/71100), mutants 27 tested, 26 caught, 1 unviable, 0 missed.
 
 **Done when**
 - Dependency and class graphs as Graphviz with modules clustered by depth; output parses

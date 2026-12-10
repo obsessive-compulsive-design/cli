@@ -4,6 +4,11 @@
 //! US-150 gives the four layers ([`map_of`]) and the map as JSON ([`Map::to_json`],
 //! read back by [`Map::from_json`]):
 //!
+//! US-151 gives the dependencies and the classes for Graphviz
+//! ([`Map::dependencies_dot`], [`Map::classes_dot`]).
+//!
+//! The layers:
+//!
 //! 1. the modules: each file with its exports and their signatures, whether it is
 //!    pure, and the ambient globals it names;
 //! 2. the dependencies: what each module imports, and its depth from the roots, the
@@ -12,6 +17,7 @@
 //!    each shape two or more exports share, named by its keys;
 //! 4. the calls: for each exported function, the exported functions it reaches.
 
+mod dot;
 mod json;
 mod model;
 

@@ -56,6 +56,13 @@ jobs:
         env:
           SJS_CORPUS_PROGRAMS: "10000"
       - run: cargo test --workspace --doc
+      # US-151: what `sjs map --format dot` writes is read by Graphviz itself. The
+      # snapshots are the graphs, byte for byte.
+      - run: sudo apt-get update && sudo apt-get install --yes graphviz
+      - run: |
+          for graph in crates/sjs-map/tests/snapshots/*.dot.snap; do
+            dot -Tsvg "$graph" > /dev/null
+          done
 
   coverage:
     name: coverage (100% lines and regions)

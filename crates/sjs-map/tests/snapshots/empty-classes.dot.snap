@@ -1,0 +1,4 @@
+digraph classes {
+  rankdir=BT;
+  node [shape=record];
+}

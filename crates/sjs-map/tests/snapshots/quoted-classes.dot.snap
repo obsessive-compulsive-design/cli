@@ -1,0 +1,24 @@
+digraph classes {
+  rankdir=BT;
+  node [shape=record];
+  subgraph cluster_0 {
+    label="src/a \"b\" \\c/in dex.js";
+    c0 [label="{One|at: \{ x: int32 \}\ltags: readonly (int32 \| string)[]\l|pick: unknown\l}"];
+  }
+  subgraph cluster_1 {
+    label="src/a \"b\" \\c/other.js";
+    c1 [label="{Base||}"];
+    c2 [label="{Failed||}"];
+    c3 [label="{Mine||}"];
+    c4 [label="{Worse||}"];
+  }
+  subgraph cluster_2 {
+    label="src/base.js";
+    c5 [label="{Base||}"];
+  }
+  x0 [shape=box, label="Error"];
+  c0 -> c5;
+  c2 -> x0;
+  c3 -> c1;
+  c4 -> x0;
+}

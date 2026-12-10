@@ -1,0 +1,10 @@
+digraph classes {
+  rankdir=BT;
+  node [shape=record];
+  subgraph cluster_0 {
+    label="src/shapes.js";
+    c0 [label="{Circle|#drawn: int32\lradius: number\l|area(): number\l}"];
+    c1 [label="{Shape|name: string\l|describe(): string\l}"];
+  }
+  c0 -> c1;
+}

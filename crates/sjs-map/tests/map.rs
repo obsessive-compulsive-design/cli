@@ -1,4 +1,5 @@
-//! STORIES.md US-150: the map of a program and its JSON (SPEC.md §13.6).
+//! STORIES.md US-150 and US-151: the map of a program, its JSON and its graphs for
+//! Graphviz (SPEC.md §13.6).
 
 use sjs_bind::{Disk, ModuleGraph};
 use sjs_map::{map_of, Map};
@@ -423,5 +424,155 @@ fn a_global_is_a_name_of_the_ambient_table_that_the_module_does_not_declare() {
         named.modules[0].globals,
         ["console"],
         "once; not what is declared, nor what is unknown"
+    );
+}
+
+/// Checks a graph against the grammar of the DOT language as far as these graphs
+/// use it: `digraph name { … }` of statements that are an attribute, a node or
+/// `node` with a list of attributes, an edge, or a subgraph of the same; every one
+/// ends in `;` but a subgraph. `dot -Tsvg` has the last word, in CI.
+fn assert_parses(graph: &str) {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut rest = graph.chars().peekable();
+    while let Some(first) = rest.next() {
+        if first.is_whitespace() {
+            continue;
+        }
+        let mut token = String::from(first);
+        if first == '"' {
+            loop {
+                let next = rest.next().expect("a string ends in a quote");
+                token.push(next);
+                if next == '\\' {
+                    token.push(rest.next().expect("an escape escapes something"));
+                } else if next == '"' {
+                    break;
+                }
+            }
+        } else if first == '-' {
+            token.push(rest.next().expect("an arrow"));
+        } else if first.is_alphanumeric() {
+            while let Some(next) = rest.next_if(|next| next.is_alphanumeric() || *next == '_') {
+                token.push(next);
+            }
+        }
+        tokens.push(token);
+    }
+    let name = |token: &String| token.starts_with(|c: char| c.is_alphanumeric() || c == '"');
+    assert_eq!(tokens[0], "digraph", "{graph}");
+    assert!(name(&tokens[1]) && tokens[2] == "{", "{graph}");
+    let (mut at, mut depth) = (3, 1);
+    while depth > 0 {
+        let token = tokens.get(at).expect("every `{` has its `}`").as_str();
+        at += 1;
+        if token == "}" {
+            depth -= 1;
+        } else if token == "subgraph" {
+            assert!(name(&tokens[at]) && tokens[at + 1] == "{", "{graph}");
+            at += 2;
+            depth += 1;
+        } else {
+            assert!(
+                name(&tokens[at - 1]),
+                "`{token}` starts a statement: {graph}"
+            );
+            if tokens[at] == "=" || tokens[at] == "->" {
+                assert!(name(&tokens[at + 1]), "{graph}");
+                at += 2;
+            }
+            if tokens[at] == "[" {
+                while tokens[at] != "]" {
+                    let pair = name(&tokens[at + 1]) && tokens[at + 2] == "=";
+                    assert!(pair && name(&tokens[at + 3]), "{graph}");
+                    at += 4;
+                    assert!(tokens[at] == "," || tokens[at] == "]", "{graph}");
+                }
+                at += 1;
+            }
+            assert_eq!(tokens[at], ";", "{graph}");
+            at += 1;
+        }
+    }
+    assert_eq!(at, tokens.len(), "nothing follows the graph: {graph}");
+}
+
+#[test]
+fn the_graphs_of_a_program_are_its_dependencies_and_its_classes() {
+    let map = program();
+    let (dependencies, classes) = (map.dependencies_dot(), map.classes_dot());
+    snapshot!("dependencies.dot", &dependencies);
+    snapshot!("classes.dot", &classes);
+    assert_parses(&dependencies);
+    assert_parses(&classes);
+    assert!(
+        dependencies.contains("  subgraph cluster_depth_1 {\n    label=\"depth 1\";\n    m0 [label=\"src/data.json\"];\n    m2 [label=\"src/shapes.js\"];\n    m3 [label=\"src/util.js\"];\n  }\n"),
+        "the modules of one depth are one cluster: {dependencies}"
+    );
+    assert!(dependencies.contains("  m1 -> m0;\n  m1 -> m2;\n  m1 -> m3;\n  m2 -> m3;\n"));
+}
+
+#[test]
+fn an_empty_program_is_two_empty_graphs() {
+    let map = Map::default();
+    let (dependencies, classes) = (map.dependencies_dot(), map.classes_dot());
+    snapshot!("empty-dependencies.dot", &dependencies);
+    snapshot!("empty-classes.dot", &classes);
+    assert_eq!(
+        dependencies,
+        "digraph dependencies {\n  node [shape=box];\n}\n"
+    );
+    assert_parses(&dependencies);
+    assert_parses(&classes);
+}
+
+#[test]
+fn what_a_path_or_a_type_holds_is_quoted() {
+    let map = mapped(
+        &[
+            (
+                "src/a \"b\" \\c/in dex.js",
+                "import { Base } from \"../base.js\"\n\n/**\n * One.\n *\n * @field at Where.\n * @field tags What.\n */\nexport class One extends Base {\n  at = { x: 0 }\n\n  tags = [\"a\", 1]\n\n  pick(first) {\n    return first ? this.at : this.tags\n  }\n}\n",
+            ),
+            (
+                "src/a \"b\" \\c/other.js",
+                "/** Unused. */\nexport class Base {}\n\n/** Local. */\nclass Mine extends Base {}\n\n/** Failed. */\nclass Failed extends Error {}\n\n/** Worse. */\nclass Worse extends Error {}\n\n/** All. */\nexport const all = [Mine, Failed, Worse]\n",
+            ),
+            ("src/base.js", "/** The base. */\nexport class Base {}\n"),
+        ],
+        &["src/a \"b\" \\c/in dex.js", "src/a \"b\" \\c/other.js"],
+    );
+    let (dependencies, classes) = (map.dependencies_dot(), map.classes_dot());
+    snapshot!("quoted-dependencies.dot", &dependencies);
+    snapshot!("quoted-classes.dot", &classes);
+    assert_parses(&dependencies);
+    assert_parses(&classes);
+    assert!(
+        dependencies.contains("m0 [label=\"src/a \\\"b\\\" \\\\c/in dex.js\"];"),
+        "{dependencies}"
+    );
+    let names: Vec<(&str, &str)> = map
+        .classes
+        .iter()
+        .map(|class| (class.module.as_str(), class.name.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("src/a \"b\" \\c/in dex.js", "One"),
+            ("src/a \"b\" \\c/other.js", "Base"),
+            ("src/a \"b\" \\c/other.js", "Failed"),
+            ("src/a \"b\" \\c/other.js", "Mine"),
+            ("src/a \"b\" \\c/other.js", "Worse"),
+            ("src/base.js", "Base"),
+        ]
+    );
+    assert!(
+        classes.contains("  c0 -> c5;\n  c2 -> x0;\n  c3 -> c1;\n  c4 -> x0;\n}\n"),
+        "a class of its own module first, then one of another, then a node of its own: {classes}"
+    );
+    assert_eq!(classes.matches("[shape=box, label=\"Error\"]").count(), 1);
+    assert!(
+        classes.contains("c0 [label=\"{One|at: \\{ x: int32 \\}\\ltags: readonly (int32 \\| string)[]\\l|pick: unknown\\l}"),
+        "{classes}"
     );
 }

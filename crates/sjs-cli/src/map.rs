@@ -1,7 +1,8 @@
 //! `sjs map` (US-150, SPEC.md §13.6): the architectural map of the program at the
 //! roots, from the parser, the binder and inference, and nothing that runs.
-//! `--format json` writes it to `map.json` in `--out`; the other formats have their
-//! own stories. What those passes find is printed as `sjs lint` prints it, and the
+//! `--format json` writes it to `map.json` in `--out`, `--format dot` (US-151) the
+//! graphs of the dependencies and of the classes to `dependencies.dot` and
+//! `classes.dot`; the other formats have their own stories. What those passes find is printed as `sjs lint` prints it, and the
 //! exit code says whether any of it is an error. The map is written either way: a
 //! program with a finding still has modules and dependencies to show.
 
@@ -27,15 +28,15 @@ pub(crate) fn run(
 ) -> io::Result<Outcome> {
     let story = match options.specific {
         CommandOptions::Map {
-            format: MapFormat::Json,
+            format: MapFormat::Json | MapFormat::Dot,
         } => None,
-        CommandOptions::Map {
-            format: MapFormat::Dot,
-        } => Some(("dot", "US-151")),
         CommandOptions::Map {
             format: MapFormat::Md,
         } => Some(("md", "US-152")),
         _ => Some(("html", "US-153")),
+    };
+    let json = CommandOptions::Map {
+        format: MapFormat::Json,
     };
     if let Some((format, story)) = story {
         writeln!(
@@ -89,7 +90,18 @@ pub(crate) fn run(
     }
     let map = sjs_map::map_of(&graph, &links, &options.entries);
     let out = options.out.clone().unwrap_or(base.join("map"));
-    fs::create_dir_all(&out).and_then(|()| fs::write(out.join("map.json"), map.to_json()))?;
+    let written = if options.specific == json {
+        vec![("map.json", map.to_json())]
+    } else {
+        vec![
+            ("dependencies.dot", map.dependencies_dot()),
+            ("classes.dot", map.classes_dot()),
+        ]
+    };
+    fs::create_dir_all(&out)?;
+    for (name, text) in written {
+        fs::write(out.join(name), text)?;
+    }
     let document = ReportDocument {
         diagnostics: diagnostics.into_iter().collect(),
         modules: Vec::new(),
