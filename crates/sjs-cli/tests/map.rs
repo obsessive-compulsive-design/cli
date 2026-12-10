@@ -1,4 +1,4 @@
-//! STORIES.md US-150, US-151 and US-152: `sjs map --format json`, `dot` and `md`
+//! STORIES.md US-150 to US-153: `sjs map --format json`, `dot`, `md` and `html`
 //! (SPEC.md §13.6).
 
 use sjs_cli::{run_in, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK};
@@ -136,19 +136,40 @@ fn a_type_error_across_modules_is_a_finding_of_inference() {
 }
 
 #[test]
-fn the_format_yet_to_come_names_its_story() {
+fn html_is_the_default_and_writes_one_page() {
     let dir = project(INDEX, &[("src/one.js", ONE.as_bytes())]);
-    for flags in [&["map"][..], &["map", "--format", "html"][..]] {
-        assert_eq!(
-            sjs(&dir, flags),
-            (
-                EXIT_INTERNAL,
-                String::new(),
-                "sjs map: --format html is not implemented yet (STORIES.md US-153)\n".to_owned()
-            )
-        );
-    }
-    assert!(!dir.path().join("map").exists(), "nothing is written");
+    assert_eq!(
+        sjs(&dir, &["map"]),
+        (
+            EXIT_OK,
+            "0 errors, 0 style findings\n".to_owned(),
+            String::new()
+        )
+    );
+    let page = fs::read_to_string(dir.path().join("map/index.html")).expect("the page");
+    assert_eq!(sjs_testkit::html::well_formed(&page), Ok(()));
+    assert!(page.starts_with("<!DOCTYPE html>\n"), "{page}");
+    assert!(
+        page.contains("<tr><td>next</td><td><code>next(value: int32): number</code></td></tr>"),
+        "{page}"
+    );
+    let names: Vec<_> = fs::read_dir(dir.path().join("map"))
+        .expect("the output")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(names, ["index.html"], "one page and nothing beside it");
+    assert_eq!(
+        sjs(&dir, &["map", "--format", "html", "--out", "site"]).0,
+        EXIT_OK
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("site/index.html")).expect("the page"),
+        page
+    );
+    let bad = project("export const one = 1 +\n", &[]);
+    let (code, out, _) = sjs(&bad, &["map"]);
+    assert_eq!(code, EXIT_ERRORS, "{out}");
+    assert!(bad.path().join("map/index.html").exists(), "{out}");
 }
 
 /// A stream that is closed: every write fails.
@@ -192,8 +213,8 @@ fn what_cannot_be_read_written_or_printed_is_an_internal_failure() {
         run_in(
             vec![OsString::from("map")],
             dir.path(),
-            &mut sink,
-            &mut Closed
+            &mut Closed,
+            &mut sink
         ),
         EXIT_INTERNAL
     );

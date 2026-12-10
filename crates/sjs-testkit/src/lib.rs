@@ -7,6 +7,7 @@
 //! - [`bench`]: median timing for `harness = false` benches.
 //! - [`process`]: run a program and capture what it did.
 //! - [`fs`]: a throwaway directory.
+//! - [`html`]: whether a page of HTML is well formed.
 //! - [`conformance`]: the fixture format of STORIES.md §0.3.
 //! - [`program`]: random Strict JS programs over the §2 grammar, with shrinking.
 
@@ -14,6 +15,7 @@ pub mod bench;
 pub mod conformance;
 pub mod fs;
 pub mod fuzz;
+pub mod html;
 pub mod prng;
 pub mod process;
 pub mod program;

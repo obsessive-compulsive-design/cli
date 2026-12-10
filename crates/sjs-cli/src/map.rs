@@ -3,7 +3,8 @@
 //! `--format json` writes it to `map.json` in `--out`, `--format dot` (US-151) the
 //! graphs of the dependencies and of the classes to `dependencies.dot` and
 //! `classes.dot`, `--format md` (US-152) a Markdown file for each module and an
-//! `index.md`; `--format html` has its own story. What those passes find is printed as `sjs lint` prints it, and the
+//! `index.md`, and `--format html` (US-153), the default, one page that needs no
+//! other file, `index.html`. What those passes find is printed as `sjs lint` prints it, and the
 //! exit code says whether any of it is an error. The map is written either way: a
 //! program with a finding still has modules and dependencies to show.
 
@@ -22,22 +23,7 @@ use crate::options::{CommandOptions, MapFormat, Options};
 use crate::pipeline::InputFile;
 
 /// Runs `sjs map` over the roots of `options`, paths printed relative to `cwd`.
-pub(crate) fn run(
-    options: &Options,
-    cwd: &Path,
-    stdout: &mut dyn Write,
-    stderr: &mut dyn Write,
-) -> io::Result<Outcome> {
-    let CommandOptions::Map {
-        format: format @ (MapFormat::Json | MapFormat::Dot | MapFormat::Md),
-    } = options.specific
-    else {
-        writeln!(
-            stderr,
-            "sjs map: --format html is not implemented yet (STORIES.md US-153)"
-        )?;
-        return Ok(Outcome::Internal);
-    };
+pub(crate) fn run(options: &Options, cwd: &Path, stdout: &mut dyn Write) -> io::Result<Outcome> {
     let base = fs::canonicalize(cwd).unwrap_or(cwd.to_path_buf());
     let (graph, mut diagnostics) =
         ModuleGraph::load(&Disk, &base, &options.entries).map_err(|failed| unloaded(&failed))?;
@@ -83,13 +69,20 @@ pub(crate) fn run(
     }
     let map = sjs_map::map_of(&graph, &links, &options.entries);
     let out = options.out.clone().unwrap_or(base.join("map"));
-    let written = match format {
-        MapFormat::Json => vec![(String::from("map.json"), map.to_json())],
-        MapFormat::Dot => vec![
+    let written = match options.specific {
+        CommandOptions::Map {
+            format: MapFormat::Json,
+        } => vec![(String::from("map.json"), map.to_json())],
+        CommandOptions::Map {
+            format: MapFormat::Dot,
+        } => vec![
             (String::from("dependencies.dot"), map.dependencies_dot()),
             (String::from("classes.dot"), map.classes_dot()),
         ],
-        _ => map.to_markdown(),
+        CommandOptions::Map {
+            format: MapFormat::Md,
+        } => map.to_markdown(),
+        _ => vec![(String::from("index.html"), map.to_html())],
     };
     for (name, text) in written {
         put(&out.join(name), &From::Text(&text))?;

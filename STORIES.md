@@ -4878,7 +4878,32 @@ layer.
 **Tests.** Snapshot. Edge: two modules whose paths differ only by directory.
 
 #### US-153 `sjs map --format html`
-§13.6 · After: US-150 · Size: M · M3
+§13.6 · After: US-150 · Size: M · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-map/src/html.rs` (with `page.css` and `page.js`, built
+> into the binary), `crates/sjs-testkit/src/html.rs` and
+> `crates/sjs-cli/src/map.rs`: `Map::to_html` is one page with its style and its
+> script inside it, and `sjs map` (html is the default) writes it to
+> `<out>/index.html`. The dependencies are an inline SVG, the modules of a depth
+> in rows of six under its name and a line for each import; a box leads to its
+> module: depth, purity, globals, exports with signatures, imports and importers.
+> The types (classes, shared shapes) and the calls are tabs.
+> `sjs_testkit::html::well_formed` checks balanced tags and escaped text.
+> **Decisions:** the layout is integer arithmetic on the map alone, so two runs
+> write the same bytes and no number of modules can fail it (a depth wraps into
+> more rows; the drawing grows down); a box holds the last 26 characters of a
+> path, the whole of it in its `<title>`; a module's details show when a link
+> targets them (CSS `:target`), so click-through needs no script; the script only
+> switches tabs and opens the tab a link leads into; every name, path and
+> signature is escaped (`& < > " '`); colours follow the reader's light or dark
+> setting; findings and the exit code are as for the other formats.
+> **Limits:** the page was not opened in a browser here: the script passes
+> `node --check` and the page the well-formedness check, and that is all that is
+> verified of how it looks and behaves. Lines of imports run straight and may
+> cross boxes in a large program. The checker is no HTML parser: it knows the
+> void and raw-text elements this page uses.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (71917/71917), mutants 103 tested, 101 caught, 2 unviable, 0 missed.
 
 **Done when**
 - A single self-contained page (no external assets, inline CSS/JS) drawing the dependency

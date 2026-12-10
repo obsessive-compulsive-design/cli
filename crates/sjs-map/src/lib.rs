@@ -9,6 +9,8 @@
 //!
 //! US-152 gives it as Markdown, a file a module and an index ([`Map::to_markdown`]).
 //!
+//! US-153 gives it as one page of HTML that needs no other file ([`Map::to_html`]).
+//!
 //! The layers:
 //!
 //! 1. the modules: each file with its exports and their signatures, whether it is
@@ -20,6 +22,7 @@
 //! 4. the calls: for each exported function, the exported functions it reaches.
 
 mod dot;
+mod html;
 mod json;
 mod markdown;
 mod model;

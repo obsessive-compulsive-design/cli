@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; }
+h2 { margin: 1.5rem 0 0.5rem; font-size: 1.15rem; overflow-wrap: anywhere; }
+h3 { margin: 1rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+nav { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+nav button { padding: 0.4rem 0.9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; cursor: pointer; }
+nav button[aria-pressed="true"] { border-color: var(--mark); color: var(--mark); }
+.graph { overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+svg { display: block; }
+svg line { stroke: var(--line); stroke-width: 1; }
+svg rect { fill: var(--card); stroke: var(--line); }
+svg a:hover rect, svg a:focus rect { stroke: var(--mark); }
+svg text { fill: var(--ink); font: 12px ui-monospace, monospace; }
+svg text.depth { fill: var(--soft); font: 600 12px system-ui, sans-serif; }
+article { margin-top: 1rem; padding: 0.25rem 1rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+article.module { display: none; }
+article.module:target { display: block; }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 0.8rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+code { font: 13px ui-monospace, monospace; overflow-wrap: anywhere; }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<h1>Map</h1>
+<nav>
+<button type="button" data-tab="dependencies">Dependencies</button>
+<button type="button" data-tab="types">Types</button>
+<button type="button" data-tab="calls">Calls</button>
+</nav>
+<section class="tab" id="dependencies">
+<div class="graph">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The modules by depth" width="1312" height="128" viewBox="0 0 1312 128">
+<line x1="116" y1="76" x2="116" y2="44"></line>
+<text class="depth" x="16" y="32">Depth 0</text>
+<a href="#m0"><title>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</title><rect x="16" y="44" width="200" height="32" rx="4"></rect><text x="24" y="64">…alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</text></a>
+</svg>
+</div>
+<article class="module" id="m0">
+<h2>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</h2>
+<p>Depth 0. It has top-level effects.</p>
+<p>Globals: &lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;.</p>
+<h3>Exports</h3>
+<table>
+<tr><th>Name</th><th>Signature</th></tr>
+<tr><td>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</td><td><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></td></tr>
+</table>
+<h3>Imports</h3>
+<ul>
+<li><a href="#m0">&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</a></li>
+<li>gone.js</li>
+</ul>
+<h3>Imported by</h3>
+<ul>
+<li><a href="#m0">&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</a></li>
+</ul>
+</article>
+</section>
+<section class="tab" id="types">
+<h2>Classes</h2>
+<article>
+<h3><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code> extends &lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt; extends Error</h3>
+<p>In <a href="#m0">&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</a>.</p>
+<h3>Fields</h3>
+<table>
+<tr><td>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</td><td><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></td></tr>
+</table>
+<h3>Methods</h3>
+<table>
+<tr><td>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</td><td><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></td></tr>
+</table>
+</article>
+<article>
+<h3><code>Bare</code></h3>
+<p>In gone.js.</p>
+</article>
+<h2>Shared shapes</h2>
+<article>
+<h3><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></h3>
+<p><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></p>
+<ul>
+<li><a href="#m0"><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;#&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</code></a></li>
+<li><code>gone.js#x</code></li>
+<li><code>bare</code></li>
+</ul>
+</article>
+</section>
+<section class="tab" id="calls">
+<h2>What each exported function reaches</h2>
+<article>
+<h3><code>&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;#f#g</code></h3>
+<p class="soft">None.</p>
+</article>
+</section>
+<script>
+const tabs = document.querySelectorAll("section.tab");
+const buttons = document.querySelectorAll("nav button");
+const show = (id) => {
+  tabs.forEach((tab) => {
+    tab.hidden = tab.id !== id;
+  });
+  buttons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.tab === id));
+  });
+};
+const follow = () => {
+  const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const tab = target ? target.closest("section.tab") : null;
+  if (tab) {
+    show(tab.id);
+    target.scrollIntoView();
+  }
+};
+buttons.forEach((button) => {
+  button.addEventListener("click", () => show(button.dataset.tab));
+});
+window.addEventListener("hashchange", follow);
+show("dependencies");
+follow();
+</script>
+</body>
+</html>

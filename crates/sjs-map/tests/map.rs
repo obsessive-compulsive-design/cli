@@ -1,5 +1,5 @@
-//! STORIES.md US-150, US-151 and US-152: the map of a program, its JSON, its graphs
-//! for Graphviz and its Markdown (SPEC.md §13.6).
+//! STORIES.md US-150 to US-153: the map of a program, its JSON, its graphs for
+//! Graphviz, its Markdown and its page (SPEC.md §13.6).
 
 use sjs_bind::{Disk, ModuleGraph};
 use sjs_map::{map_of, Map};
@@ -713,4 +713,332 @@ fn modules_that_differ_only_by_directory_have_files_of_their_own() {
         "{}",
         files[1].1
     );
+}
+
+/// The corner of each box of the drawing, in the order they are drawn.
+fn corners(page: &str) -> Vec<(usize, usize)> {
+    let number = |text: &str| -> usize {
+        let digits = text.split('"').next().expect("a number");
+        digits.parse().expect("a number")
+    };
+    let boxes = page.split("<rect x=\"").skip(1);
+    boxes
+        .map(|rest| {
+            let (x, rest) = rest.split_once("\" y=\"").expect("a `y`");
+            (number(x), number(rest))
+        })
+        .collect()
+}
+
+#[test]
+fn the_page_of_a_program_is_one_file_that_needs_no_other() {
+    let map = program();
+    let page = map.to_html();
+    snapshot!("map.html", &page);
+    assert_eq!(sjs_testkit::html::well_formed(&page), Ok(()));
+    assert_eq!(
+        program().to_html(),
+        page,
+        "a second run writes the same bytes"
+    );
+    assert_eq!(
+        page.matches("http").count(),
+        1,
+        "the namespace of the drawing"
+    );
+    for outside in ["src=", "<link", "@import", "url("] {
+        assert!(
+            !page.contains(outside),
+            "`{outside}` would need another file"
+        );
+    }
+    assert!(page.contains("<style>\n:root {") && page.contains("<script>\nconst tabs"));
+    for tab in ["dependencies", "types", "calls"] {
+        assert!(page.contains(&format!("<button type=\"button\" data-tab=\"{tab}\">")));
+        assert!(page.contains(&format!("<section class=\"tab\" id=\"{tab}\">")));
+    }
+    assert!(
+        page.contains("<a href=\"#m1\"><title>src/index.js</title><rect x=\"16\" y=\"44\" width=\"200\" height=\"32\" rx=\"4\"></rect><text x=\"24\" y=\"64\">src/index.js</text></a>"),
+        "the root is drawn first, and leads to its module: {page}"
+    );
+    assert_eq!(
+        corners(&page),
+        [(16, 44), (16, 156), (232, 156), (448, 156)],
+        "a depth is a row under the one before"
+    );
+    assert!(page.contains("<text class=\"depth\" x=\"16\" y=\"144\">Depth 1</text>"));
+    assert!(
+        page.contains("<line x1=\"116\" y1=\"76\" x2=\"332\" y2=\"156\"></line>"),
+        "an import is a line from under the one to over the other: {page}"
+    );
+    assert_eq!(page.matches("<line ").count(), 4);
+    assert!(page.contains("width=\"1312\" height=\"240\" viewBox=\"0 0 1312 240\""));
+    assert!(
+        page.contains("<article class=\"module\" id=\"m2\">\n<h2>src/shapes.js</h2>\n<p>Depth 1. It has top-level effects.</p>\n<p>Globals: Math, Object.</p>\n<h3>Exports</h3>\n<table>\n<tr><th>Name</th><th>Signature</th></tr>\n<tr><td>Circle</td><td><code>Circle(radius: number): Circle</code></td></tr>\n<tr><td>moved</td><td><code>moved&lt;T&gt;(by: T): { y: 0, x: T }</code></td></tr>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<h3>Imports</h3>\n<ul>\n<li><a href=\"#m3\">src/util.js</a></li>\n</ul>\n<h3>Imported by</h3>\n<ul>\n<li><a href=\"#m1\">src/index.js</a></li>\n</ul>\n</article>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<h2>src/data.json</h2>\n<p>Depth 1. Pure: it only declares.</p>\n<h3>Exports</h3>\n<p class=\"soft\">None.</p>\n<h3>Imports</h3>\n<p class=\"soft\">None.</p>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<h3><code>Circle</code> extends Shape</h3>\n<p>In <a href=\"#m2\">src/shapes.js</a>.</p>\n<h3>Fields</h3>\n<table>\n<tr><td>#drawn</td><td><code>int32</code></td></tr>"),
+        "{page}"
+    );
+    assert!(page.contains(
+        "<h3>Methods</h3>\n<table>\n<tr><td>area</td><td><code>(): number</code></td></tr>"
+    ));
+    assert!(
+        page.contains("<li><a href=\"#m2\"><code>src/shapes.js#origin</code></a></li>"),
+        "a shape leads to the modules that share it: {page}"
+    );
+    assert!(
+        page.contains("<h3><a href=\"#m1\"><code>src/index.js#isSmallArea</code></a></h3>\n<ul>\n"),
+        "{page}"
+    );
+}
+
+#[test]
+fn an_empty_map_is_a_page_that_says_so() {
+    let page = Map::default().to_html();
+    snapshot!("empty.html", &page);
+    assert_eq!(sjs_testkit::html::well_formed(&page), Ok(()));
+    assert!(page.contains("width=\"1312\" height=\"16\" viewBox=\"0 0 1312 16\">\n</svg>"));
+    assert!(page.contains("<h2>Classes</h2>\n<p class=\"soft\">None.</p>\n<h2>Shared shapes</h2>\n<p class=\"soft\">None.</p>\n</section>"));
+    assert!(page.contains("reaches</h2>\n<p class=\"soft\">None.</p>\n</section>"));
+}
+
+/// A map whose every name is `odd`, with references to a module it does not have.
+fn odd_map(odd: &str) -> Map {
+    let member = || sjs_map::Member {
+        name: odd.to_owned(),
+        ty: odd.to_owned(),
+    };
+    Map {
+        modules: vec![sjs_map::ModuleEntry {
+            path: odd.to_owned(),
+            pure: false,
+            exports: vec![sjs_map::Export {
+                name: odd.to_owned(),
+                signature: odd.to_owned(),
+            }],
+            globals: vec![odd.to_owned()],
+        }],
+        dependencies: vec![sjs_map::Dependency {
+            path: odd.to_owned(),
+            depth: 0,
+            imports: vec![odd.to_owned(), "gone.js".to_owned()],
+        }],
+        classes: vec![
+            sjs_map::ClassEntry {
+                module: odd.to_owned(),
+                name: odd.to_owned(),
+                extends: vec![odd.to_owned(), "Error".to_owned()],
+                fields: vec![member()],
+                methods: vec![member()],
+            },
+            sjs_map::ClassEntry {
+                module: "gone.js".to_owned(),
+                name: "Bare".to_owned(),
+                extends: Vec::new(),
+                fields: Vec::new(),
+                methods: Vec::new(),
+            },
+        ],
+        shapes: vec![sjs_map::Shape {
+            name: odd.to_owned(),
+            ty: odd.to_owned(),
+            exports: vec![
+                format!("{odd}#{odd}"),
+                "gone.js#x".to_owned(),
+                "bare".to_owned(),
+            ],
+        }],
+        calls: vec![sjs_map::Reach {
+            module: odd.to_owned(),
+            name: "f#g".to_owned(),
+            reaches: Vec::new(),
+        }],
+    }
+}
+
+#[test]
+fn names_are_escaped_wherever_the_page_holds_them() {
+    let odd = "<script>alert(\"a\" & 'b')</script>";
+    let map = odd_map(odd);
+    let page = map.to_html();
+    snapshot!("escaped.html", &page);
+    assert_eq!(sjs_testkit::html::well_formed(&page), Ok(()));
+    assert_eq!(
+        page.matches("<script>").count(),
+        1,
+        "the page has one script: its own"
+    );
+    assert!(!page.contains("alert(\"a\""), "{page}");
+    let shown = "&lt;script&gt;alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;";
+    assert!(page.contains(&format!("<h2>{shown}</h2>")), "{page}");
+    assert!(
+        page.contains(&format!("<p>Globals: {shown}.</p>")),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!("<a href=\"#m0\"><title>{shown}</title>")),
+        "{page}"
+    );
+    assert!(
+        page.contains(
+            "<text x=\"24\" y=\"64\">…alert(&quot;a&quot; &amp; &#39;b&#39;)&lt;/script&gt;</text>"
+        ),
+        "a long path is cut from the front, then escaped: {page}"
+    );
+    assert!(
+        page.contains(&format!("<h3><code>{shown}</code> extends {shown} extends Error</h3>\n<p>In <a href=\"#m0\">{shown}</a>.</p>")),
+        "{page}"
+    );
+    assert!(
+        page.contains("<h3><code>Bare</code></h3>\n<p>In gone.js.</p>\n</article>"),
+        "a module the map does not have is its path and no link: {page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "<li><a href=\"#m0\">{shown}</a></li>\n<li>gone.js</li>"
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!("<li><a href=\"#m0\"><code>{shown}#{shown}</code></a></li>\n<li><code>gone.js#x</code></li>\n<li><code>bare</code></li>")),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "<h3><code>{shown}#f#g</code></h3>\n<p class=\"soft\">None.</p>"
+        )),
+        "the module is what stands before the last `#`: {page}"
+    );
+    assert_eq!(
+        page.matches("<line ").count(),
+        1,
+        "a module may import itself, and nothing that is gone"
+    );
+}
+
+#[test]
+fn a_path_is_cut_to_what_a_box_holds() {
+    let wired = |path: &str| sjs_map::Dependency {
+        path: path.to_owned(),
+        depth: 0,
+        imports: Vec::new(),
+    };
+    let map = Map {
+        dependencies: vec![
+            wired("src/abcdefghijklmnopqrs.js"),
+            wired("src/abcdefghijklmnopqrst.js"),
+            wired("src/ébcdefghijklmnopqrst.js"),
+        ],
+        ..Map::default()
+    };
+    let page = map.to_html();
+    assert!(
+        page.contains(">src/abcdefghijklmnopqrs.js</text>"),
+        "{page}"
+    );
+    assert!(
+        page.contains(">…c/abcdefghijklmnopqrst.js</text>"),
+        "{page}"
+    );
+    assert!(
+        page.contains(">…c/ébcdefghijklmnopqrst.js</text>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<title>src/abcdefghijklmnopqrst.js</title>"),
+        "{page}"
+    );
+}
+
+#[test]
+fn five_hundred_modules_are_drawn_each_in_a_place_of_its_own() {
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut root = Vec::new();
+    for branch in 0..25 {
+        root.push(format!("import {{ B{branch} }} from \"./b{branch}.js\"\n"));
+        let mut text = Vec::new();
+        for leaf in 0..19 {
+            text.push(format!(
+                "import {{ L{leaf} }} from \"./leaf-{branch}-{leaf}.js\"\n"
+            ));
+            files.push((
+                format!("src/leaf-{branch}-{leaf}.js"),
+                format!("/** A leaf. */\nexport const L{leaf} = {leaf}\n"),
+            ));
+        }
+        text.push(format!(
+            "\n/** A branch. */\nexport const B{branch} = L0 + L18\n"
+        ));
+        files.push((format!("src/b{branch}.js"), text.concat()));
+    }
+    root.push(String::from(
+        "\n/** All of it. */\nexport const ALL = B0 + B24\n",
+    ));
+    files.push(("src/index.js".to_owned(), root.concat()));
+    let borrowed: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    let map = mapped(&borrowed, &["src/index.js"]);
+    assert_eq!(map.modules.len(), 501);
+    let page = map.to_html();
+    assert_eq!(sjs_testkit::html::well_formed(&page), Ok(()));
+    let boxes = corners(&page);
+    assert_eq!(boxes.len(), 501, "every module is drawn");
+    assert_eq!(page.matches("<line ").count(), 500, "and every import");
+    let size = |name: &str| -> usize {
+        let after = page.split(&format!(" {name}=\"")).nth(1).expect("a size");
+        after
+            .split('"')
+            .next()
+            .expect("a number")
+            .parse()
+            .expect("a number")
+    };
+    let (width, height) = (size("width"), size("height"));
+    for (at, (x, y)) in boxes.iter().enumerate() {
+        assert!(
+            x + 200 + 16 <= width && y + 32 <= height,
+            "{x},{y} is in the drawing"
+        );
+        for (other_x, other_y) in &boxes[..at] {
+            let apart = x.abs_diff(*other_x) >= 216 || y.abs_diff(*other_y) >= 44;
+            assert!(apart, "{x},{y} and {other_x},{other_y} do not touch");
+        }
+    }
+    assert_eq!(boxes[0], (16, 44));
+    assert_eq!(
+        &boxes[1..8],
+        [
+            (16, 156),
+            (232, 156),
+            (448, 156),
+            (664, 156),
+            (880, 156),
+            (1096, 156),
+            (16, 200)
+        ]
+    );
+    assert_eq!(
+        boxes[25],
+        (16, 332),
+        "the last of twenty-five is alone in the fifth row"
+    );
+    assert_eq!(
+        boxes[26],
+        (16, 444),
+        "the next depth is under all the rows of this one"
+    );
+    assert_eq!(boxes[500], (16, 3920));
+    assert_eq!((width, height), (1312, 4004));
 }
