@@ -4746,7 +4746,30 @@ the root's directory using `/` on every platform.
 (JSON wins); a file unreadable mid-run (70).
 
 #### US-138 `sjs build` command
-§7, §13.2 · After: US-137 · Size: S · M3
+§7, §13.2 · After: US-137 · Size: S · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-cli/src/build.rs`: `sjs build` checks the program as
+> `sjs lint` does, prints the same report (text, `--quiet`, or `--json`), and writes
+> `--out` (default `dist/`): `report.json`, and when no finding is an error
+> `types.json` and a copy of every module, a JSON module too, at its path in the
+> project, byte for byte and with its mode. The directory is written under
+> `.<name>.sjs-<pid>.tmp` beside `--out` and renamed into place; a failure on the
+> way removes that directory and leaves what `--out` held. The exit code is 1 when
+> any finding is an error and 0 otherwise.
+> **Decisions:** (1) `--out` may be anywhere but where a source is: `--out` that
+> holds a module of the program is a usage error (2), since the output would
+> replace it; (2) a link is copied as the file it names, read through it; (3) what
+> `--out` held is removed just before the new directory is renamed over it, so a
+> build that fails earlier, at any file, changes nothing; (4) what was left of a
+> build that was killed is removed first; (5) a module outside the project is
+> copied under its path without what would lead out of the output; (6) what cannot
+> be read or written is an internal failure (70).
+> **Limits:** between removing the old directory and renaming the new one into
+> place there is an instant with no `--out`.
+> **Older tests changed:** the tests of the commands not yet implemented name `map`
+> where they named `build`.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - On success: `--out` holds byte-identical copies at the same relative paths,

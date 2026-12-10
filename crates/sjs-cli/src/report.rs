@@ -107,6 +107,34 @@ pub fn checked_program(
     roots: &[PathBuf],
     ci: bool,
 ) -> Result<(ReportDocument, Vec<InputFile>), LoadError> {
+    built_program(host, base, roots, ci).map(|built| (built.document, built.files))
+}
+
+/// A program that was checked, with what a build writes of it.
+#[derive(Debug, Clone)]
+pub struct Built {
+    /// Its report.
+    pub document: ReportDocument,
+    /// Its files that are text, as the findings name them.
+    pub files: Vec<InputFile>,
+    /// Its `types.json`.
+    pub types: String,
+    /// Every module, a JSON module too: where it is, and its path in the project.
+    pub modules: Vec<(PathBuf, String)>,
+}
+
+/// [`checked_program`], with the `types.json` of the program and where each of its
+/// modules is.
+///
+/// # Errors
+///
+/// A root that cannot be loaded.
+pub fn built_program(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    ci: bool,
+) -> Result<Built, LoadError> {
     let (graph, mut diagnostics) = ModuleGraph::load(host, base, roots)?;
     diagnostics.extend(check_loaded(host, base, roots, &graph));
     let scripts = graph.modules().filter_map(|module| match &module.content {
@@ -170,10 +198,18 @@ pub fn checked_program(
     let impure = order
         .iter()
         .filter_map(|module| Some((module.name.clone(), module.impure()?)));
-    let document = ReportDocument {
+    let report = ReportDocument {
         diagnostics: diagnostics.into_iter().collect(),
         modules,
         impure: impure.collect(),
     };
-    Ok((document, files))
+    let placed = graph
+        .modules()
+        .map(|module| (module.path.clone(), module.name.clone()));
+    Ok(Built {
+        document: report,
+        files,
+        types: document.to_json(),
+        modules: placed.collect(),
+    })
 }

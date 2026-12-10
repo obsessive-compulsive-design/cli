@@ -56,7 +56,7 @@ fn an_unimplemented_command_exits_seventy_once_its_root_exists() {
 ",
     )
     .expect("write");
-    let out = run(SJS, &["build"], Some(dir.path())).expect("sjs can be spawned");
+    let out = run(SJS, &["map"], Some(dir.path())).expect("sjs can be spawned");
     assert_eq!(out.status, Some(i32::from(sjs_cli::EXIT_INTERNAL)));
     assert_eq!(out.stdout, "");
     assert!(out.stderr.contains("not implemented yet"), "{}", out.stderr);

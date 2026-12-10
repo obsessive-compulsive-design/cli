@@ -4,9 +4,10 @@
 //! command honours `--help`, a malformed invocation is a usage error (exit 2) that prints
 //! the command's help, and an I/O failure is an internal failure (exit 70). Commands other
 //! than `help` are stubs that exit 70 until their own story lands. US-006 resolves the
-//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`.
+//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`.
 
 mod args;
+mod build;
 mod commands;
 mod exit;
 mod format;
@@ -109,7 +110,7 @@ fn dispatch(
 ) -> io::Result<Outcome> {
     match options.command {
         Command::Help => run_help(invocation, stdout, stderr),
-        Command::Build => not_implemented(stderr, Command::Build, "US-138"),
+        Command::Build => build::run(options, cwd, stdout, stderr),
         Command::Lint => lint::run(options, cwd, stdout),
         Command::Format => format::run(options, cwd, stdout, stderr),
         Command::Test => not_implemented(stderr, Command::Test, "US-148"),
@@ -329,9 +330,23 @@ mod tests {
     }
 
     #[test]
+    fn build_and_lint_run_the_passes_and_exit_by_what_they_find() {
+        let dir = project();
+        let (code, out, err) = sjs_in(&dir, &["lint"]);
+        assert_eq!(
+            (code, err.as_str()),
+            (crate::EXIT_ERRORS, ""),
+            "no doc comment: {out}"
+        );
+        let (code, built, err) = sjs_in(&dir, &["build"]);
+        assert_eq!((code, err.as_str()), (crate::EXIT_ERRORS, ""));
+        assert_eq!(built, out, "the same findings");
+        assert!(dir.path().join("dist").join("report.json").is_file());
+    }
+
+    #[test]
     fn unimplemented_commands_exit_seventy_naming_their_story() {
         for (command, story) in [
-            (Command::Build, "US-138"),
             (Command::Test, "US-148"),
             (Command::Map, "US-150"),
             (Command::Docs, "US-154"),
@@ -347,7 +362,7 @@ mod tests {
         }
         let dir = project();
         dir.write("--weird.js", "").expect("write");
-        let (code, _, err) = sjs_in(&dir, &["build", "--", "--weird.js"]);
+        let (code, _, err) = sjs_in(&dir, &["map", "--", "--weird.js"]);
         assert_eq!(
             code, EXIT_INTERNAL,
             "an entry named --weird.js is accepted; the stub exits 70: {err}"
@@ -428,7 +443,7 @@ mod tests {
     fn write_failures_on_stderr_still_exit_seventy() {
         let dir = project();
         for list in [
-            &["build"][..],
+            &["map"][..],
             &["Lint"][..],
             &["lint", "--bogus"][..],
             &["help", "bogus"][..],
