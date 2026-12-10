@@ -5558,6 +5558,12 @@ included to prove the comparison detects divergence.
 > second, from 35 662. The generated program is as it was (24 262): it built
 > them once already. Both are still under the floor; what is left of the corpus
 > is the matcher module, a program like the generated one.
+> **Since (2026-12-11):** a file is read once for all its typers (`Prepared` in
+> `crates/sjs-infer/src/expressions.rs`: its names, its calls, its conditions,
+> the graphs of its functions and where a member is called), not once for
+> every round, and the ambient tables are shared, not copied. The corpus is at
+> 123 030 lines a second, over the floor; the generated program is at 34 175,
+> and still under it: what is left there is how often a module is typed.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

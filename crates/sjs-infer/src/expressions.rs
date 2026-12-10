@@ -1,7 +1,8 @@
 //! The types of literal and primitive expressions (SPEC.md §3.1, §4.1).
 
+use crate::classes::{member_sites, MemberSite};
 use crate::functions::{Passed, Site};
-use crate::narrowing::Narrowing;
+use crate::narrowing::{Narrowing, Read};
 use crate::primitives::is_primitive_static;
 use crate::promises::consumes;
 use crate::typed_arrays::ambient_class;
@@ -10,6 +11,7 @@ use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Integer, Literal, Number, Printer, Property, Type, TypeId, Types, VarId};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// A table that is shared until it is written: a copy of it costs nothing, and the
@@ -21,6 +23,26 @@ pub struct Shared<T>(Arc<T>);
 impl<T> Clone for Shared<T> {
     fn clone(&self) -> Self {
         Self(Arc::clone(&self.0))
+    }
+}
+
+impl<K: Ord + Clone, V: Clone> Shared<BTreeMap<K, V>> {
+    /// Adds a table to this one. A table that holds nothing yet becomes the other
+    /// without a copy: the two are one until either is written.
+    pub(crate) fn join(&mut self, other: &Self) {
+        if self.0.is_empty() {
+            self.0 = Arc::clone(&other.0);
+        } else {
+            let entries = other.0.iter();
+            Arc::make_mut(&mut self.0)
+                .extend(entries.map(|(key, value)| (key.clone(), value.clone())));
+        }
+    }
+
+    /// Whether the two are one table: nothing was copied to make either.
+    #[must_use]
+    pub fn is_one_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -138,6 +160,20 @@ pub struct Facts {
     pub globals: Shared<BTreeMap<String, TypeId>>,
 }
 
+/// What a file is to its typers before anything is typed: its names, its calls and
+/// its conditions, read off the text. It is the same for every typer of the file,
+/// and a file that is typed many times over is read once.
+pub struct Prepared<'a> {
+    source: &'a SourceFile,
+    bindings: &'a Bindings,
+    references: Rc<BTreeMap<usize, usize>>,
+    json: Rc<BTreeSet<usize>>,
+    called: Rc<BTreeMap<usize, Vec<NodeRef<'a>>>>,
+    consumed: Rc<BTreeSet<usize>>,
+    member_sites: Rc<Vec<MemberSite<'a>>>,
+    read: Rc<Read<'a>>,
+}
+
 /// Types the expressions of one file.
 pub struct Typer<'a> {
     pub(crate) source: &'a SourceFile,
@@ -145,9 +181,9 @@ pub struct Typer<'a> {
     pub(crate) facts: &'a Facts,
     pub(crate) types: &'a mut Types,
     /// The reference each name is, by where the name begins.
-    pub(crate) references: BTreeMap<usize, usize>,
+    pub(crate) references: Rc<BTreeMap<usize, usize>>,
     /// The declarations that are default imports: the one such form is a JSON module.
-    json: BTreeSet<usize>,
+    json: Rc<BTreeSet<usize>>,
     /// The expressions already judged, by where each begins and ends.
     pub(crate) judged: BTreeSet<(usize, usize)>,
     /// The types of the parameters of the arrows typed as values, by declaration.
@@ -155,10 +191,13 @@ pub struct Typer<'a> {
     /// Those of them that are a number, a bigint or a string for being ordered.
     pub(crate) loose: BTreeSet<usize>,
     /// The calls of each declaration by name.
-    pub(crate) called: BTreeMap<usize, Vec<NodeRef<'a>>>,
+    pub(crate) called: Rc<BTreeMap<usize, Vec<NodeRef<'a>>>>,
     /// The declarations used somewhere as a promise is: awaited, returned, passed on
     /// or stored.
-    pub(crate) consumed: BTreeSet<usize>,
+    pub(crate) consumed: Rc<BTreeSet<usize>>,
+    /// Where a method may be called or a setter assigned to: each call and each
+    /// assignment whose target is a member.
+    pub(crate) member_sites: Rc<Vec<MemberSite<'a>>>,
     /// The arrows typed as values, by where each begins: `None` for one that has no
     /// type, or that is being typed.
     pub(crate) arrows: BTreeMap<usize, Option<TypeId>>,
@@ -200,15 +239,10 @@ pub(crate) fn punct(element: Option<&Element<'_>>) -> Option<Punct> {
     }
 }
 
-impl<'a> Typer<'a> {
-    /// A typer of the file `source`, whose names `bindings` resolved.
-    pub fn new(
-        source: &'a SourceFile,
-        tree: &'a SyntaxTree,
-        bindings: &'a Bindings,
-        facts: &'a Facts,
-        types: &'a mut Types,
-    ) -> Self {
+impl<'a> Prepared<'a> {
+    /// Reads the file `source`, whose names `bindings` resolved.
+    #[must_use]
+    pub fn new(source: &'a SourceFile, tree: &'a SyntaxTree, bindings: &'a Bindings) -> Self {
         let references = bindings.references.iter().enumerate();
         let references: BTreeMap<usize, usize> = references
             .map(|(at, reference)| (reference.span.byte_start, at))
@@ -243,25 +277,56 @@ impl<'a> Typer<'a> {
             .filter(|clause| clause.kind() == NodeKind::DefaultImport);
         let starts: BTreeSet<usize> = defaults.map(|clause| clause.span().byte_start).collect();
         let declarations = bindings.declarations.iter().enumerate();
-        let narrowing = Narrowing::new(source, tree, bindings, &references);
+        let read = Read::new(source, tree, bindings, &references);
         Self {
             source,
             bindings,
+            json: Rc::new(
+                declarations
+                    .filter(|(_, declaration)| starts.contains(&declaration.span.byte_start))
+                    .map(|(at, _)| at)
+                    .collect(),
+            ),
+            references: Rc::new(references),
+            called: Rc::new(calls),
+            consumed: Rc::new(consumed),
+            member_sites: Rc::new(member_sites(tree.root())),
+            read: Rc::new(read),
+        }
+    }
+}
+
+impl<'a> Typer<'a> {
+    /// A typer of the file `source`, whose names `bindings` resolved.
+    pub fn new(
+        source: &'a SourceFile,
+        tree: &'a SyntaxTree,
+        bindings: &'a Bindings,
+        facts: &'a Facts,
+        types: &'a mut Types,
+    ) -> Self {
+        Self::prepared(&Prepared::new(source, tree, bindings), facts, types)
+    }
+
+    /// A typer of a file that was read already.
+    #[must_use]
+    pub fn prepared(prepared: &Prepared<'a>, facts: &'a Facts, types: &'a mut Types) -> Self {
+        Self {
+            source: prepared.source,
+            bindings: prepared.bindings,
             facts,
             types,
-            references,
-            json: declarations
-                .filter(|(_, declaration)| starts.contains(&declaration.span.byte_start))
-                .map(|(at, _)| at)
-                .collect(),
+            references: Rc::clone(&prepared.references),
+            json: Rc::clone(&prepared.json),
             judged: BTreeSet::new(),
             locals: BTreeMap::new(),
             loose: BTreeSet::new(),
-            called: calls,
-            consumed,
+            called: Rc::clone(&prepared.called),
+            consumed: Rc::clone(&prepared.consumed),
+            member_sites: Rc::clone(&prepared.member_sites),
             arrows: BTreeMap::new(),
             origins: BTreeMap::new(),
-            narrowing,
+            narrowing: Narrowing::of(Rc::clone(&prepared.read)),
             open: Vec::new(),
             diagnostics: Diagnostics::new(),
         }

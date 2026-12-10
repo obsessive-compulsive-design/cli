@@ -21,6 +21,7 @@ use sjs_diag::{Code, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Function, Type, TypeId, VarId};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// What a class extends when that is no class of the program: nothing is known of it.
@@ -388,7 +389,48 @@ pub(crate) fn classes_in<'t>(
     found
 }
 
-impl Typer<'_> {
+/// A call or an assignment whose target is a member: where a method may be called
+/// or a setter assigned to, whatever its receiver turns out to be.
+pub(crate) struct MemberSite<'t> {
+    /// The member: `o.m` of `o.m(…)`, `o.k` of `o.k = v`.
+    target: NodeRef<'t>,
+    /// Whether it is assigned to, not called.
+    assigns: bool,
+    /// What is passed: the arguments of the call, or the value assigned.
+    passed: Vec<Element<'t>>,
+}
+
+/// The calls and the assignments of a file whose target is a member, in the order
+/// the typer has always looked at them.
+pub(crate) fn member_sites(root: NodeRef<'_>) -> Vec<MemberSite<'_>> {
+    let mut sites = Vec::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        pending.extend(nodes(node));
+        let parts: Vec<Element<'_>> = node.children().collect();
+        let assigns = node.kind() == NodeKind::AssignExpr && punct(parts.get(1)) == Some(Punct::Eq);
+        let passed = if node.kind() == NodeKind::CallExpr {
+            arguments(&parts)
+        } else {
+            parts.last().copied().into_iter().collect()
+        };
+        let Some(Element::Node(target)) = parts.first().copied() else {
+            continue;
+        };
+        let calls_it = node.kind() == NodeKind::CallExpr || assigns;
+        if target.kind() != NodeKind::MemberExpr || !calls_it {
+            continue;
+        }
+        sites.push(MemberSite {
+            target,
+            assigns,
+            passed,
+        });
+    }
+    sites
+}
+
+impl<'a> Typer<'a> {
     /// The class a class declaration declares.
     fn class_named(&self, class: NodeRef<'_>) -> Option<ClassId> {
         let name = class.children().find_map(|child| match child {
@@ -468,39 +510,22 @@ impl Typer<'_> {
     /// The calls of the methods and the setters: `o.m(…)` and `o.k = v` where `o` is
     /// an instance of a class that has `m` as a method, `k` as a setter. `keys` says
     /// which is which.
-    pub(crate) fn member_calls<'t>(
+    pub(crate) fn member_calls(
         &mut self,
-        root: NodeRef<'t>,
         keys: &BTreeMap<(ClassId, String), usize>,
-    ) -> Vec<Call<'t>> {
+    ) -> Vec<Call<'a>> {
         let mut calls = Vec::new();
-        let mut pending = vec![root];
-        while let Some(node) = pending.pop() {
-            pending.extend(nodes(node));
-            let parts: Vec<Element<'t>> = node.children().collect();
-            let assigns =
-                node.kind() == NodeKind::AssignExpr && punct(parts.get(1)) == Some(Punct::Eq);
-            let passed = if node.kind() == NodeKind::CallExpr {
-                arguments(&parts)
-            } else {
-                parts.last().copied().into_iter().collect()
-            };
-            let Some(Element::Node(target)) = parts.first().copied() else {
-                continue;
-            };
-            let calls_it = node.kind() == NodeKind::CallExpr || assigns;
-            if target.kind() != NodeKind::MemberExpr || !calls_it {
-                continue;
-            }
-            let (key, _) = self.key_of(target);
-            let Some((receiver, _)) = self.receiver(target, false) else {
+        let sites = Rc::clone(&self.member_sites);
+        for site in sites.iter() {
+            let (key, _) = self.key_of(site.target);
+            let Some((receiver, _)) = self.receiver(site.target, false) else {
                 continue;
             };
             for member in self.members_of(receiver) {
                 let Type::Class(class, arguments) = self.types.get(member).clone() else {
                     continue;
                 };
-                let method = if assigns {
+                let method = if site.assigns {
                     format!("set {key}")
                 } else {
                     key.clone()
@@ -509,7 +534,7 @@ impl Typer<'_> {
                     let callee = keys.get(&(owner, method)).copied();
                     calls.extend(callee.map(|callee| Call {
                         callee,
-                        passed: passed.clone(),
+                        passed: site.passed.clone(),
                     }));
                 }
             }

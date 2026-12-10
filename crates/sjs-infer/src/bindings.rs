@@ -3,7 +3,7 @@
 //! declares, what the pattern takes from the value it is given.
 
 use crate::classes::{classes_in, Class};
-use crate::expressions::{element_span_of, nodes, punct, Facts, Typer};
+use crate::expressions::{element_span_of, nodes, punct, Facts, Prepared, Typer};
 use crate::functions::{declared_in, Call, Declared, Passed, Site};
 use crate::generics::Says;
 use crate::mutation::{arguments, settled, uses_of, Fill};
@@ -672,8 +672,8 @@ fn typed_function(
 
 /// What a file's declarations are typed from.
 struct Inputs<'a, 't> {
-    source: &'a SourceFile,
-    tree: &'a SyntaxTree,
+    /// The file as its typers read it: read once for all the rounds.
+    prepared: &'a Prepared<'t>,
     bindings: &'a Bindings,
     facts: &'a Facts,
     given: &'a BTreeMap<usize, Vec<Given<'t>>>,
@@ -727,7 +727,7 @@ fn rounds(
         next.class_names.clone_from(&known.class_names);
         next.superclass.clone_from(&known.superclass);
         let mut partial = BTreeSet::new();
-        let mut judge = Typer::new(inputs.source, inputs.tree, bindings, &known, types);
+        let mut judge = Typer::prepared(inputs.prepared, &known, types);
         for &at in inputs.followed.iter().filter(|at| !unknown.contains(at)) {
             let holder = Holder {
                 constant: bindings.declarations[at].kind == DeclKind::Const,
@@ -748,7 +748,7 @@ fn rounds(
         }
         // The calls of the methods are found by what their receivers are so far.
         let mut calls = inputs.calls.to_vec();
-        calls.extend(judge.member_calls(inputs.tree.root(), inputs.keys));
+        calls.extend(judge.member_calls(inputs.keys));
         for function in inputs.functions {
             typed_function(
                 &mut judge,
@@ -793,15 +793,14 @@ fn rounds(
 /// other files of the program.
 fn outgoing(
     source: &SourceFile,
-    tree: &SyntaxTree,
-    bindings: &Bindings,
+    (prepared, bindings): (&Prepared<'_>, &Bindings),
     known: &mut Facts,
     types: &mut Types,
     calls: &[Call<'_>],
 ) {
     let mut passed = Vec::new();
     let facts = known.clone();
-    let mut judge = Typer::new(source, tree, bindings, &facts, types);
+    let mut judge = Typer::prepared(prepared, &facts, types);
     let imported = calls
         .iter()
         .filter(|call| bindings.declarations[call.callee].kind == DeclKind::Import);
@@ -905,9 +904,9 @@ pub fn infer_bindings(
         .map(|function| (function.name, listed(function)))
         .collect();
     let facts = &facts;
+    let prepared = Prepared::new(source, tree, bindings);
     let inputs = Inputs {
-        source,
-        tree,
+        prepared: &prepared,
         bindings,
         facts,
         given: &collector.given,
@@ -931,7 +930,7 @@ pub fn infer_bindings(
             break settled;
         }
     };
-    outgoing(source, tree, bindings, &mut known, types, &calls);
+    outgoing(source, (&prepared, bindings), &mut known, types, &calls);
     for at in unknown {
         known.declarations.remove(&at);
     }

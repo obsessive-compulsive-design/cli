@@ -195,30 +195,12 @@ pub(crate) fn add_ambient_classes(facts: &mut Facts, types: &mut Types) -> Told 
         build_ambient_classes(facts, types);
         return Told::Built;
     };
-    let class_names = known.class_names.iter();
-    facts
-        .class_names
-        .extend(class_names.map(|(class, name)| (*class, name.clone())));
-    let fields = known.fields.iter();
-    facts
-        .fields
-        .extend(fields.map(|(class, fields)| (*class, Arc::clone(fields))));
-    let methods = known.methods.iter();
-    facts
-        .methods
-        .extend(methods.map(|(class, methods)| (*class, Arc::clone(methods))));
-    let classes = known.classes.iter();
-    facts
-        .classes
-        .extend(classes.map(|(class, own)| (*class, Arc::clone(own))));
-    let superclass = known.superclass.iter();
-    facts
-        .superclass
-        .extend(superclass.map(|(class, base)| (*class, *base)));
-    let globals = known.globals.iter();
-    facts
-        .globals
-        .extend(globals.map(|(name, ty)| (name.clone(), *ty)));
+    facts.class_names.join(&known.class_names);
+    facts.fields.join(&known.fields);
+    facts.methods.join(&known.methods);
+    facts.classes.join(&known.classes);
+    facts.superclass.join(&known.superclass);
+    facts.globals.join(&known.globals);
     told
 }
 
@@ -412,6 +394,17 @@ mod tests {
             "the classes have types"
         );
         assert!(facts.classes.contains_key(&ClassId(AMBIENT_CLASSES)));
+        let mut other = Facts::default();
+        add_ambient_classes(&mut other, &mut Types::new());
+        assert!(
+            facts.classes.is_one_with(&other.classes)
+                && facts.fields.is_one_with(&other.fields)
+                && facts.methods.is_one_with(&other.methods)
+                && facts.class_names.is_one_with(&other.class_names)
+                && facts.superclass.is_one_with(&other.superclass)
+                && facts.globals.is_one_with(&other.globals),
+            "facts that held nothing share the tables: nothing is copied"
+        );
         assert!(facts.globals.contains_key("fetch") && !facts.superclass.is_empty());
         // The ids are the interner's own: what was copied can be looked up in it.
         for ty in facts.globals.values() {
@@ -445,6 +438,15 @@ mod tests {
             "what was known is kept"
         );
         assert_eq!(second.class_names.len(), first.class_names.len() + 1);
+        assert!(
+            !second.class_names.is_one_with(&first.class_names)
+                && !second.globals.is_one_with(&first.globals),
+            "facts that held something keep it in a table of their own"
+        );
+        assert!(
+            second.classes.is_one_with(&first.classes),
+            "and share what they can"
+        );
         assert_eq!(second.globals.len(), first.globals.len() + 1);
         assert_eq!(
             format!("{:?}", second.classes),

@@ -22,6 +22,7 @@ use sjs_bind::{body_of, running, Bindings, Cfg, ENTRY};
 use sjs_diag::SourceFile;
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Literal, Property, Type, TypeId};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -79,18 +80,15 @@ pub(crate) struct Flow {
 /// control does not come.
 type States = Vec<Option<TypeId>>;
 
-/// What the conditions of a file tell, and the flows worked out so far.
-pub(crate) struct Narrowing<'t> {
+/// What reading a file tells of its conditions: the same however often the file is
+/// typed, so it is read once and every typer of the file looks at the one reading.
+pub(crate) struct Read<'t> {
     /// The tests, by the bytes of the expression that is each.
     pub(crate) tests: BTreeMap<Range, Vec<Test<'t>>>,
     /// The functions that return a test of a parameter, by declaration; and the
     /// arrows, by where each begins.
     pub(crate) predicates: BTreeMap<usize, Predicate<'t>>,
     pub(crate) arrows: BTreeMap<usize, Predicate<'t>>,
-    /// How many predicates are being worked out, one inside the other.
-    pub(crate) depth: usize,
-    /// The uses of a name nothing is left of: the block each is in, and where.
-    pub(crate) spent: Vec<(Range, sjs_diag::Span)>,
     /// The expressions that are the value of a `case`: the edge without a label
     /// from one is where the value was not matched.
     cases: BTreeSet<Range>,
@@ -104,6 +102,20 @@ pub(crate) struct Narrowing<'t> {
     pub(crate) captured: BTreeSet<usize>,
     /// What each comparison tells of an index or of a length, by its bytes.
     pub(crate) orders: BTreeMap<Range, Vec<Fact>>,
+    /// The graph of each function, with what each node undoes: worked out when
+    /// it is first asked for, and of the text alone.
+    flows: RefCell<BTreeMap<Range, Rc<Flow>>>,
+}
+
+/// What the conditions of a file tell, and what a typer has worked out of them so
+/// far.
+pub(crate) struct Narrowing<'t> {
+    /// What reading the file told.
+    read: Rc<Read<'t>>,
+    /// How many predicates are being worked out, one inside the other.
+    pub(crate) depth: usize,
+    /// The uses of a name nothing is left of: the block each is in, and where.
+    pub(crate) spent: Vec<(Range, sjs_diag::Span)>,
     /// What the file freezes (US-119).
     pub(crate) frozen: crate::frozen::Frozen,
     /// The reads from a caught value refused (E131): the bytes of each.
@@ -112,10 +124,17 @@ pub(crate) struct Narrowing<'t> {
     pub(crate) refused: BTreeSet<Range>,
     /// What is proven of an index into an array at each node, by function.
     pub(crate) proofs: BTreeMap<(Range, Index, Path), Rc<Proven>>,
-    flows: BTreeMap<Range, Rc<Flow>>,
     /// What reaches each node, by function, path and the type before narrowing;
     /// `None` while it is being worked out.
     states: BTreeMap<(Range, Path, TypeId), Option<Rc<States>>>,
+}
+
+impl<'t> std::ops::Deref for Narrowing<'t> {
+    type Target = Read<'t>;
+
+    fn deref(&self) -> &Read<'t> {
+        &self.read
+    }
 }
 
 /// What resolves the names of a file.
@@ -410,6 +429,23 @@ fn name_arrows<'t>(
 }
 
 impl<'t> Narrowing<'t> {
+    /// What a typer knows of the conditions of a file to begin with: what reading
+    /// it told, and nothing worked out yet.
+    pub(crate) fn of(read: Rc<Read<'t>>) -> Self {
+        Self {
+            read,
+            depth: 0,
+            spent: Vec::new(),
+            proofs: BTreeMap::new(),
+            refused: BTreeSet::new(),
+            caught: Vec::new(),
+            frozen: crate::frozen::Frozen::default(),
+            states: BTreeMap::new(),
+        }
+    }
+}
+
+impl<'t> Read<'t> {
     /// Reads the tests of a file, and what it assigns to.
     pub(crate) fn new(
         source: &SourceFile,
@@ -501,8 +537,6 @@ impl<'t> Narrowing<'t> {
         Self {
             predicates,
             arrows,
-            depth: 0,
-            spent: Vec::new(),
             tested: (tests.values().flatten())
                 .map(|test| test.path.clone())
                 .collect(),
@@ -512,12 +546,7 @@ impl<'t> Narrowing<'t> {
             shared,
             captured,
             orders,
-            proofs: BTreeMap::new(),
-            refused: BTreeSet::new(),
-            caught: Vec::new(),
-            frozen: crate::frozen::Frozen::default(),
-            flows: BTreeMap::new(),
-            states: BTreeMap::new(),
+            flows: RefCell::new(BTreeMap::new()),
         }
     }
 }
@@ -630,8 +659,9 @@ impl<'a> Typer<'a> {
     /// The graph of a function, with what each node undoes.
     pub(crate) fn flow_of(&mut self, owner: NodeRef<'_>, body: Element<'_>) -> Rc<Flow> {
         let key = range_of(owner);
-        if let Some(flow) = self.narrowing.flows.get(&key) {
-            return Rc::clone(flow);
+        let known = self.narrowing.flows.borrow().get(&key).map(Rc::clone);
+        if let Some(flow) = known {
+            return flow;
         }
         let cfg = Cfg::of_body(self.source, body);
         let count = cfg.nodes.len();
@@ -681,7 +711,9 @@ impl<'a> Typer<'a> {
             calls,
             kills,
         });
-        self.narrowing.flows.insert(key, Rc::clone(&flow));
+        let mut flows = self.narrowing.flows.borrow_mut();
+        flows.insert(key, Rc::clone(&flow));
+        drop(flows);
         flow
     }
 
