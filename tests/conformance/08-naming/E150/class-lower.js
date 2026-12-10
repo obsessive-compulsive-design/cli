@@ -4,4 +4,5 @@ class point {
   x = 0
 }
 
+/** The origin. */
 export const origin = new point()

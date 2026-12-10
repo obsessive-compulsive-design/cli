@@ -12,4 +12,5 @@ class Counter {
   }
 }
 
+/** The counter. */
 export const counter = new Counter()

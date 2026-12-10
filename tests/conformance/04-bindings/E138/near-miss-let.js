@@ -5,6 +5,11 @@ let limit = 1
 
 limit = 2
 
+/**
+ * Grow.
+ *
+ * @param by The by.
+ */
 const grow = (by) => {
   by += limit
   box.size = by

@@ -1,23 +1,29 @@
-// expect: E137 missing-property @24:20
-// expect: E137 missing-property @32:20
-// expect: E137 missing-property @42:20
-// expect: E137 missing-property @51:20
-// expect: E137 missing-property @60:18
-// expect: E137 missing-property @68:18
-// expect: E137 missing-property @73:43
-// expect: E137 missing-property @78:44
-// expect: E137 missing-property @83:48
-// expect: E137 missing-property @88:49
-// expect: E137 missing-property @93:49
-// expect: E137 missing-property @98:50
-// expect: E137 missing-property @103:49
-// expect: E137 missing-property @108:50
-// expect: E137 missing-property @114:20
-// expect: E137 missing-property @122:20
+// expect: E137 missing-property @30:20
+// expect: E137 missing-property @44:20
+// expect: E137 missing-property @60:20
+// expect: E137 missing-property @75:20
+// expect: E137 missing-property @90:18
+// expect: E137 missing-property @104:18
+// expect: E137 missing-property @115:43
+// expect: E137 missing-property @126:44
+// expect: E137 missing-property @137:48
+// expect: E137 missing-property @148:49
+// expect: E137 missing-property @159:49
+// expect: E137 missing-property @170:50
+// expect: E137 missing-property @181:49
+// expect: E137 missing-property @192:50
+// expect: E137 missing-property @204:20
+// expect: E137 missing-property @218:20
 // Generated, not written by hand:
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test narrowing
 const isIt = (value, wanted) => value === wanted
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIf(flag) {
   const subject = flag ? [1] : "a"
   if (Array.isArray(subject)) {
@@ -26,6 +32,12 @@ export function inIf(flag) {
   return ""
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIfNegated(flag) {
   const subject = flag ? [1] : "a"
   if (!Array.isArray(subject)) {
@@ -34,6 +46,12 @@ export function inIfNegated(flag) {
   return ""
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElse(flag) {
   const subject = flag ? [1] : "a"
   if (Array.isArray(subject)) {
@@ -43,6 +61,12 @@ export function inElse(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElseNegated(flag) {
   const subject = flag ? [1] : "a"
   if (!Array.isArray(subject)) {
@@ -52,6 +76,12 @@ export function inElseNegated(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturn(flag) {
   const subject = flag ? [1] : "a"
   if (Array.isArray(subject)) {
@@ -60,6 +90,12 @@ export function afterReturn(flag) {
   return subject.join("")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturnNegated(flag) {
   const subject = flag ? [1] : "a"
   if (!Array.isArray(subject)) {
@@ -68,46 +104,100 @@ export function afterReturnNegated(flag) {
   return subject.toUpperCase()
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThen(flag) {
   const subject = flag ? [1] : "a"
   return Array.isArray(subject) ? subject.toUpperCase() : ""
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThenNegated(flag) {
   const subject = flag ? [1] : "a"
   return !Array.isArray(subject) ? subject.join("") : ""
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwise(flag) {
   const subject = flag ? [1] : "a"
   return Array.isArray(subject) ? "" : subject.join("")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwiseNegated(flag) {
   const subject = flag ? [1] : "a"
   return !Array.isArray(subject) ? "" : subject.toUpperCase()
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAnd(flag) {
   const subject = flag ? [1] : "a"
   return Array.isArray(subject) && isIt(subject.toUpperCase(), "")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAndNegated(flag) {
   const subject = flag ? [1] : "a"
   return !Array.isArray(subject) && isIt(subject.join(""), "")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOr(flag) {
   const subject = flag ? [1] : "a"
   return Array.isArray(subject) || isIt(subject.join(""), "")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOrNegated(flag) {
   const subject = flag ? [1] : "a"
   return !Array.isArray(subject) || isIt(subject.toUpperCase(), "")
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhile(flag) {
   const subject = flag ? [1] : "a"
   while (Array.isArray(subject)) {
@@ -116,6 +206,12 @@ export function inWhile(flag) {
   return ""
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhileNegated(flag) {
   const subject = flag ? [1] : "a"
   while (!Array.isArray(subject)) {

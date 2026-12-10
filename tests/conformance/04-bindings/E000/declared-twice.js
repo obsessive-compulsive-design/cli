@@ -4,4 +4,5 @@ const LIMIT = 1
 
 const LIMIT = 2
 
+/** The kept. */
 export const KEPT = LIMIT

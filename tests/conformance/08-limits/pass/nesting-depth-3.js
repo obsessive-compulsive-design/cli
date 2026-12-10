@@ -2,6 +2,11 @@
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test limits
 const VALUE = Math.random()
 
+/**
+ * Counts.
+ *
+ * @returns The count.
+ */
 export function sift() {
   let total = 0
   if (VALUE > 1) {

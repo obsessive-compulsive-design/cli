@@ -70,6 +70,8 @@ pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
                     diagnostics.extend(sjs_check::check_tests(&source, &tree, &bindings, ci));
                     // The limits of size and complexity (US-130): E140 to E145.
                     diagnostics.extend(sjs_lint::check_limits(&source, &tree));
+                    // How a module is built (US-132): E160, E162 and E163.
+                    diagnostics.extend(sjs_lint::check_structure(&source, &tree));
                     // What the expressions say of themselves (US-083): E100 for a
                     // `null` the program writes, E125 for a template filled with what
                     // is no text.
@@ -192,7 +194,7 @@ mod tests {
     #[test]
     fn valid_files_produce_nothing() {
         let diagnostics = check_files(&[
-            file("a.js", b"export const A = 1\n"),
+            file("a.js", b"/** a */\nexport const A = 1\n"),
             file("b.js", "// \u{e9}\n".as_bytes()),
         ]);
         assert!(diagnostics.is_empty());
@@ -203,7 +205,7 @@ mod tests {
     fn each_invalid_file_reports_its_own_e000() {
         let diagnostics = check_files(&[
             file("bom.js", b"\xEF\xBB\xBFx"),
-            file("ok.js", b"export const A = 1\n"),
+            file("ok.js", b"/** a */\nexport const A = 1\n"),
             file("bad.js", b"a\xFF"),
         ]);
         let found: Vec<(&str, Code, Position)> = diagnostics

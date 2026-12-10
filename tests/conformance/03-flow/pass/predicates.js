@@ -11,11 +11,23 @@ function isNamed(data) {
   return hasName(data) && typeof data.name === "string"
 }
 
+/**
+ * Name of.
+ *
+ * @param text The text.
+ * @returns What it gives.
+ */
 export function nameOf(text) {
   const data = JSON.parse(text)
   return isNamed(data) ? data.name.toUpperCase() : ""
 }
 
+/**
+ * Shout.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function shout(flag) {
   const word = flag ? "a" : 1
   if (!isString(word)) {
@@ -24,6 +36,12 @@ export function shout(flag) {
   return word.toUpperCase()
 }
 
+/**
+ * Words.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function words(flag) {
   const mixed = Object.freeze([flag ? "a" : 1, "b"])
   return mixed.filter(isString).map((word) => word.toUpperCase())

@@ -22,6 +22,11 @@ new Counter()
 
 await Promise.resolve(total)
 
+/**
+ * Steps.
+ *
+ * @returns What it gives.
+ */
 export function* steps() {
   yield total
 }

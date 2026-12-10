@@ -4508,7 +4508,34 @@ Widget` (fine), `widgets.js` exporting it (E152), `class HTTPClient` must be
 the last capital of a run).
 
 #### US-132 Structure rules
-§8.4 · After: US-067, US-017 · Size: S · M3
+§8.4 · After: US-067, US-017 · Size: S · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-lint/src/structure.rs` (`check_structure`, run by the
+> pipeline; the pure parts are `is_documented` and `names_an_issue`). E160 for each
+> export beside a module's first exported class: anything else, and a second
+> class. E162 for an exported declaration with no `/** */` block on the lines right
+> above it (a blank line, or another comment, between them parts them), at the name
+> it declares. E163 for a comment of any kind that says `TODO` with no `#<digits>`
+> and no `http://` or `https://` link, at the word. E161 was US-022's. Fixtures
+> under `tests/conformance/08-structure/`.
+> **Decisions:** (1) a name exported in a list is documented where it is declared,
+> once however often it is exported; what is imported and exported again, and what
+> is exported `from` another module, needs none here; (2) a name exported from
+> elsewhere counts as something else beside a class, since this module cannot say
+> it is no class; (3) each comment is asked for itself: a `TODO` on one `//` line
+> is not answered by an issue on the next; (4) a doc comment on the same line as
+> its declaration documents it.
+> **Older tests changed:** every fixture was made to follow the rules, as in
+> US-131. The generators (`04-operators/table`, `06-ambient/table`,
+> `06-ambient/platform`, `06-ambient/members`, `03-narrowing`, `08-limits`) write a
+> doc comment above each export; 380 hand-written fixtures had one inserted by a
+> throwaway tool that moved the lines of their expectations (with `@param` for each
+> parameter, `@returns` where a value is given and `@field` for each public field,
+> ahead of US-133); 15 classes that shared a module with other exports are no
+> longer exported themselves; `02-grammar/pass/export-decl.js` lost its class to a
+> new `export-class.js`.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - `E160` for a module exporting a class with anything else or two classes; `E161` from

@@ -1,7 +1,13 @@
 // Every field has an initializer or is assigned on every path through the
 // constructor, a path that throws aside; one that starts as `undefined` and is given a
 // string later is either: no diagnostic.
-export class Session {
+/**
+ * A session.
+ *
+ * @field id The id.
+ * @field kind The kind.
+ */
+class Session {
   static opened = 0
   id
   kind
@@ -23,6 +29,8 @@ export class Session {
   }
 }
 
+/** The session. */
 export const session = new Session(1)
 
+/** The token. */
 export const token = session.open("t")

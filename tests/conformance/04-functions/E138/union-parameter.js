@@ -3,4 +3,5 @@
 // (The finding names each call.)
 const half = (x) => x / 2
 
+/** The halves. */
 export const halves = [half("a"), half(1)]

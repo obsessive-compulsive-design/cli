@@ -3,6 +3,7 @@
 import { A as a, deep, r as s } from "./lib.js"
 import * as ns from "./lib.js"
 
+/** The count. */
 export let count = ns.A + ns["r"]
 
 count += s + deep

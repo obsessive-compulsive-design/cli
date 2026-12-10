@@ -7,4 +7,5 @@ const limit = Object.freeze([1])
   console.log(limit)
 }
 
+/** The kept. */
 export const kept = limit

@@ -2,4 +2,5 @@
 // Nothing reads `limit`.
 const LIMIT = 1
 
+/** The kept. */
 export const KEPT = 2

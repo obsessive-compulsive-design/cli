@@ -34,12 +34,19 @@ for (const item of new Bag()) {
   seen.push(`${item}`)
 }
 
+/**
+ * Watch.
+ *
+ * @returns What it gives.
+ */
 export const watch = async () => {
   for await (const tick of ticks()) {
     seen.push(`${tick}`)
   }
 }
 
+/** The doubled. */
 export const doubled = letters().map((letter) => `${letter}${letter}`).toArray()
 
+/** The spread. */
 export const spread = [...seen, ..."de"]

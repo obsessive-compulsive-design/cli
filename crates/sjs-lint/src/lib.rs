@@ -5,6 +5,7 @@
 
 mod limits;
 mod naming;
+mod structure;
 
 pub use limits::{
     check_limits, class_members, complexity, file_lines, function_lines, nesting_depth,
@@ -14,3 +15,4 @@ pub use naming::{
     check_naming, is_camel_case, is_module_name, is_pascal_case, is_upper_snake, kebab_case,
     reads_as_boolean,
 };
+pub use structure::{check_structure, is_documented, names_an_issue};

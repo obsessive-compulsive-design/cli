@@ -1,6 +1,14 @@
-// expect: S008 layout @12:14 "?.5:" -> " ? .5 : "
+// expect: S008 layout @20:14 "?.5:" -> " ? .5 : "
 // A valid module exercising punctuators that need longest match; a?.5:1 is a ternary, not
 // an optional chain, which the layout spaces (S008).
+/**
+ * F.
+ *
+ * @param a The a.
+ * @param b The b.
+ * @param rest The rest.
+ * @returns What it gives.
+ */
 export const f = (a, b, ...rest) => {
   const c = a ** b >>> 1
   const d = c?.x ?? rest[0]

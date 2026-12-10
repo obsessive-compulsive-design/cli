@@ -5,4 +5,5 @@ const points = [{ id: 1 }]
 
 points.push({ id: 2, idd: 3 })
 
+/** The ids. */
 export const ids = points.map((point) => point.id)

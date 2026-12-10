@@ -3,6 +3,7 @@ import { k, p } from "./names.js"
 
 const A = 1
 
+/** The b. */
 const B = A + 1
 
 const { c, d: e, f = 1, g: [h, i = h], ...j } = k

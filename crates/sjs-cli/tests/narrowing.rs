@@ -191,6 +191,9 @@ const POSITIONS: [(&str, bool, &str); 8] = [
     ),
 ];
 
+/// The doc comment of each function: an exported declaration has one (SPEC.md §8.4).
+const DOC: &str = "/**\n * Uses the subject where a test of it stands.\n *\n * @param flag Which of its values the subject is.\n * @returns What the use gives.\n */";
+
 /// One fixture of a form: every position, plain and negated, with the use the
 /// narrowed type allows (`right`) or the one it refuses.
 fn fixture(form: &Form, right: bool) -> String {
@@ -231,14 +234,14 @@ fn fixture(form: &Form, right: bool) -> String {
             let at = written.lines().enumerate().find_map(|(line, written)| {
                 let column = written.find(used.text).filter(|_| line > 1)?;
                 Some((
-                    lines + line + 1,
+                    lines + DOC.lines().count() + line + 1,
                     column + used.refused.1 + 1,
                     used.refused.0,
                 ))
             });
             expected.extend(at.filter(|_| !right));
-            lines += written.lines().count() + 1;
-            body.push(written);
+            lines += DOC.lines().count() + written.lines().count() + 1;
+            body.push(format!("{DOC}\n{written}"));
         }
     }
     let mut head: Vec<String> = Vec::new();
@@ -335,7 +338,7 @@ fn every_form_is_in_every_position_plain_and_negated() {
             "{fail}"
         );
     }
-    assert!(text("fail/undefined.js").starts_with("// expect: E137 missing-property @24:20\n"));
+    assert!(text("fail/undefined.js").starts_with("// expect: E137 missing-property @30:20\n"));
     assert!(text("pass/typeof.js").contains(
         "export function afterOrNegated(flag) {\n  const subject = flag ? \"a\" : 1\n  return typeof subject !== \"string\" || isIt(subject.length, 0)\n}\n"
     ));

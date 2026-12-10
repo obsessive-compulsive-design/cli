@@ -6,4 +6,5 @@ count += 1
 
 const { name: NAME, MISSING = "none" } = { name: "a", missing: undefined }
 
+/** The label. */
 export const LABEL = `${count} ${NAME} ${MISSING}`

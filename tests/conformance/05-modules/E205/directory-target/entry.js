@@ -2,4 +2,5 @@
 // `dir.js` is a directory, whatever its name says.
 import { a } from "./dir.js"
 
+/** The kept. */
 export const kept = a

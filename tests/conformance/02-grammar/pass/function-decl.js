@@ -7,10 +7,20 @@ async function g() {
   await Promise.resolve(f(1))
 }
 
+/**
+ * H.
+ *
+ * @returns What it gives.
+ */
 function* h() {
   yield 1
 }
 
+/**
+ * K.
+ *
+ * @returns What it gives.
+ */
 async function* k() {
   yield await g()
 }

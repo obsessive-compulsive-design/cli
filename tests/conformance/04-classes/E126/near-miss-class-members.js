@@ -1,5 +1,11 @@
 // A field's value, a `static` block, a method, an accessor and the arrows in them
 // have `this`; so does a class declared in a method: no diagnostic.
+/**
+ * A near miss class members.
+ *
+ * @field count The count.
+ * @field later The later.
+ */
 export class NearMissClassMembers {
   static made = 0
 

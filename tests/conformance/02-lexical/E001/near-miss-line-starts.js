@@ -10,6 +10,7 @@ const s = f
   .trim()
   .toUpperCase()
 
+/** A a. */
 class A {}
 
 (f() + 2).toFixed()
@@ -18,6 +19,7 @@ class A {}
   (f() + 3).toFixed()
 }
 
+/** T. */
 const t = () => {}
 
 (f() + 4).toFixed()
@@ -33,4 +35,6 @@ function f() {
   return v
 }
 
-export { A, t }
+console.log(new A())
+
+export { t }

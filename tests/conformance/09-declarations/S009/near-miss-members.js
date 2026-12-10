@@ -1,5 +1,10 @@
 // Every group in order, a getter with its setter, a static block among the static methods
 // and a class of one member: no diagnostic.
+/**
+ * A a.
+ *
+ * @field x The x.
+ */
 class A {
   static count = 0
   static #registry
@@ -24,8 +29,11 @@ class A {
   #p() {}
 }
 
+/** A b. */
 class B {
   m() {}
 }
 
-export { A, B }
+console.log(new B())
+
+export { A }

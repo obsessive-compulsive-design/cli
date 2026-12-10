@@ -8,4 +8,5 @@ export { B as b } from "./lib/b.js"
 
 const lazy = await import("./lazy.js")
 
+/** The kept. */
 export const kept = [data, a, again, lazy]

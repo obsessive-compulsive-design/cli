@@ -1,4 +1,5 @@
 // AccessorDecl: getters and setters, static or not, on every kind of key.
+/** A a. */
 class A {
   static get b() {
     return 2

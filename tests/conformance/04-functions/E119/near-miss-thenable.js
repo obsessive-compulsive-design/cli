@@ -10,4 +10,5 @@ const inner = async () => await Promise.resolve(1)
 
 const outer = async () => await inner()
 
+/** The values. */
 export const values = [await outer(), await new Ready()]

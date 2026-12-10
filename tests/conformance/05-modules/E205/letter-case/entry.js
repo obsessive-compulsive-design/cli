@@ -3,4 +3,5 @@
 // not would fail, so the spelling of the directory entry decides everywhere.
 import { a } from "./Lib.js"
 
+/** The kept. */
 export const kept = a

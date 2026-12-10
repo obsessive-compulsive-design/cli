@@ -1,6 +1,13 @@
 // Every member named: by a `switch` on a union of literals with stacked labels, on a
 // boolean, on a discriminant two shapes share, and by a chain of `if`/`else if` whose
 // branches return or throw; a string with a `default`: no diagnostic.
+/**
+ * Weight.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function weight(flag, other) {
   const level = flag ? "low" : other ? "mid" : "high"
   switch (level) {
@@ -14,6 +21,13 @@ export function weight(flag, other) {
   }
 }
 
+/**
+ * Label.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function label(flag, other) {
   const isOn = flag && other
   switch (isOn) {
@@ -26,6 +40,13 @@ export function label(flag, other) {
   }
 }
 
+/**
+ * Area.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function area(flag, other) {
   const round = flag ? { kind: "circle", r: 1 } : { kind: "circle", d: 2 }
   const shape = other ? round : { kind: "square", side: 3 }
@@ -39,6 +60,13 @@ export function area(flag, other) {
   }
 }
 
+/**
+ * Sign.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function sign(flag, other) {
   const level = flag ? "low" : other ? "mid" : "high"
   if (level === "low") {
@@ -50,6 +78,12 @@ export function sign(flag, other) {
   }
 }
 
+/**
+ * Known.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function known(flag) {
   switch (`${flag}`) {
     case "true": {

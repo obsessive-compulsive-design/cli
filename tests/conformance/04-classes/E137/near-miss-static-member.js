@@ -1,6 +1,7 @@
 // Static members are read from the class, inherited ones too; a private method is
 // called on `this`: no diagnostic.
-export class Counter {
+/** A counter. */
+class Counter {
   static count = 0
   static bump() {
     return Counter.count + 1
@@ -13,6 +14,8 @@ export class Counter {
   }
 }
 
-export class Named extends Counter {}
+/** A named. */
+class Named extends Counter {}
 
+/** The bumped. */
 export const bumped = [Named.bump(), new Named().next()]

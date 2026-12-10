@@ -14,6 +14,7 @@ bytes[0] = 255
 
 const sizes = new Set([1, 2]).union(new Set([3]))
 
+/** The report. */
 export const report = [
   ages.get("ada") ?? 0,
   ages.size,
@@ -23,4 +24,5 @@ export const report = [
   sizes.has(3),
 ]
 
+/** The view. */
 export const VIEW = new DataView(bytes.buffer).getUint8(0)

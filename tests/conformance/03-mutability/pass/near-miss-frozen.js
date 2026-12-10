@@ -5,6 +5,11 @@ function raise(limits) {
   limits.high += 1
 }
 
+/**
+ * Settle.
+ *
+ * @returns What it gives.
+ */
 export function settle() {
   const base = Object.freeze({ low: 0, high: 5, tags: ["a"] })
   const copy = { ...base }

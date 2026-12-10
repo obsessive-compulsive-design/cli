@@ -27,28 +27,35 @@ struct Measure {
     module: fn(usize) -> (String, usize, usize),
 }
 
+/// The doc comment of a function that gives a value: an exported declaration has one
+/// (SPEC.md §8.4).
+const GIVES: &str = "/**\n * Counts.\n *\n * @returns The count.\n */\n";
+
 /// A function with `count` lines of code between its braces.
 fn long_function(count: usize) -> (String, usize, usize) {
     let steps = "  total += 1\n".repeat(count - 2);
-    let text = format!("export function tally() {{\n  let total = 0\n{steps}  return total\n}}\n");
-    (text, 1, 17)
+    let text =
+        format!("{GIVES}export function tally() {{\n  let total = 0\n{steps}  return total\n}}\n");
+    (text, GIVES.lines().count() + 1, 17)
 }
 
 /// A function of the complexity `count`: one `if` after another.
 fn branching_function(count: usize) -> (String, usize, usize) {
-    let mut text =
-        "const VALUE = Math.random()\n\nexport function grade() {\n  let total = 0\n".to_owned();
+    let mut text = format!(
+        "const VALUE = Math.random()\n\n{GIVES}export function grade() {{\n  let total = 0\n"
+    );
     for at in 1..count {
         writeln!(text, "  if (VALUE > {at}) {{\n    total += 1\n  }}").expect("a string");
     }
     text.push_str("  return total\n}\n");
-    (text, 3, 17)
+    (text, GIVES.lines().count() + 3, 17)
 }
 
 /// A function with `count` blocks one in another.
 fn nested_function(count: usize) -> (String, usize, usize) {
-    let mut text =
-        "const VALUE = Math.random()\n\nexport function sift() {\n  let total = 0\n".to_owned();
+    let mut text = format!(
+        "const VALUE = Math.random()\n\n{GIVES}export function sift() {{\n  let total = 0\n"
+    );
     for at in 1..=count {
         writeln!(text, "{}if (VALUE > {at}) {{", "  ".repeat(at)).expect("a string");
     }
@@ -57,30 +64,35 @@ fn nested_function(count: usize) -> (String, usize, usize) {
         writeln!(text, "{}}}", "  ".repeat(at)).expect("a string");
     }
     text.push_str("  return total\n}\n");
-    (text, 3, 17)
+    (text, GIVES.lines().count() + 3, 17)
 }
 
 /// A function of `count` parameters.
 fn wide_function(count: usize) -> (String, usize, usize) {
     let names: Vec<String> = (1..=count).map(|at| format!("part{at}")).collect();
     let passed: Vec<String> = (1..=count).map(|at| at.to_string()).collect();
+    let told: Vec<String> = names
+        .iter()
+        .map(|name| format!(" * @param {name} A part.\n"))
+        .collect();
     let text = format!(
-        "export const sum = ({}) => {}\n\nexport const TOTAL = sum({})\n",
+        "/**\n * Adds its parts.\n *\n{} * @returns The sum.\n */\nexport const sum = ({}) => {}\n\n/** The sum of some. */\nexport const TOTAL = sum({})\n",
+        told.concat(),
         names.join(", "),
         names.join(" + "),
         passed.join(", ")
     );
-    (text, 1, 14)
+    (text, count + 6, 14)
 }
 
 /// A file of `count` lines, the lines of what comes before it counted in.
 fn long_file(count: usize) -> (String, usize, usize) {
     let head = 2 + usize::from(count > FILE_LINES);
     let mut text = String::new();
-    for at in head + 1..count {
+    for at in head + 1..count - 1 {
         writeln!(text, "// line {at} of the file").expect("a string");
     }
-    text.push_str("export const VALUE = 1\n");
+    text.push_str("/** The last line. */\nexport const VALUE = 1\n");
     (text, count - head, 1)
 }
 
@@ -91,7 +103,7 @@ fn wide_class(count: usize) -> (String, usize, usize) {
         writeln!(text, "  field{at} = {at}").expect("a string");
     }
     // A module that exports a class alone is named by it (SPEC.md §8.3).
-    text.push_str("}\n\nexport const wide = new Wide()\n");
+    text.push_str("}\n\n/** One of them. */\nexport const wide = new Wide()\n");
     (text, 1, 7)
 }
 
@@ -221,7 +233,7 @@ fn each_measure_has_a_fixture_under_at_and_over_its_limit() {
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
     assert!(text("E144/file-length-601.js").starts_with("// expect: E144 file-length @601:1\n"));
     assert!(
-        text("E140/function-length-61.js").starts_with("// expect: E140 function-length @4:17\n")
+        text("E140/function-length-61.js").starts_with("// expect: E140 function-length @9:17\n")
     );
     assert_eq!(
         text("E140/function-length-61.js")

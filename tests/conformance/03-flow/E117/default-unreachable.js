@@ -1,5 +1,11 @@
-// expect: E117 unreachable-code @12:5
+// expect: E117 unreachable-code @18:5
 // Every value of `level` is named by a `case`: nothing is left for the `default`.
+/**
+ * Weight.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function weight(flag) {
   const level = flag ? "low" : "high"
   switch (level) {

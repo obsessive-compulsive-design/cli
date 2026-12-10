@@ -11,4 +11,5 @@ class Counter {
   }
 }
 
+/** The fixed. */
 export const fixed = Object.freeze(new Counter(1))

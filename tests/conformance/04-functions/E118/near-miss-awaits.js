@@ -4,6 +4,11 @@ async function* ticks() {
   yield await Promise.resolve(1)
 }
 
+/**
+ * Total.
+ *
+ * @returns What it gives.
+ */
 export const total = async () => {
   let sum = 0
   for await (const tick of ticks()) {
@@ -12,4 +17,5 @@ export const total = async () => {
   return sum
 }
 
+/** The first. */
 export const first = await total()

@@ -1,10 +1,13 @@
-// expect: E104 bitwise-on-double @6:26
-// expect: E104 bitwise-on-double @8:26
-// expect: E104 bitwise-on-double @10:24
+// expect: E104 bitwise-on-double @7:26
+// expect: E104 bitwise-on-double @10:26
+// expect: E104 bitwise-on-double @13:24
 // Generated from the table of SPEC.md §4.1, not written by hand:
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test operators
+/** Use 1. */
 export const use1 = [1.5 ^ 1.5]
 
+/** Use 2. */
 export const use2 = [1.5 ^ 1]
 
+/** Use 3. */
 export const use3 = [1 ^ 1.5]

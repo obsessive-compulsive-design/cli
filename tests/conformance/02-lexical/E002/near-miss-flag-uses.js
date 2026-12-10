@@ -5,14 +5,32 @@ const every = /(?<vowel>[aeiou])/gv
 
 const first = /[aeiou]/v
 
+/**
+ * Vowels.
+ *
+ * @param text The text.
+ * @returns What it gives.
+ */
 export function vowels(text) {
   return [...text.matchAll(every)].length + text.split(every).length
 }
 
+/**
+ * Hide.
+ *
+ * @param text The text.
+ * @returns What it gives.
+ */
 export function hide(text) {
   return first.test(text) ? text.replaceAll(every, "*") : text.replace(first, "*")
 }
 
+/**
+ * First vowel.
+ *
+ * @param text The text.
+ * @returns What it gives.
+ */
 export function firstVowel(text) {
   const found = every.exec(text)
   if (found === null) {
@@ -21,4 +39,5 @@ export function firstVowel(text) {
   return found.groups.vowel ?? found[0]
 }
 
+/** The where. */
 export const WHERE = every.lastIndex

@@ -2,6 +2,12 @@
 // SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test narrowing
 const isIt = (value, wanted) => value === wanted
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIf(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind === "circle") {
@@ -10,6 +16,12 @@ export function inIf(flag) {
   return 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIfNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind !== "circle") {
@@ -18,6 +30,12 @@ export function inIfNegated(flag) {
   return 2
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElse(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind === "circle") {
@@ -27,6 +45,12 @@ export function inElse(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElseNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind !== "circle") {
@@ -36,6 +60,12 @@ export function inElseNegated(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturn(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind === "circle") {
@@ -44,6 +74,12 @@ export function afterReturn(flag) {
   return subject.side
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturnNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   if (subject.kind !== "circle") {
@@ -52,46 +88,100 @@ export function afterReturnNegated(flag) {
   return subject.radius
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThen(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind === "circle" ? subject.radius : 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThenNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind !== "circle" ? subject.side : 2
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwise(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind === "circle" ? 2 : subject.side
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwiseNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind !== "circle" ? 1 : subject.radius
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAnd(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind === "circle" && isIt(subject.radius, 1)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAndNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind !== "circle" && isIt(subject.side, 2)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOr(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind === "circle" || isIt(subject.side, 2)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOrNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   return subject.kind !== "circle" || isIt(subject.radius, 1)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhile(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   while (subject.kind === "circle") {
@@ -100,6 +190,12 @@ export function inWhile(flag) {
   return 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhileNegated(flag) {
   const subject = flag ? { kind: "circle", radius: 1 } : { kind: "square", side: 2 }
   while (subject.kind !== "circle") {

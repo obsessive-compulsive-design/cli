@@ -3,4 +3,5 @@ const sizes = Object.freeze([10, 9, 1])
 
 const names = Object.freeze(["b", "a"])
 
+/** The ordered. */
 export const ordered = [sizes.toSorted((a, b) => a - b), names.toSorted()]

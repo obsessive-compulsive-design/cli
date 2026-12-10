@@ -6,4 +6,5 @@ const IS_FLAG = Math.random() < 0.5
 
 const value = IS_FLAG ? "text" : ["text"]
 
+/** The report. */
 export const report = [settings.eval ?? "", value.at(0) ?? "", value.length]

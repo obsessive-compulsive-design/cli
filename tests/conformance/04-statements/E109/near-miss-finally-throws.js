@@ -1,5 +1,12 @@
 // A `finally` may throw, and a function written in one returns for itself: no
 // diagnostic.
+/**
+ * Read.
+ *
+ * @param source The source.
+ * @param close The close.
+ * @returns What it gives.
+ */
 export function read(source, close) {
   try {
     return source()

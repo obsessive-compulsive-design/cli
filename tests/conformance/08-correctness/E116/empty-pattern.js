@@ -4,4 +4,5 @@ const point = Object.freeze({ x: 1 })
 
 const {} = point
 
+/** The kept. */
 export const kept = point

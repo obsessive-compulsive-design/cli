@@ -161,13 +161,20 @@ fn fixture(lines: &[Line]) -> String {
         // In an array: a binding is named by what it holds (SPEC.md §8.3), and one
         // that holds an array is named the same whatever is in it.
         let declared = format!("export const use{} = [", at + 1);
-        let row = expected + 3 + 2 * at;
+        // A doc comment, the use and a gap each (SPEC.md §8.4).
+        let row = expected + 4 + 3 * at;
         if let Some((code, column)) = line.expected {
             let column = declared.len() + column + 1;
             writeln!(head, "// expect: {code} @{row}:{column}").expect("a string");
         }
         let gap = if at == 0 { "" } else { "\n" };
-        writeln!(body, "{gap}{declared}{}]", line.expression).expect("a string");
+        writeln!(
+            body,
+            "{gap}/** Use {}. */\n{declared}{}]",
+            at + 1,
+            line.expression
+        )
+        .expect("a string");
     }
     format!(
         "{head}// Generated from the table of SPEC.md §4.1, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test operators\n{body}"
@@ -333,13 +340,13 @@ fn every_operator_has_what_it_accepts_and_what_it_refuses() {
     );
     assert!(!files.contains_key("E138/typeof.js") && files.contains_key("E102/conditional.js"));
     assert!(text("E121/conditional.js").contains("= [true ? 1 : 2]\n"));
-    assert!(text("E102/not.js").starts_with("// expect: E102 ambiguous-truthiness @8:22\n"));
+    assert!(text("E102/not.js").starts_with("// expect: E102 ambiguous-truthiness @9:22\n"));
     assert!(text("E121/nullish.js").contains("= [1 ?? undefined]\n"));
     assert!(text("E120/equal.js").contains("= [undefined === undefined]\n"));
-    assert!(text("E120/less.js").starts_with("// expect: E120 self-assign-or-compare @4:22\n"));
+    assert!(text("E120/less.js").starts_with("// expect: E120 self-assign-or-compare @5:22\n"));
     assert_eq!(
         text("E104/bit-not.js"),
-        "// expect: E104 bitwise-on-double @4:22\n// Generated from the table of SPEC.md §4.1, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test operators\nexport const use1 = [~1.5]\n"
+        "// expect: E104 bitwise-on-double @5:22\n// Generated from the table of SPEC.md §4.1, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test operators\n/** Use 1. */\nexport const use1 = [~1.5]\n"
     );
     let first = text("E138/and.js");
     assert!(

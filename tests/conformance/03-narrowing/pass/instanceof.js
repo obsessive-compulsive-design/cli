@@ -10,6 +10,12 @@ class Square {
   side = 2
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIf(flag) {
   const subject = flag ? new Circle() : new Square()
   if (subject instanceof Circle) {
@@ -18,6 +24,12 @@ export function inIf(flag) {
   return 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inIfNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   if (!(subject instanceof Circle)) {
@@ -26,6 +38,12 @@ export function inIfNegated(flag) {
   return 2
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElse(flag) {
   const subject = flag ? new Circle() : new Square()
   if (subject instanceof Circle) {
@@ -35,6 +53,12 @@ export function inElse(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inElseNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   if (!(subject instanceof Circle)) {
@@ -44,6 +68,12 @@ export function inElseNegated(flag) {
   }
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturn(flag) {
   const subject = flag ? new Circle() : new Square()
   if (subject instanceof Circle) {
@@ -52,6 +82,12 @@ export function afterReturn(flag) {
   return subject.side
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterReturnNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   if (!(subject instanceof Circle)) {
@@ -60,46 +96,100 @@ export function afterReturnNegated(flag) {
   return subject.radius
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThen(flag) {
   const subject = flag ? new Circle() : new Square()
   return subject instanceof Circle ? subject.radius : 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inThenNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   return !(subject instanceof Circle) ? subject.side : 2
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwise(flag) {
   const subject = flag ? new Circle() : new Square()
   return subject instanceof Circle ? 2 : subject.side
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inOtherwiseNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   return !(subject instanceof Circle) ? 1 : subject.radius
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAnd(flag) {
   const subject = flag ? new Circle() : new Square()
   return subject instanceof Circle && isIt(subject.radius, 1)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterAndNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   return !(subject instanceof Circle) && isIt(subject.side, 2)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOr(flag) {
   const subject = flag ? new Circle() : new Square()
   return subject instanceof Circle || isIt(subject.side, 2)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function afterOrNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   return !(subject instanceof Circle) || isIt(subject.radius, 1)
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhile(flag) {
   const subject = flag ? new Circle() : new Square()
   while (subject instanceof Circle) {
@@ -108,6 +198,12 @@ export function inWhile(flag) {
   return 1
 }
 
+/**
+ * Uses the subject where a test of it stands.
+ *
+ * @param flag Which of its values the subject is.
+ * @returns What the use gives.
+ */
 export function inWhileNegated(flag) {
   const subject = flag ? new Circle() : new Square()
   while (!(subject instanceof Circle)) {

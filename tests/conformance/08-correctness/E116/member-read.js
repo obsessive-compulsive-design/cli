@@ -4,4 +4,5 @@ const COUNT = Math.random()
 
 Math.PI
 
+/** The kept. */
 export const KEPT = COUNT

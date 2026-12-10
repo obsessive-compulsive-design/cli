@@ -1,6 +1,7 @@
-// expect: E138 type-mismatch @8:7
+// expect: E138 type-mismatch @9:7
 // The getter gives a string, and the setter is only ever given a number.
-export class Label {
+/** A label. */
+class Label {
   #text = "a"
   get text() {
     return this.#text
@@ -10,6 +11,7 @@ export class Label {
   }
 }
 
+/** The label. */
 export const label = new Label()
 
 label.text = 12

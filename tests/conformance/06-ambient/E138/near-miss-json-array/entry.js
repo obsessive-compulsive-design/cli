@@ -2,6 +2,11 @@
 // string: no diagnostic.
 import names from "./data.json" with { type: "json" }
 
+/**
+ * Texts.
+ *
+ * @returns What it gives.
+ */
 export function texts() {
   const found = [""]
   if (!Array.isArray(names)) {

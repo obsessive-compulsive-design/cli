@@ -1,5 +1,12 @@
-// expect: E103 non-exhaustive @6:11
+// expect: E103 non-exhaustive @13:11
 // `level` is one of three, and no `case` names `"high"`: the finding lists it.
+/**
+ * Weight.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function weight(flag, other) {
   const level = flag ? "low" : other ? "mid" : "high"
   let total = 0

@@ -4,4 +4,5 @@ let count = 0
 
 count = 1
 
+/** The kept. */
 export const KEPT = 2

@@ -4,4 +4,5 @@ class Door {
   open = false
 }
 
+/** The door. */
 export const door = new Door()

@@ -22,4 +22,5 @@ class Wide {
   field19 = 19
 }
 
+/** One of them. */
 export const wide = new Wide()

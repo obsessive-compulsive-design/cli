@@ -5,21 +5,36 @@ function total() {
 
 const RATE = 2
 
+/** The later. */
 export const LATER = total()
 
+/**
+ * Lazy.
+ *
+ * @returns What it gives.
+ */
 export const lazy = () => AFTER
 
 export { AFTER as after }
 
+/** The after. */
 const AFTER = hoisted()
 
 function hoisted() {
   return 1
 }
 
+/**
+ * Area.
+ *
+ * @param width The width.
+ * @param height The height.
+ * @returns What it gives.
+ */
 export const area = (width, height = width) => height * width
 
-export class Tree {
+/** A tree. */
+class Tree {
   static root = new Tree()
 
   grow() {
@@ -29,4 +44,7 @@ export class Tree {
 
 const LAST = 1
 
+/** The head and the next. */
 export const [HEAD, NEXT = HEAD] = [LAST]
+
+console.log(new Tree())

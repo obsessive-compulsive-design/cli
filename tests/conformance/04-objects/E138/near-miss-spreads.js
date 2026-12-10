@@ -5,4 +5,5 @@ let maybe = undefined
 
 maybe = { depth: 1 }
 
+/** The box. */
 export const box = { ...base, ...undefined, ...maybe, width: 1 }

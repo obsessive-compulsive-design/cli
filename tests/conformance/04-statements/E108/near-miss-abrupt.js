@@ -1,6 +1,12 @@
 // Every block but the last ends in `return`, `throw`, `break` or `continue`, an
 // `if`/`else` whose branches both return among them; stacked labels share one block:
 // no diagnostic.
+/**
+ * Total.
+ *
+ * @param kinds The kinds.
+ * @returns What it gives.
+ */
 export function total(kinds) {
   let sum = 0
   for (const kind of kinds) {

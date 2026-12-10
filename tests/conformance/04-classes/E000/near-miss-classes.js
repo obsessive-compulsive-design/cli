@@ -1,6 +1,11 @@
 // Every permitted class form: no diagnostic.
 import { ns } from "./names.js"
 
+/**
+ * A a.
+ *
+ * @field x The x.
+ */
 class A extends ns.B {
   static count = 0
   static #registry

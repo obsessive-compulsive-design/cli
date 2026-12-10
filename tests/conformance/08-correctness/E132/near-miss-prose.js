@@ -5,7 +5,7 @@
 // return value
 // see double() below
 // https://example.com/a?b=1
-// TODO: fix limit = 1
+// TODO(#12): fix limit = 1
 // (see above)
 
 /**

@@ -4,4 +4,5 @@ import { HTTPClient } from "./http-client.js"
 import { Widget } from "./widget.js"
 import { XMLHTTPRequest } from "./xmlhttp-request.js"
 
+/** The made. */
 export const made = [new Widget(), new HTTPClient(), new XMLHTTPRequest()]

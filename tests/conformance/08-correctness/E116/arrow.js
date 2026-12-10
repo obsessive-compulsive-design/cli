@@ -2,4 +2,5 @@
 // An arrow nothing takes is never called.
 () => 1
 
+/** The kept. */
 export const KEPT = 1

@@ -13,6 +13,7 @@ const due = new Date("2026-01-31T12:00:00Z")
 
 const collator = new Intl.Collator("en")
 
+/** The report. */
 export const report = [
   found?.[0] ?? "",
   found?.index ?? 0,

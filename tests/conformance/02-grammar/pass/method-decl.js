@@ -1,4 +1,5 @@
 // MethodDecl: static, async, generator and async generator, on every kind of key.
+/** A a. */
 class A {
   static s() {}
   static async *t() {

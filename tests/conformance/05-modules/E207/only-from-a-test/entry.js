@@ -2,4 +2,5 @@
 // the program is what the root reaches.
 import { U as u } from "./src/used.js"
 
+/** The e. */
 export const e = u

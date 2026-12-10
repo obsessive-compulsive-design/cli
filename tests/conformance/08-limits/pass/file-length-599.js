@@ -595,5 +595,5 @@
 // line 595 of the file
 // line 596 of the file
 // line 597 of the file
-// line 598 of the file
+/** The last line. */
 export const VALUE = 1

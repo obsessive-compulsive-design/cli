@@ -3,6 +3,7 @@ const o = Object.freeze({ a: 1 })
 
 const xs = Object.freeze([1])
 
+/** The a. */
 let a = 1
 
 let { b } = o

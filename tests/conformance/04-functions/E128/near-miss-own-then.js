@@ -6,6 +6,7 @@ class Step {
   }
 }
 
+/** The seen. */
 const seen = [0]
 
 new Step().then((value) => seen.push(value))

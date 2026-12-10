@@ -3,4 +3,5 @@
 import { a } from "./a.js"
 import { e } from "./entry.js"
 
+/** The b. */
 export const b = [a, e]

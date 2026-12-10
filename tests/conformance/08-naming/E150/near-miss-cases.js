@@ -22,9 +22,17 @@ class HTTPClient {
   }
 }
 
+/**
+ * Parse url.
+ *
+ * @param text The text.
+ * @param _unused The unused.
+ * @returns What it gives.
+ */
 export function parseURL(text, _unused) {
   count += 1
   return urlPattern.test(text) ? new HTTPClient() : undefined
 }
 
+/** The report. */
 export const report = [config, count]

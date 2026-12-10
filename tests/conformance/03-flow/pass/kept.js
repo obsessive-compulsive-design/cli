@@ -1,5 +1,12 @@
 // What is told of a `const` holds past a call and inside an arrow; a loop's condition
 // narrows its body; each `case` of a `switch` on `typeof` is its kind: no diagnostic.
+/**
+ * Shout.
+ *
+ * @param flag The flag.
+ * @param notify The notify.
+ * @returns What it gives.
+ */
 export function shout(flag, notify) {
   const word = flag ? "a" : undefined
   if (word === undefined) {
@@ -9,6 +16,12 @@ export function shout(flag, notify) {
   return [1, 2].map(() => word.toUpperCase())
 }
 
+/**
+ * Countdown.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function countdown(flag) {
   let left = flag ? 3 : undefined
   let rounds = 0
@@ -19,6 +32,13 @@ export function countdown(flag) {
   return rounds
 }
 
+/**
+ * Size.
+ *
+ * @param flag The flag.
+ * @param other The other.
+ * @returns What it gives.
+ */
 export function size(flag, other) {
   const value = flag ? "a" : other ? 2 : undefined
   switch (typeof value) {

@@ -2,4 +2,5 @@
 // An array nothing takes.
 [1]
 
+/** The kept. */
 export const KEPT = 1

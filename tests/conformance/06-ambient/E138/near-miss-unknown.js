@@ -6,6 +6,12 @@ const hasName = (value) => isObject(value) && Object.hasOwn(value, "name")
 
 const isUser = (value) => hasName(value) && typeof value.name === "string"
 
+/**
+ * Describe.
+ *
+ * @param text The text.
+ * @returns What it gives.
+ */
 export function describe(text) {
   const data = JSON.parse(text)
   console.log(data)

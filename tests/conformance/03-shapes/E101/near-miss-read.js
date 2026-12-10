@@ -19,6 +19,7 @@ points.push({ id: 2, tag: "b" })
 
 const solid = Object.freeze({ width: 1, height: 2, depth: 3 })
 
+/** The results. */
 export const results = [
   area({ width: 1, height: 2 }),
   area(solid),

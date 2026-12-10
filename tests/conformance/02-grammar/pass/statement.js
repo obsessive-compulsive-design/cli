@@ -1,4 +1,10 @@
 // Statement: one of each kind.
+/**
+ * F.
+ *
+ * @param xs The xs.
+ * @returns What it gives.
+ */
 function f(xs) {
   {
     const a = 1

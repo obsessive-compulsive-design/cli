@@ -108,13 +108,14 @@ impl Fixture {
             // In an array: a binding is named by what it holds (SPEC.md §8.3), and
             // one that holds an array is named the same whatever is in it.
             let declared = format!("export const use{} = [", at + 1);
-            // After the `expect` lines and the two of the note, a line and a gap each.
-            let row = findings + 3 + 2 * body.len();
+            // After the `expect` lines and the two of the note: a line and a gap for
+            // each instance, a doc comment, a line and a gap for each use.
+            let row = findings + 4 + 2 * self.instances.len() + 3 * at;
             expected.extend(finding.map(|column| {
                 let column = declared.len() + column + 1;
                 format!("// expect: E133 removed-global-or-member @{row}:{column}\n")
             }));
-            body.push(format!("{declared}{used}]"));
+            body.push(format!("/** Use {}. */\n{declared}{used}]", at + 1));
         }
         format!(
             "{}// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\n{}\n",
@@ -249,7 +250,7 @@ fn every_listed_member_is_used_and_an_unlisted_one_is_removed() {
     }
     assert_eq!(
         text("E133/headers.js"),
-        "// expect: E133 removed-global-or-member @7:30\n// expect: E133 removed-global-or-member @9:30\n// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\nconst headers = new Headers()\n\nexport const use1 = [headers.notKept]\n\nexport const use2 = [Headers.notKept]\n"
+        "// expect: E133 removed-global-or-member @8:30\n// expect: E133 removed-global-or-member @11:30\n// Generated from ambient/platform/*.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test platform\nconst headers = new Headers()\n\n/** Use 1. */\nexport const use1 = [headers.notKept]\n\n/** Use 2. */\nexport const use2 = [Headers.notKept]\n"
     );
     assert!(
         text("pass/headers.js").contains("export const use2 = [headers.append(\"a\", \"a\")]\n")

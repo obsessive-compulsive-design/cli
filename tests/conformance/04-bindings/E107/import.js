@@ -7,4 +7,5 @@ import { size } from "./size.js"
   console.log(size)
 }
 
+/** The kept. */
 export const kept = size

@@ -3,4 +3,5 @@ const { promise, resolve } = Promise.withResolvers()
 
 resolve(1)
 
+/** The value. */
 export const VALUE = await promise

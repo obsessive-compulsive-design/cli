@@ -5,6 +5,12 @@ class Refusal extends Error {
   code = 7
 }
 
+/**
+ * Attempt.
+ *
+ * @param run The run.
+ * @returns What it gives.
+ */
 export function attempt(run) {
   try {
     return run()
@@ -26,6 +32,12 @@ function parse(text) {
   return { ok: true, value: text.length }
 }
 
+/**
+ * Size.
+ *
+ * @param flag The flag.
+ * @returns What it gives.
+ */
 export function size(flag) {
   const result = parse(flag ? "text" : "")
   switch (result.ok) {

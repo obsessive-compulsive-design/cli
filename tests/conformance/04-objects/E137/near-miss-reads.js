@@ -8,10 +8,14 @@ let maybe = undefined
 
 maybe = { width: 3 }
 
+/** The area. */
 export const AREA = box.width * box[KEY]
 
+/** The width. */
 export const width = maybe?.width
 
+/** The size. */
 export const SIZE = box.tag.length
 
+/** The keys. */
 export const keys = Object.keys(box)

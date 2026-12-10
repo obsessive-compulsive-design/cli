@@ -82,7 +82,12 @@ fn refused(kind: &Kind, members: &[&Removed]) -> String {
     let mut head = String::new();
     let mut body = format!("const subject = {}\n", kind.subject);
     for (at, removed) in members.iter().enumerate() {
-        let row = members.len() + 5 + 2 * at;
+        // A use that is exported has its doc comment above it (SPEC.md §8.4).
+        let doc = match removed.how {
+            Use::Called => format!("/** Use {}. */\n", at + 1),
+            Use::Assigned => String::new(),
+        };
+        let row = members.len() + 5 + (2 + doc.lines().count()) * at + doc.lines().count();
         let (before, after) = match removed.how {
             // In an array: a binding is named by what it holds (SPEC.md §8.3).
             Use::Called => (format!("export const use{} = [subject.", at + 1), "()]"),
@@ -90,7 +95,7 @@ fn refused(kind: &Kind, members: &[&Removed]) -> String {
         };
         let column = before.len() + 1;
         writeln!(head, "// expect: {} @{row}:{column}", slug(removed)).expect("a string");
-        writeln!(body, "\n{before}{}{after}", removed.member).expect("a string");
+        writeln!(body, "\n{doc}{before}{}{after}", removed.member).expect("a string");
     }
     format!("{head}{HEAD}{body}")
 }
@@ -101,7 +106,7 @@ fn generated(all: &[Removed]) -> BTreeMap<String, String> {
     for kind in &KINDS {
         let own: Vec<&Removed> = all.iter().filter(|removed| removed.on == kind.on).collect();
         let pass = format!(
-            "{HEAD}const subject = {}\n\nexport const use1 = [{}]\n",
+            "{HEAD}const subject = {}\n\n/** Use 1. */\nexport const use1 = [{}]\n",
             kind.subject, kind.kept
         );
         // A file is named in lower case (SPEC.md §8.3).
@@ -195,7 +200,7 @@ fn every_removed_member_is_in_a_fixture() {
         assert_eq!(holding, 1, "{}.{}", removed.on, removed.member);
     }
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
-    assert!(text("E133/string.js").starts_with("// expect: E133 removed-global-or-member @21:30\n"));
+    assert!(text("E133/string.js").starts_with("// expect: E133 removed-global-or-member @22:30\n"));
     assert!(text("E133/string.js").contains("\nexport const use1 = [SUBJECT.substr()]\n"));
     assert_eq!(
         text("E133/array-assigned.js"),

@@ -2,4 +2,5 @@
 // A template whose text nothing takes.
 `text`
 
+/** The kept. */
 export const KEPT = 1

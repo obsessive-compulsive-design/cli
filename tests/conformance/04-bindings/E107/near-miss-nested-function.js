@@ -2,12 +2,19 @@
 // A global such as `fetch` is no binding, and blocks side by side share nothing.
 const SIZE = 1
 
+/**
+ * Scale.
+ *
+ * @param size The size.
+ * @returns What it gives.
+ */
 export const scale = (size) => {
   const kept = size
   return [kept, (kept) => kept]
 }
 
-export class Box {
+/** A box. */
+class Box {
   grow(size) {
     const scale = size
     return scale
@@ -23,3 +30,5 @@ export class Box {
   const fetch = 2
   console.log(fetch)
 }
+
+console.log(new Box())

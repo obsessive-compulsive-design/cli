@@ -48,13 +48,20 @@ fn fixture(lines: &[Line]) -> String {
         // In an array: a binding is named by what it holds (SPEC.md §8.3), and one
         // that holds an array is named the same whatever is in it.
         let declared = format!("export const use{} = [", at + 1);
-        let row = expected + 3 + 2 * at;
+        // A doc comment, the use and a gap each (SPEC.md §8.4).
+        let row = expected + 4 + 3 * at;
         if let Some((code, column)) = line.expected {
             let column = declared.len() + column + 1;
             writeln!(head, "// expect: {code} @{row}:{column}").expect("a string");
         }
         let gap = if at == 0 { "" } else { "\n" };
-        writeln!(body, "{gap}{declared}{}]", line.expression).expect("a string");
+        writeln!(
+            body,
+            "{gap}/** Use {}. */\n{declared}{}]",
+            at + 1,
+            line.expression
+        )
+        .expect("a string");
     }
     format!(
         "{head}// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\n{body}"
@@ -196,7 +203,7 @@ fn every_global_of_the_table_has_its_fixtures() {
     let text = |path: &str| files.get(path).cloned().unwrap_or_default();
     assert_eq!(
         text("E204/temporal.js"),
-        "// expect: E204 unknown-global @4:22\n// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\nexport const use1 = [Temporal]\n"
+        "// expect: E204 unknown-global @5:22\n// Generated from ambient/globals.toml, not written by hand:\n// SJS_UPDATE_SNAPSHOTS=1 cargo test -p sjs-cli --test ambient\n/** Use 1. */\nexport const use1 = [Temporal]\n"
     );
     assert!(text("E204/uint8array.js").contains("use1 = [Uint8Array.fromBase64]\n"));
     assert!(!text("pass/uint8array.js").contains("fromBase64"));
@@ -206,7 +213,7 @@ fn every_global_of_the_table_has_its_fixtures() {
     assert!(text("E133/symbol.js").contains("use1 = [Symbol]\n"));
     assert!(!text("pass/symbol.js").contains("= [Symbol]\n"));
     assert!(text("pass/describe.test.js").contains("describe.only]\n"));
-    assert!(text("E133/eval.js").starts_with("// expect: E000 syntax @4:22\n"));
+    assert!(text("E133/eval.js").starts_with("// expect: E000 syntax @5:22\n"));
     assert!(files.contains_key("E204/describe.js") && files.contains_key("E133/encodeuri.js"));
     assert!(!files.contains_key("E133/intl.js") && !files.contains_key("pass/window.js"));
 }

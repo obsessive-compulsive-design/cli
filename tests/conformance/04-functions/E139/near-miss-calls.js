@@ -4,6 +4,8 @@ const make = () => ({ size: 1 })
 
 const again = make
 
-export class Box {}
+/** A box. */
+class Box {}
 
+/** The made. */
 export const made = [make(), again(), new Box()]

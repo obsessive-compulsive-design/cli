@@ -1,4 +1,10 @@
 // FieldDecl: public and private, with and without an initializer, static or not.
+/**
+ * A a.
+ *
+ * @field x The x.
+ * @field y The y.
+ */
 class A {
   static s
   static t = 3
