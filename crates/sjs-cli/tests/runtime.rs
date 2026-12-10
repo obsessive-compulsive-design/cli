@@ -99,7 +99,7 @@ fn the_module_passes_its_own_tests_when_it_runs_them() {
         .filter(|line| !line.starts_with("pass "))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(lines.len(), 37, "every test ran: {printed}");
+    assert_eq!(lines.len(), 38, "every test ran: {printed}");
     for name in [
         "pass toBe is ===",
         "pass the comparisons toBeCloseTo",

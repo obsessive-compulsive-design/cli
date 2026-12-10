@@ -1,8 +1,14 @@
-//! Test runner hosts, reporters and coverage.
+//! The test runner (`sjs test`, SPEC.md §10): the hosts that run test files on a
+//! JavaScript runtime, and what they say of each test.
 //!
-//! Placeholder crate created by STORIES.md US-002; `US-141` replaces [`TestRunnerPlaceholder`] with the
-//! real implementation. Nothing here is called.
+//! US-141 gives the Node host. The matcher module of `runtime/` and its host,
+//! `host-node.js`, are built into this crate ([`RUNTIME`]) and written out where
+//! they are to run ([`materialise`]); [`run_node`] runs test files under them, a
+//! worker for each file, and reads what the host says ([`Event`], [`parse_line`]);
+//! [`summary`] says what came of each file.
 
-/// Placeholder type that US-141 replaces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TestRunnerPlaceholder;
+mod node;
+mod protocol;
+
+pub use node::{materialise, run_node, run_tests, Run, RUNTIME};
+pub use protocol::{parse_line, summary, Event, FileSummary, MARKER};

@@ -289,3 +289,31 @@ describe(
     )
   },
 )
+
+describe(
+  "what run tells as it goes",
+  () => {
+    it(
+      "is each test at its start, and then what came of it",
+      async () => {
+        const registry = createRegistry(quiet)
+        registry.it("passes", () => undefined)
+        registry.itSkip("waits", () => undefined)
+        registry
+          .describe(
+            "suite",
+            () => {
+              registry.it("fails", () => fail("no"))
+            },
+          )
+        const heard = []
+        const results = await registry.run((event) => heard.push(`${event.status} ${event.name}`))
+        expect(heard)
+          .toEqual(
+            ["start passes", "pass passes", "skip waits", "start suite fails", "fail suite fails"],
+          )
+        expect(told(results)).toEqual(["pass passes", "skip waits", "fail suite fails"])
+      },
+    )
+  },
+)

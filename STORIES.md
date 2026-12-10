@@ -5103,7 +5103,43 @@ subclass; `rejects` on a resolved promise fails with a clear message; a test exc
 the timeout fails and its promise is abandoned.
 
 #### US-141 Node host shim and worker isolation
-§10.1, §10.4 · After: US-140, US-124 · Size: M · M4
+§10.1, §10.4 · After: US-140, US-124 · Size: M · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `runtime/host-node.js` and `crates/sjs-test` (`node.rs`,
+> `protocol.rs`). The host, outside the subset, runs each test file in a
+> `worker_threads` worker of its own, all at once: the worker makes the test API
+> from the matcher module, attaches it to its global object, imports the file and
+> runs its tests in order; the main thread prints what happens as lines of JSON
+> after a marker: `start`, `pass`, `fail` (message, line, column), `skip`,
+> `timeout` and `done` (tests, failed, error). The Rust side has the module and
+> the host built in (`RUNTIME`), writes them out (`materialise`), runs them
+> (`run_node`; `run_tests` in a directory of its own under the temporary one,
+> removed after), reads the lines (`parse_line` into `Event`) and says what came
+> of each file (`summary`). `registry.js` gained what the host needs: `run` may
+> be given a function it tells of each test at its start and at its end.
+> **Decisions:** (1) the place of a failed expectation is that of the `expect`
+> call itself, captured when `expect` is called and read only on failure, so a
+> chain broken over lines still points at its first; another error is placed at
+> its first frame in the test file, and 0:0 when it has none; (2) a line without
+> the marker (a record separator and `sjs `) is what a test printed, kept as
+> `Event::Output`; (3) a file that throws at its top, leaves the process or is
+> stopped is `done` with an `error`, and the others go on; (4) a test that takes
+> longer than the timeout is a `timeout` from the registry's timer; a worker
+> that says nothing for twice the timeout and 100 ms (a loop that never ends, at
+> the top of the file too) is terminated, with a `timeout` for the test that was
+> running; (5) the timeout is an argument of the host (5 000 ms is the
+> caller's), so the tests wait 300 ms; (6) a file with no tests is `done` with
+> none and no error, and its summary has the note `no tests`; (7) durations are
+> whole milliseconds, as the JSON reader has whole numbers only.
+> **Limits:** the host's output is read when it has ended, not as it comes
+> (reporters are US-144's); `sjs test` does not call any of this yet (US-148);
+> the tests need `node` on the PATH; a test file with no `import` or `export`
+> is CommonJS to Node, which changes nothing but how its frames are named.
+> **Older tests changed:** `crates/sjs-cli/tests/runtime.rs` counts 38 tests, one
+> more for what `run` tells.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (73259/73259), mutants 24 tested, 20 caught, 4 unviable, 0 missed. Run on Node
+> 24.13.1 and, after the machine's Node changed during the work, on 26.15.0.
 
 **Scope.** `runtime/host-node.js` (outside the subset, a few lines) attaches the globals
 and runs one test file per `worker_threads` worker with its own module graph; a

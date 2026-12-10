@@ -102,7 +102,7 @@ const runTest = async (run, test) => {
   }
 }
 
-const runAll = async (host, tests, hooks) => {
+const runAll = async ({ host, tests, hooks, tell }) => {
   const isFocused = tests.some((test) => modeOf(test) === "only")
   const isRunning = (test) => modeOf(test) === (isFocused ? "only" : "run")
   const run = { host, hooks, entered: new Set(), remaining: new Map(), failures: new Map() }
@@ -113,11 +113,15 @@ const runAll = async (host, tests, hooks) => {
   }
   const results = []
   for (const test of tests) {
+    const idle = Object
+      .freeze({ name: nameOf(test), status: "skip", failure: undefined, duration: 0 })
     if (isRunning(test)) {
+      tell({ ...idle, status: "start" })
       results.push(await runTest(run, test))
     } else {
-      results.push({ name: nameOf(test), status: "skip", failure: undefined, duration: 0 })
+      results.push(idle)
     }
+    tell(results.at(-1) ?? idle)
   }
   return results
 }
@@ -127,7 +131,8 @@ const runAll = async (host, tests, hooks) => {
  * `run`, which runs every test declared so far in order and gives what came of each: its name with
  * those of its suites, `pass`, `fail` or `skip`, the error that failed it, and how long it took. A
  * test runs for 5 000 ms at the most: after that it has failed, and what it was waiting for is
- * left. When any test is `only`, the others are skipped.
+ * left. When any test is `only`, the others are skipped. `run` may be given a function to tell as
+ * it goes: it is told a test is at its `start`, and then what came of it.
  *
  * @param host What the language cannot reach, given by the host: `startTimer` calls a function
  *   after some milliseconds and gives what `stopTimer` stops, and `now` is the time in
@@ -167,7 +172,7 @@ export const createRegistry = (host) => {
         afterAll: hook("afterAll"),
         beforeEach: hook("beforeEach"),
         afterEach: hook("afterEach"),
-        run: () => runAll(host, tests, hooks),
+        run: (tell = () => undefined) => runAll({ host, tests, hooks, tell }),
       },
     )
 }

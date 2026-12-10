@@ -112,6 +112,10 @@ dependencies = [
 [[package]]
 name = "sjs-test"
 version = "0.1.0"
+dependencies = [
+ "sjs-diag",
+ "sjs-testkit",
+]
 
 [[package]]
 name = "sjs-testkit"
