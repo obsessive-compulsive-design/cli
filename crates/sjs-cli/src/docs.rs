@@ -1,7 +1,8 @@
-//! `sjs docs` (US-154, SPEC.md §13.7): the reference documentation of the program
+//! `sjs docs` (US-154, US-155, SPEC.md §13.7): the reference documentation of the program
 //! at the roots, from its doc comments and from inference. `--format md` writes a
 //! Markdown file for each module and an `index.md` into `--out`; `--format html`
-//! has its own story. The program is checked as `sjs lint` checks it, the findings
+//! (US-155), the default, a page for each module and an `index.html`. An example
+//! that does not compile is a finding, so the build of the documentation fails. The program is checked as `sjs lint` checks it, the findings
 //! are printed as it prints them, and the exit code says whether any is an error:
 //! a comment that names a parameter the function does not have is one. The
 //! documentation is written either way.
@@ -19,30 +20,25 @@ use crate::options::{CommandOptions, DocsFormat, Options};
 use crate::report::built_loaded;
 
 /// Runs `sjs docs` over the roots of `options`, paths printed relative to `cwd`.
-pub(crate) fn run(
-    options: &Options,
-    cwd: &Path,
-    stdout: &mut dyn Write,
-    stderr: &mut dyn Write,
-) -> io::Result<Outcome> {
-    let markdown = CommandOptions::Docs {
-        format: DocsFormat::Md,
-    };
-    if options.specific != markdown {
-        writeln!(
-            stderr,
-            "sjs docs: --format html is not implemented yet (STORIES.md US-155)"
-        )?;
-        return Ok(Outcome::Internal);
-    }
+pub(crate) fn run(options: &Options, cwd: &Path, stdout: &mut dyn Write) -> io::Result<Outcome> {
     let base = fs::canonicalize(cwd).unwrap_or(cwd.to_path_buf());
     let (graph, loaded) =
         ModuleGraph::load(&Disk, &base, &options.entries).map_err(|failed| unloaded(&failed))?;
-    let built = built_loaded(&Disk, &base, &options.entries, false, &graph, loaded);
+    let mut found = loaded;
+    found.extend(sjs_docs::example_findings(&graph));
+    let built = built_loaded(&Disk, &base, &options.entries, false, &graph, found);
     let (links, _) = graph.link();
     let docs = sjs_docs::docs_of(&graph, &links, &options.entries);
     let out = options.out.clone().unwrap_or(base.join("docs"));
-    for (name, text) in docs.to_markdown() {
+    let markdown = CommandOptions::Docs {
+        format: DocsFormat::Md,
+    };
+    let written = if options.specific == markdown {
+        docs.to_markdown()
+    } else {
+        docs.to_html()
+    };
+    for (name, text) in written {
         put(&out.join(name), &From::Text(&text))?;
     }
     let (text, errors) = printed(options, &built.document, &built.files);

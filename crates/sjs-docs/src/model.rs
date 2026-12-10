@@ -2,6 +2,7 @@
 //! its map.
 
 use sjs_bind::{Content, Links, ModuleGraph};
+use sjs_diag::{Code, Diagnostic, SourceFile};
 use sjs_lint::{documentation, Doc, Documentation};
 use sjs_map::map_of;
 use std::collections::BTreeMap;
@@ -91,6 +92,46 @@ fn named(text: &str) -> (String, String) {
     (name.to_owned(), prose.trim().to_owned())
 }
 
+/// Why an example does not compile, when it does not: the rule, and what the
+/// parser says of it, with where in the example.
+fn failure(code: &str) -> Option<(Code, String)> {
+    let source = match SourceFile::new("example.js", code.as_bytes().to_vec()) {
+        Ok(source) => source,
+        Err(found) => return Some((found.code, found.message)),
+    };
+    let (_, found) = sjs_syntax::parse(&source);
+    let first = found.iter().next()?;
+    let at = first.span.start;
+    let said = format!(
+        "{} (line {}, column {} of the example)",
+        first.message, at.line, at.column
+    );
+    Some((first.code, said))
+}
+
+/// A finding for each example of the documented declarations and of the comment
+/// of each module that does not compile, at its `@example`: the documentation of
+/// a program with one is not built (SPEC.md §13.7).
+#[must_use]
+pub fn example_findings(graph: &ModuleGraph) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    for module in graph.modules() {
+        let Content::Script { source, tree, .. } = &module.content else {
+            continue;
+        };
+        let said = documentation(source, tree);
+        let docs = said.declared.iter().map(|declared| &declared.doc);
+        for tag in docs.flat_map(|doc| doc.tagged("example")) {
+            let code = tag.code.as_deref().unwrap_or_default();
+            if let Some((rule, why)) = failure(code) {
+                let message = format!("this example does not compile: {why}");
+                found.push(Diagnostic::new(rule, &module.name, tag.at, message));
+            }
+        }
+    }
+    found
+}
+
 /// An entry by a name and a signature, with what its comment says.
 fn entry(name: &str, signature: &str, doc: Option<&Doc>) -> Entry {
     let mut entry = Entry {
@@ -112,17 +153,22 @@ fn entry(name: &str, signature: &str, doc: Option<&Doc>) -> Entry {
     entry.params = pairs("param");
     entry.throws = pairs("throws");
     entry.fields = pairs("field");
-    let examples = doc.tagged("example").map(|tag| Example {
-        code: tag.code.clone().unwrap_or_default(),
-        status: Status::NotRun,
+    let examples = doc.tagged("example").map(|tag| {
+        let code = tag.code.clone().unwrap_or_default();
+        let failed = failure(&code).map(|(_, why)| format!("does not compile: {why}"));
+        Example {
+            status: failed.map_or(Status::NotRun, Status::Failed),
+            code,
+        }
     });
     entry.examples = examples.collect();
     entry
 }
 
 /// The documentation of the program at `roots`: the modules of its map, each with
-/// what its doc comments say. No example has been run: each is [`Status::NotRun`]
-/// until whoever runs them says otherwise.
+/// what its doc comments say. No example has been run: one that does not compile
+/// is [`Status::Failed`], and every other [`Status::NotRun`] until whoever runs
+/// them says otherwise.
 #[must_use]
 pub fn docs_of(graph: &ModuleGraph, links: &Links, roots: &[PathBuf]) -> Docs {
     let map = map_of(graph, links, roots);

@@ -29,7 +29,8 @@ const BETWEEN: usize = 40;
 const LETTERS: usize = 26;
 
 /// Text as HTML holds it, between tags or within the quotes of an attribute.
-fn escaped(text: &str) -> String {
+#[must_use]
+pub fn escaped(text: &str) -> String {
     let mut out = String::new();
     for character in text.chars() {
         match character {

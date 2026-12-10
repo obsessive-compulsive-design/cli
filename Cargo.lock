@@ -47,8 +47,10 @@ name = "sjs-docs"
 version = "0.1.0"
 dependencies = [
  "sjs-bind",
+ "sjs-diag",
  "sjs-lint",
  "sjs-map",
+ "sjs-syntax",
  "sjs-testkit",
 ]
 

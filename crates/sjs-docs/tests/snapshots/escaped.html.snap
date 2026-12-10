@@ -1,0 +1,226 @@
+==> index.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Documentation</h1>
+<p id="finder" hidden><label>Search the exports <input type="search" id="search"></label></p>
+<h2>Depth 0</h2>
+<section class="module">
+<h3><a href="dir/a%20b.js.html">dir/a b.js</a></h3>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<ul>
+<li data-search="&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; sum `x &lt; 1` &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;"><a href="dir/a%20b.js.html#&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;"><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></a> (deprecated): Sum <code>x &lt; 1</code> &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</li>
+</ul>
+</section>
+<section class="module">
+<h3><a href="%3Cb%3E%22a%22%20%26%20%27b%27%3C/b%3E.html">&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</a></h3>
+<ul>
+</ul>
+</section>
+<script>
+const finder = document.getElementById("finder");
+const box = document.getElementById("search");
+const modules = document.querySelectorAll("section.module");
+finder.hidden = false;
+box.addEventListener("input", () => {
+  const query = box.value.trim().toLowerCase();
+  modules.forEach((module) => {
+    let shown = 0;
+    module.querySelectorAll("li[data-search]").forEach((item) => {
+      const found = item.dataset.search.includes(query);
+      item.hidden = !found;
+      shown += found ? 1 : 0;
+    });
+    module.hidden = query !== "" ? shown === 0 : false;
+  });
+});
+</script>
+</body>
+</html>
+
+==> dir/a b.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dir/a b.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">Index</a></p>
+<h1>dir/a b.js</h1>
+<p class="soft">Depth 0.</p>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<section id="&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;">
+<h2><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></h2>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+<p class="deprecated"><strong>Deprecated.</strong> &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<p>Sum <code>x &lt; 1</code> &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Parameters</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>Returns</h3>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Throws</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>Fields</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>See</h3>
+<ul>
+<li><a href="../dir/a%20b.js.html#&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;"><code>./a b.js#&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></a></li>
+<li><code>bare</code></li>
+</ul>
+<h3>Since</h3>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Example <span class="failed">(failed)</span></h3>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+</section>
+<h2>Imports</h2>
+<ul>
+<li><a href="../%3Cb%3E%22a%22%20%26%20%27b%27%3C/b%3E.html">&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</a></li>
+</ul>
+<h2>Imported by</h2>
+<ul>
+<li><a href="../%3Cb%3E%22a%22%20%26%20%27b%27%3C/b%3E.html">&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</a></li>
+</ul>
+<details>
+<summary>Internal</summary>
+<section id="&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;">
+<h2><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></h2>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+<p class="deprecated"><strong>Deprecated.</strong> &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<p>Sum <code>x &lt; 1</code> &lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Parameters</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>Returns</h3>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Throws</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>Fields</h3>
+<dl>
+<dt><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></dt>
+<dd>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt; <code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code> after <code>open</code></dd>
+</dl>
+<h3>See</h3>
+<ul>
+<li><a href="../dir/a%20b.js.html#&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;"><code>./a b.js#&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></a></li>
+<li><code>bare</code></li>
+</ul>
+<h3>Since</h3>
+<p>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</p>
+<h3>Example <span class="failed">(failed)</span></h3>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+<pre><code>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</code></pre>
+</section>
+</details>
+</body>
+</html>
+
+==> <b>"a" & 'b'</b>.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">Index</a></p>
+<h1>&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;</h1>
+<p class="soft">Depth 0.</p>
+<p class="soft">No exports.</p>
+<h2>Imports</h2>
+<p class="soft">None.</p>
+<h2>Imported by</h2>
+<p class="soft">None.</p>
+</body>
+</html>

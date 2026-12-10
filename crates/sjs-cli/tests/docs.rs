@@ -1,4 +1,5 @@
-//! STORIES.md US-154: `sjs docs --format md` (SPEC.md §13.7).
+//! STORIES.md US-154 and US-155: `sjs docs --format md` and `--format html`
+//! (SPEC.md §13.7).
 
 use sjs_cli::{run_in, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK};
 use sjs_testkit::fs::TempDir;
@@ -85,37 +86,86 @@ impl std::io::Write for Closed {
 }
 
 #[test]
-fn html_names_its_story_and_failures_are_internal() {
-    use std::io::Write as _;
+fn html_is_the_default_and_writes_a_page_for_each_module_and_an_index() {
     let dir = project(INDEX);
-    for flags in [&["docs"][..], &["docs", "--format", "html"][..]] {
+    assert_eq!(
+        sjs(&dir, &["docs"]),
+        (
+            EXIT_OK,
+            "0 errors, 0 style findings\n".to_owned(),
+            String::new()
+        )
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).expect("a page");
+    for path in [
+        "docs/index.html",
+        "docs/src/index.js.html",
+        "docs/src/one.js.html",
+    ] {
         assert_eq!(
-            sjs(&dir, flags),
-            (
-                EXIT_INTERNAL,
-                String::new(),
-                "sjs docs: --format html is not implemented yet (STORIES.md US-155)\n".to_owned()
-            )
+            sjs_testkit::html::well_formed(&read(path)),
+            Ok(()),
+            "{path}"
         );
     }
-    assert!(!dir.path().join("docs").exists(), "nothing is written");
+    assert!(
+        read("docs/index.html").contains("<li data-search=\"next one more than a number.\"><a href=\"src/index.js.html#next\"><code>next</code></a>: One more than a number.</li>"),
+        "{}",
+        read("docs/index.html")
+    );
+    assert!(
+        read("docs/src/index.js.html")
+            .contains("<pre><code>next(value: int32): number</code></pre>"),
+        "{}",
+        read("docs/src/index.js.html")
+    );
+    assert!(
+        !dir.path().join("docs/index.md").exists(),
+        "one format a run"
+    );
+    assert_eq!(
+        sjs(&dir, &["docs", "--format", "html", "--out", "site"]).0,
+        EXIT_OK
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("site/index.html")).expect("the index"),
+        read("docs/index.html")
+    );
+}
+
+#[test]
+fn an_example_that_does_not_compile_fails_the_build_of_the_documentation() {
+    let dir = project(&INDEX.replace("expect(next(1)).toBe(2)", "expect(next(1).toBe(2)"));
+    for format in ["html", "md"] {
+        let (code, out, err) = sjs(&dir, &["docs", "--format", format]);
+        assert_eq!((code, err.as_str()), (EXIT_ERRORS, ""), "{out}");
+        assert!(
+            out.contains("src/index.js:12:4: E000 syntax: this example does not compile: "),
+            "at its `@example`: {out}"
+        );
+        assert!(out.ends_with("1 error, 0 style findings\n"), "{out}");
+    }
+    let page = fs::read_to_string(dir.path().join("docs/src/index.js.html")).expect("a page");
+    assert!(
+        page.contains("<h3>Example <span class=\"failed\">(failed)</span></h3>\n<pre><code>expect(next(1).toBe(2)</code></pre>\n<pre><code>does not compile: "),
+        "the page is written, and says so: {page}"
+    );
+}
+
+#[test]
+fn what_cannot_be_written_or_printed_is_an_internal_failure() {
+    use std::io::Write as _;
+    let dir = project(INDEX);
     let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
     let mut sink = Vec::new();
-    assert_eq!(
-        run_in(args(&["docs"]), dir.path(), &mut sink, &mut Closed),
-        EXIT_INTERNAL
-    );
-    assert_eq!(
-        run_in(
-            args(&["docs", "--format", "md"]),
-            dir.path(),
-            &mut Closed,
-            &mut sink
-        ),
-        EXIT_INTERNAL
-    );
+    for list in [&["docs"][..], &["docs", "--format", "md"][..]] {
+        assert_eq!(
+            run_in(args(list), dir.path(), &mut Closed, &mut sink),
+            EXIT_INTERNAL
+        );
+    }
     dir.write("taken", "a file").expect("a file");
-    let (code, out, err) = sjs(&dir, &["docs", "--format", "md", "--out", "taken"]);
+    let (code, out, err) = sjs(&dir, &["docs", "--out", "taken"]);
     assert_eq!(
         (code, out.as_str()),
         (EXIT_INTERNAL, ""),

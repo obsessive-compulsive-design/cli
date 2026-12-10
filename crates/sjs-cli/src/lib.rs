@@ -4,7 +4,7 @@
 //! command honours `--help`, a malformed invocation is a usage error (exit 2) that prints
 //! the command's help, and an I/O failure is an internal failure (exit 70). Commands other
 //! than `help` are stubs that exit 70 until their own story lands. US-006 resolves the
-//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`, US-150 to US-153 `sjs map`, US-154 `sjs docs --format md`.
+//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`, US-150 to US-153 `sjs map`, US-154 and US-155 `sjs docs`.
 
 mod args;
 mod build;
@@ -117,7 +117,7 @@ fn dispatch(
         Command::Format => format::run(options, cwd, stdout, stderr),
         Command::Test => not_implemented(stderr, Command::Test, "US-148"),
         Command::Map => map::run(options, cwd, stdout),
-        Command::Docs => docs::run(options, cwd, stdout, stderr),
+        Command::Docs => docs::run(options, cwd, stdout),
         Command::Lsp => not_implemented(stderr, Command::Lsp, "US-162"),
     }
 }
@@ -359,7 +359,7 @@ mod tests {
         }
         let dir = project();
         dir.write("--weird.js", "").expect("write");
-        let (code, _, err) = sjs_in(&dir, &["docs", "--", "--weird.js"]);
+        let (code, _, err) = sjs_in(&dir, &["test", "--", "--weird.js"]);
         assert_eq!(
             code, EXIT_INTERNAL,
             "an entry named --weird.js is accepted; the stub exits 70: {err}"
@@ -445,7 +445,6 @@ mod tests {
         let dir = project();
         for list in [
             &["test"][..],
-            &["docs"][..],
             &["Lint"][..],
             &["lint", "--bogus"][..],
             &["help", "bogus"][..],

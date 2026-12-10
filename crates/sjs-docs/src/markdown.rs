@@ -5,7 +5,7 @@
 
 use crate::model::{Docs, Entry, ModulePage, Status};
 use sjs_lint::resolve;
-use sjs_map::{page_depth, page_file, page_link};
+use sjs_map::{page_depth, page_file, page_href, page_link};
 use std::collections::BTreeSet;
 
 /// Code within a fence that nothing in the code ends: one backtick longer than
@@ -56,9 +56,7 @@ impl Docs {
         if !known {
             return format!("- `{target}`\n");
         }
-        let link = page_link(&path, depth);
-        let file = link.rsplit_once("](").map_or("", |(_, file)| file);
-        format!("- [`{target}`]({file}\n")
+        format!("- [`{target}`]({}.md)\n", page_href(&path, depth))
     }
 
     /// A declaration: its signature, what its comment says and its examples.

@@ -1,8 +1,8 @@
-//! STORIES.md US-154: the documentation of a program and its Markdown (SPEC.md
-//! §13.7).
+//! STORIES.md US-154 and US-155: the documentation of a program, its Markdown and
+//! its site (SPEC.md §13.7).
 
 use sjs_bind::{Disk, ModuleGraph};
-use sjs_docs::{docs_of, Docs, Entry, Example, ModulePage, Status};
+use sjs_docs::{docs_of, example_findings, Docs, Entry, Example, ModulePage, Status};
 use sjs_testkit::fs::TempDir;
 use sjs_testkit::snapshot;
 use std::path::PathBuf;
@@ -376,4 +376,279 @@ fn a_tag_is_a_name_and_its_prose_and_an_example_may_have_no_code() {
         "{}",
         files[1].1
     );
+}
+
+/// The program, with one example that passed and one that failed.
+fn run_program() -> Docs {
+    let mut docs = program();
+    let area = docs.modules[1]
+        .exports
+        .iter_mut()
+        .find(|entry| entry.name == "area")
+        .expect("the export");
+    area.examples[0].status = Status::Passed;
+    area.examples[1].status = Status::Failed("expected 3.14 to be 3".to_owned());
+    docs
+}
+
+/// The pages, one after another, each under its name.
+fn site(docs: &Docs) -> String {
+    let files = docs.to_html();
+    let pages = files
+        .iter()
+        .map(|(name, text)| format!("==> {name} <==\n{text}"));
+    pages.collect::<Vec<String>>().join("\n")
+}
+
+/// A page without its scripts.
+fn unscripted(page: &str) -> String {
+    let mut parts = page.split("<script>");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        out.push_str(part.split_once("</script>").expect("a script ends").1);
+    }
+    out
+}
+
+#[test]
+fn the_site_is_an_index_and_a_page_for_each_module_each_needing_no_other_file() {
+    let docs = run_program();
+    snapshot!("docs.html", &site(&docs));
+    let files = docs.to_html();
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "index.html",
+            "src/data.json.html",
+            "src/index.js.html",
+            "src/shapes/circle.js.html",
+            "src/util.js.html"
+        ]
+    );
+    for (name, page) in &files {
+        assert_eq!(sjs_testkit::html::well_formed(page), Ok(()), "{name}");
+        assert!(page.starts_with("<!DOCTYPE html>\n") && page.contains("<style>\n:root {"));
+        for outside in ["http", "src=", "<link", "@import", "url("] {
+            assert!(
+                !page.contains(outside),
+                "{name}: `{outside}` would need another file"
+            );
+        }
+        assert_eq!(
+            page.matches("<script>").count(),
+            usize::from(name == "index.html"),
+            "only the index has a script: {name}"
+        );
+    }
+    let page = &files[2].1;
+    assert!(
+        page.contains("<title>src/index.js</title>") && page.contains("<body>\n<p><a href=\"../index.html\">Index</a></p>\n<h1>src/index.js</h1>\n<p class=\"soft\">Depth 0.</p>\n<p>Areas of shapes.</p>\n<p>Everything here is in square units.</p>\n<section id=\"area\">\n<h2><code>area</code></h2>\n<pre><code>area(radius: int32): number</code></pre>\n<p>The area of a circle of a radius, clamped.</p>\n<p>The radius is clamped first, so the area is never more than that of the largest circle.</p>\n<h3>Parameters</h3>\n<dl>\n<dt><code>radius</code></dt>\n<dd>The radius.</dd>\n</dl>\n<h3>Returns</h3>\n<p>The area.</p>\n<h3>Throws</h3>\n<dl>\n<dt><code>RangeError</code></dt>\n<dd>When the radius is negative.</dd>\n</dl>\n<h3>See</h3>\n<ul>\n<li><a href=\"../src/util.js.html#clamp\"><code>./util.js#clamp</code></a></li>\n<li><code>./missing.js#nothing</code></li>\n</ul>\n<h3>Since</h3>\n<p>1.2</p>\n<h3>Example <span class=\"passed\">(passed)</span></h3>\n<pre><code>expect(area(0)).toBe(0)</code></pre>\n<h3>Example <span class=\"failed\">(failed)</span></h3>\n<pre><code>expect(area(1)).toBe(3)</code></pre>\n<pre><code>expected 3.14 to be 3</code></pre>\n<h3>Example <span class=\"soft\">(not run)</span></h3>\n<pre><code>const fence = &quot;a ``` b&quot;\nexpect(fence.length).toBe(7)</code></pre>\n</section>\n<section id=\"bare\">\n<h2><code>bare</code></h2>\n<pre><code>bare: number</code></pre>\n</section>\n"),
+        "{page}"
+    );
+    assert!(
+        page.ends_with("<h2>Imports</h2>\n<ul>\n<li><a href=\"../src/data.json.html\">src/data.json</a></li>\n<li><a href=\"../src/shapes/circle.js.html\">src/shapes/circle.js</a></li>\n<li><a href=\"../src/util.js.html\">src/util.js</a></li>\n</ul>\n<h2>Imported by</h2>\n<p class=\"soft\">None.</p>\n<details>\n<summary>Internal</summary>\n<section id=\"double\">\n<h2><code>double</code></h2>\n<p>Doubles: a helper nobody outside sees.</p>\n</section>\n</details>\n</body>\n</html>\n"),
+        "{page}"
+    );
+    assert!(
+        files[1].1.contains("<h1>src/data.json</h1>\n<p class=\"soft\">Depth 1.</p>\n<p class=\"soft\">No exports.</p>\n<h2>Imports</h2>\n<p class=\"soft\">None.</p>\n<h2>Imported by</h2>\n<ul>\n"),
+        "{}",
+        files[1].1
+    );
+    assert!(
+        files[3]
+            .1
+            .contains("<p><a href=\"../../index.html\">Index</a></p>")
+            && files[3]
+                .1
+                .contains("<h3>Fields</h3>\n<dl>\n<dt><code>radius</code></dt>"),
+        "{}",
+        files[3].1
+    );
+    assert!(
+        files[4].1.contains("<p class=\"deprecated\"><strong>Deprecated.</strong> Use <code>clamp</code>.</p>\n<p>The old way to clamp.</p>"),
+        "{}",
+        files[4].1
+    );
+    assert_eq!(docs.to_html(), files, "a second run writes the same");
+}
+
+#[test]
+fn the_index_lists_everything_with_or_without_its_script() {
+    let docs = run_program();
+    let files = docs.to_html();
+    let index = &files[0].1;
+    assert!(
+        index.contains("<h1>Documentation</h1>\n<p id=\"finder\" hidden><label>Search the exports <input type=\"search\" id=\"search\"></label></p>\n<h2>Depth 0</h2>\n<section class=\"module\">\n<h3><a href=\"src/index.js.html\">src/index.js</a></h3>\n<p>Areas of shapes.</p>\n<ul>\n<li data-search=\"area the area of a circle of a radius, clamped.\"><a href=\"src/index.js.html#area\"><code>area</code></a>: The area of a circle of a radius, clamped.</li>\n<li data-search=\"bare \"><a href=\"src/index.js.html#bare\"><code>bare</code></a></li>\n"),
+        "{index}"
+    );
+    assert!(
+        index.contains("<h2>Depth 1</h2>\n<section class=\"module\">\n<h3><a href=\"src/data.json.html\">src/data.json</a></h3>\n<ul>\n</ul>\n</section>\n"),
+        "{index}"
+    );
+    assert!(
+        index.contains("<li data-search=\"oldclamp the old way to clamp.\"><a href=\"src/util.js.html#oldClamp\"><code>oldClamp</code></a> (deprecated): The old way to clamp.</li>"),
+        "what is sought is in lower case: {index}"
+    );
+    assert!(index.contains("<script>\nconst finder = document.getElementById(\"finder\");"));
+    let plain = unscripted(index);
+    assert!(!plain.contains("script"), "{plain}");
+    assert_eq!(sjs_testkit::html::well_formed(&plain), Ok(()));
+    for module in &docs.modules {
+        assert!(
+            plain.contains(&format!(">{}</a></h3>", module.path)),
+            "{}",
+            module.path
+        );
+        for entry in &module.exports {
+            let listed = format!("<code>{}</code></a>", entry.name);
+            assert!(plain.contains(&listed), "{} is listed", entry.name);
+            assert!(
+                plain.contains(&entry.summary),
+                "with its summary: {}",
+                entry.summary
+            );
+        }
+    }
+    let empty = Docs::default().to_html();
+    assert_eq!(empty.len(), 1);
+    assert_eq!(sjs_testkit::html::well_formed(&empty[0].1), Ok(()));
+}
+
+#[test]
+fn names_and_prose_are_escaped_on_every_page() {
+    let odd = "<b>\"a\" & 'b'</b>";
+    let pair = || vec![(odd.to_owned(), format!("{odd} `{odd}` after `open"))];
+    let entry = Entry {
+        name: odd.to_owned(),
+        signature: odd.to_owned(),
+        summary: format!("Sum `x < 1` {odd}"),
+        description: odd.to_owned(),
+        deprecated: Some(odd.to_owned()),
+        since: Some(odd.to_owned()),
+        params: pair(),
+        returns: Some(odd.to_owned()),
+        throws: pair(),
+        fields: pair(),
+        see: vec![format!("./a b.js#{odd}"), "bare".to_owned()],
+        examples: vec![Example {
+            code: format!("{odd}\n\n"),
+            status: Status::Failed(odd.to_owned()),
+        }],
+    };
+    let docs = Docs {
+        modules: vec![
+            ModulePage {
+                path: "dir/a b.js".to_owned(),
+                summary: odd.to_owned(),
+                description: odd.to_owned(),
+                depth: 0,
+                imports: vec![odd.to_owned()],
+                importers: vec![odd.to_owned()],
+                exports: vec![entry.clone()],
+                internal: vec![entry],
+            },
+            ModulePage {
+                path: odd.to_owned(),
+                ..ModulePage::default()
+            },
+        ],
+    };
+    snapshot!("escaped.html", &site(&docs));
+    let files = docs.to_html();
+    let shown = "&lt;b&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/b&gt;";
+    assert_eq!(files[1].0, "dir/a b.js.html");
+    for (name, page) in &files {
+        assert_eq!(sjs_testkit::html::well_formed(page), Ok(()), "{name}");
+        assert!(!page.contains("<b>"), "{name}: {page}");
+    }
+    let page = &files[1].1;
+    assert!(
+        page.contains(&format!("<dt><code>{shown}</code></dt>\n<dd>{shown} <code>{shown}</code> after <code>open</code></dd>")),
+        "what stands between backticks is code, and a backtick alone opens code to the end: {page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "<p>Sum <code>x &lt; 1</code> {shown}</p>\n<p>{shown}</p>"
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!("<li><a href=\"../dir/a%20b.js.html#{shown}\"><code>./a b.js#{shown}</code></a></li>\n<li><code>bare</code></li>")),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!("<span class=\"failed\">(failed)</span></h3>\n<pre><code>{shown}</code></pre>\n<pre><code>{shown}</code></pre>")),
+        "{page}"
+    );
+    assert!(page.contains("<title>dir/a b.js</title>"), "{page}");
+    assert!(
+        files[0].1.contains(&format!("<li data-search=\"{shown} sum `x &lt; 1` {shown}\"><a href=\"dir/a%20b.js.html#{shown}\"><code>{shown}</code></a> (deprecated): Sum <code>x &lt; 1</code> {shown}</li>")),
+        "{}",
+        files[0].1
+    );
+}
+
+#[test]
+fn an_example_that_does_not_compile_has_failed_and_is_a_finding() {
+    let text = "/**\n * Adds.\n *\n * @param left One.\n * @param right Another.\n * @returns The sum.\n * @example\n * ```js\n * expect(add(1, 2)).toBe(3)\n * ```\n * @example\n * ```js\n * const ok = 1\n * expect(add(1, 2).toBe(3)\n * ```\n * @example\n */\nexport const add = (left, right) => left + right\n\n/**\n * Hidden.\n *\n * @example\n * ```js\n * \u{feff}expect(1).toBe(1)\n * ```\n */\nconst hidden = 1\n\n/** Three. */\nexport const THREE = add(hidden, 2)\n";
+    let dir = TempDir::new("us155").expect("a temporary directory");
+    dir.write("index.js", text).expect("a file");
+    dir.write("data.json", "{}\n").expect("a file");
+    dir.write(
+        "root.js",
+        "import data from \"./data.json\" with { type: \"json\" }\nimport { THREE } from \"./index.js\"\n\n/** Both. */\nexport const both = [data, THREE]\n",
+    )
+    .expect("a file");
+    let base = std::fs::canonicalize(dir.path()).expect("the project");
+    let roots = [base.join("root.js")];
+    let (graph, _) = ModuleGraph::load(&Disk, &base, &roots).expect("the program loads");
+    let (links, _) = graph.link();
+    let docs = docs_of(&graph, &links, &roots);
+    let add = export(&docs, "index.js", "add");
+    assert_eq!(add.examples[0].status, Status::NotRun);
+    let Status::Failed(said) = &add.examples[1].status else {
+        panic!("the second example does not compile: {:?}", add.examples[1]);
+    };
+    assert!(
+        said.starts_with("does not compile: ")
+            && said.ends_with(" (line 3, column 1 of the example)"),
+        "{said}"
+    );
+    assert_eq!(
+        add.examples[2].status,
+        Status::NotRun,
+        "no code is no failure"
+    );
+    let hidden = &page(&docs, "index.js").internal[0];
+    assert!(
+        matches!(&hidden.examples[0].status, Status::Failed(said) if said == "does not compile: byte-order mark: the subset is UTF-8 without a BOM"),
+        "{:?}",
+        hidden.examples
+    );
+    let found: Vec<String> = example_findings(&graph)
+        .iter()
+        .map(|found| {
+            let at = found.span.start;
+            let message: String = found.message.chars().take(31).collect();
+            format!(
+                "{} {}:{}:{} {message}",
+                found.code.as_str(),
+                found.path,
+                at.line,
+                at.column
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "E000 index.js:11:4 this example does not compile: ",
+            "E000 index.js:23:4 this example does not compile: "
+        ],
+        "each at its `@example`"
+    );
+    assert!(example_findings(&graph)[0]
+        .message
+        .ends_with(&said["does not compile: ".len()..]));
 }

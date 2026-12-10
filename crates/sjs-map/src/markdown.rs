@@ -57,12 +57,18 @@ fn encoded(name: &str) -> String {
     name.bytes().map(byte).collect()
 }
 
+/// Where the file of the module at `to` is from a file `depth` directories down,
+/// as a link holds it: without what the file ends in, `.md` or another.
+#[must_use]
+pub fn href(to: &str, depth: usize) -> String {
+    let parts: Vec<String> = names(to).into_iter().map(encoded).collect();
+    format!("{}{}", "../".repeat(depth), parts.join("/"))
+}
+
 /// A link to the file of the module at `to`, from a file `depth` directories down.
 #[must_use]
 pub fn link(to: &str, depth: usize) -> String {
-    let parts: Vec<String> = names(to).into_iter().map(encoded).collect();
-    let up = "../".repeat(depth);
-    format!("[{}]({up}{}.md)", shown(to), parts.join("/"))
+    format!("[{}]({}.md)", shown(to), href(to, depth))
 }
 
 /// A list of links, or that there are none.

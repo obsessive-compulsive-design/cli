@@ -4,9 +4,12 @@
 //! the code.
 //!
 //! US-154 gives the documentation of a program ([`docs_of`]) and its Markdown
-//! ([`Docs::to_markdown`]): a file for each module and an index.
+//! ([`Docs::to_markdown`]): a file for each module and an index. US-155 gives it as
+//! a site of pages that need no other file ([`Docs::to_html`]), the index with a
+//! search box, and says which examples do not compile ([`example_findings`]).
 
+mod html;
 mod markdown;
 mod model;
 
-pub use model::{docs_of, Docs, Entry, Example, ModulePage, Status};
+pub use model::{docs_of, example_findings, Docs, Entry, Example, ModulePage, Status};

@@ -1,0 +1,356 @@
+==> index.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Documentation</h1>
+<p id="finder" hidden><label>Search the exports <input type="search" id="search"></label></p>
+<h2>Depth 0</h2>
+<section class="module">
+<h3><a href="src/index.js.html">src/index.js</a></h3>
+<p>Areas of shapes.</p>
+<ul>
+<li data-search="area the area of a circle of a radius, clamped."><a href="src/index.js.html#area"><code>area</code></a>: The area of a circle of a radius, clamped.</li>
+<li data-search="bare "><a href="src/index.js.html#bare"><code>bare</code></a></li>
+<li data-search="oldarea the area the old way."><a href="src/index.js.html#oldArea"><code>oldArea</code></a>: The area the old way.</li>
+<li data-search="twice twice the area."><a href="src/index.js.html#twice"><code>twice</code></a>: Twice the area.</li>
+</ul>
+</section>
+<h2>Depth 1</h2>
+<section class="module">
+<h3><a href="src/data.json.html">src/data.json</a></h3>
+<ul>
+</ul>
+</section>
+<section class="module">
+<h3><a href="src/shapes/circle.js.html">src/shapes/circle.js</a></h3>
+<ul>
+<li data-search="circle a circle."><a href="src/shapes/circle.js.html#Circle"><code>Circle</code></a>: A circle.</li>
+</ul>
+</section>
+<section class="module">
+<h3><a href="src/util.js.html">src/util.js</a></h3>
+<ul>
+<li data-search="clamp a number no more than the most."><a href="src/util.js.html#clamp"><code>clamp</code></a>: A number no more than the most.</li>
+<li data-search="oldclamp the old way to clamp."><a href="src/util.js.html#oldClamp"><code>oldClamp</code></a> (deprecated): The old way to clamp.</li>
+</ul>
+</section>
+<script>
+const finder = document.getElementById("finder");
+const box = document.getElementById("search");
+const modules = document.querySelectorAll("section.module");
+finder.hidden = false;
+box.addEventListener("input", () => {
+  const query = box.value.trim().toLowerCase();
+  modules.forEach((module) => {
+    let shown = 0;
+    module.querySelectorAll("li[data-search]").forEach((item) => {
+      const found = item.dataset.search.includes(query);
+      item.hidden = !found;
+      shown += found ? 1 : 0;
+    });
+    module.hidden = query !== "" ? shown === 0 : false;
+  });
+});
+</script>
+</body>
+</html>
+
+==> src/data.json.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/data.json</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">Index</a></p>
+<h1>src/data.json</h1>
+<p class="soft">Depth 1.</p>
+<p class="soft">No exports.</p>
+<h2>Imports</h2>
+<p class="soft">None.</p>
+<h2>Imported by</h2>
+<ul>
+<li><a href="../src/index.js.html">src/index.js</a></li>
+</ul>
+</body>
+</html>
+
+==> src/index.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/index.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">Index</a></p>
+<h1>src/index.js</h1>
+<p class="soft">Depth 0.</p>
+<p>Areas of shapes.</p>
+<p>Everything here is in square units.</p>
+<section id="area">
+<h2><code>area</code></h2>
+<pre><code>area(radius: int32): number</code></pre>
+<p>The area of a circle of a radius, clamped.</p>
+<p>The radius is clamped first, so the area is never more than that of the largest circle.</p>
+<h3>Parameters</h3>
+<dl>
+<dt><code>radius</code></dt>
+<dd>The radius.</dd>
+</dl>
+<h3>Returns</h3>
+<p>The area.</p>
+<h3>Throws</h3>
+<dl>
+<dt><code>RangeError</code></dt>
+<dd>When the radius is negative.</dd>
+</dl>
+<h3>See</h3>
+<ul>
+<li><a href="../src/util.js.html#clamp"><code>./util.js#clamp</code></a></li>
+<li><code>./missing.js#nothing</code></li>
+</ul>
+<h3>Since</h3>
+<p>1.2</p>
+<h3>Example <span class="passed">(passed)</span></h3>
+<pre><code>expect(area(0)).toBe(0)</code></pre>
+<h3>Example <span class="failed">(failed)</span></h3>
+<pre><code>expect(area(1)).toBe(3)</code></pre>
+<pre><code>expected 3.14 to be 3</code></pre>
+<h3>Example <span class="soft">(not run)</span></h3>
+<pre><code>const fence = &quot;a ``` b&quot;
+expect(fence.length).toBe(7)</code></pre>
+</section>
+<section id="bare">
+<h2><code>bare</code></h2>
+<pre><code>bare: number</code></pre>
+</section>
+<section id="oldArea">
+<h2><code>oldArea</code></h2>
+<pre><code>oldArea(radius: int32): number</code></pre>
+<p>The area the old way.</p>
+</section>
+<section id="twice">
+<h2><code>twice</code></h2>
+<pre><code>twice(radius: int32): number</code></pre>
+<p>Twice the area.</p>
+</section>
+<h2>Imports</h2>
+<ul>
+<li><a href="../src/data.json.html">src/data.json</a></li>
+<li><a href="../src/shapes/circle.js.html">src/shapes/circle.js</a></li>
+<li><a href="../src/util.js.html">src/util.js</a></li>
+</ul>
+<h2>Imported by</h2>
+<p class="soft">None.</p>
+<details>
+<summary>Internal</summary>
+<section id="double">
+<h2><code>double</code></h2>
+<p>Doubles: a helper nobody outside sees.</p>
+</section>
+</details>
+</body>
+</html>
+
+==> src/shapes/circle.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/shapes/circle.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../../index.html">Index</a></p>
+<h1>src/shapes/circle.js</h1>
+<p class="soft">Depth 1.</p>
+<section id="Circle">
+<h2><code>Circle</code></h2>
+<pre><code>Circle(radius: int32): Circle</code></pre>
+<p>A circle.</p>
+<h3>Fields</h3>
+<dl>
+<dt><code>radius</code></dt>
+<dd>How far its edge is from its middle.</dd>
+</dl>
+</section>
+<h2>Imports</h2>
+<p class="soft">None.</p>
+<h2>Imported by</h2>
+<ul>
+<li><a href="../../src/index.js.html">src/index.js</a></li>
+</ul>
+</body>
+</html>
+
+==> src/util.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/util.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --good: #1a7f37; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --good: #56d364; --bad: #ff7b72; } }
+body { max-width: 52rem; margin: 0 auto; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.2rem; overflow-wrap: anywhere; }
+h3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }
+a { color: var(--mark); }
+code, pre { font: 14px/1.45 ui-monospace, monospace; }
+pre { margin: 0.5rem 0; padding: 0.6rem 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+dl { margin: 0.25rem 0; }
+dt { margin-top: 0.25rem; }
+dd { margin: 0 0 0 1.25rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+details { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+.soft { color: var(--soft); }
+.deprecated { padding: 0.4rem 0.8rem; border-left: 3px solid var(--bad); background: var(--card); }
+.passed { color: var(--good); }
+.failed { color: var(--bad); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">Index</a></p>
+<h1>src/util.js</h1>
+<p class="soft">Depth 1.</p>
+<section id="clamp">
+<h2><code>clamp</code></h2>
+<pre><code>clamp(value: int32): int32</code></pre>
+<p>A number no more than the most.</p>
+<h3>Parameters</h3>
+<dl>
+<dt><code>value</code></dt>
+<dd>The number.</dd>
+</dl>
+<h3>Returns</h3>
+<p>The number, or the most.</p>
+</section>
+<section id="oldClamp">
+<h2><code>oldClamp</code></h2>
+<pre><code>oldClamp(value: int32): int32</code></pre>
+<p class="deprecated"><strong>Deprecated.</strong> Use <code>clamp</code>.</p>
+<p>The old way to clamp.</p>
+<h3>Parameters</h3>
+<dl>
+<dt><code>value</code></dt>
+<dd>The number.</dd>
+</dl>
+<h3>Returns</h3>
+<p>The number, or the most.</p>
+</section>
+<h2>Imports</h2>
+<p class="soft">None.</p>
+<h2>Imported by</h2>
+<ul>
+<li><a href="../src/index.js.html">src/index.js</a></li>
+</ul>
+<details>
+<summary>Internal</summary>
+<section id="MAX">
+<h2><code>MAX</code></h2>
+<p>The most a side may be.</p>
+</section>
+</details>
+</body>
+</html>

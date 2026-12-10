@@ -8,8 +8,10 @@ description = "Reference documentation (sjs docs)."
 
 [dependencies]
 sjs-bind = { path = "../sjs-bind" }
+sjs-diag = { path = "../sjs-diag" }
 sjs-lint = { path = "../sjs-lint" }
 sjs-map = { path = "../sjs-map" }
+sjs-syntax = { path = "../sjs-syntax" }
 
 [dev-dependencies]
 sjs-testkit = { path = "../sjs-testkit" }

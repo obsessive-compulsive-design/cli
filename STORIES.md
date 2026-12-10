@@ -4957,7 +4957,39 @@ failure (a generated program); names are HTML-escaped.
 deprecated export marked; an example that failed shows its failure.
 
 #### US-155 `sjs docs --format html`
-§13.7 · After: US-154 · Size: M · M3
+§13.7 · After: US-154 · Size: M · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-docs/src/html.rs` (with `site.css` and `site.js`,
+> built into the binary), `crates/sjs-docs/src/model.rs` and
+> `crates/sjs-cli/src/docs.rs`: `Docs::to_html` gives a page for each module and
+> an `index.html`, each one file with its style inside it and no other asset,
+> with what the Markdown has: the index by depth with every export and its
+> summary, a module's page with its comment, exports (signature, deprecation,
+> prose, parameters, returns, throws, fields, see, since, examples with their
+> status), imports, importers and the internal declarations in `<details>`.
+> `sjs docs` (html is the default) writes them under `--out`. `example_findings`
+> gives a finding for each example that does not compile, and the command adds
+> them to the report, so the build of the documentation exits 1.
+> **Decisions:** the search box is on the index, hidden until its script shows it,
+> and filters the exports by name and summary (lower case, in `data-search`);
+> without the script the index lists everything, which a test checks by taking
+> the scripts out; only the index has a script; pages are named as the Markdown
+> files are, `.html` for `.md`; an export is `#name` on its module's page, and
+> the index and `@see` link there; prose is escaped and what stands between
+> backticks is `<code>`, no other Markdown is rendered; "compiles" is "the parser
+> accepts it": the finding has the parser's code, is at the `@example`, and says
+> where in the example; it fails `--format md` too, and both still write their
+> files with the example marked `failed`.
+> **Limits:** as in US-154, nothing runs an example (US-147), so one that compiles
+> is `not run`; an example is parsed alone, so a name it uses that does not
+> exist is not found until it is run; examples of methods are not in the
+> documentation and are not checked. The pages were not opened in a browser
+> here: the script passes `node --check` and every page the well-formedness
+> check.
+> **Older tests changed:** the tests of an unimplemented command use `sjs test`,
+> as `sjs docs` has no stub left.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (72978/72978), mutants 51 tested, 46 caught, 5 unviable, 0 missed.
 
 **Done when**
 - A self-contained static site with the same content plus a search box over export
