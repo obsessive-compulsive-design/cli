@@ -1,4 +1,4 @@
-//! STORIES.md US-150 and US-151: `sjs map --format json` and `--format dot`
+//! STORIES.md US-150, US-151 and US-152: `sjs map --format json`, `dot` and `md`
 //! (SPEC.md §13.6).
 
 use sjs_cli::{run_in, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK};
@@ -136,19 +136,15 @@ fn a_type_error_across_modules_is_a_finding_of_inference() {
 }
 
 #[test]
-fn the_other_formats_name_their_stories() {
+fn the_format_yet_to_come_names_its_story() {
     let dir = project(INDEX, &[("src/one.js", ONE.as_bytes())]);
-    for (flags, format, story) in [
-        (&["map"][..], "html", "US-153"),
-        (&["map", "--format", "html"][..], "html", "US-153"),
-        (&["map", "--format", "md"][..], "md", "US-152"),
-    ] {
+    for flags in [&["map"][..], &["map", "--format", "html"][..]] {
         assert_eq!(
             sjs(&dir, flags),
             (
                 EXIT_INTERNAL,
                 String::new(),
-                format!("sjs map: --format {format} is not implemented yet (STORIES.md {story})\n")
+                "sjs map: --format html is not implemented yet (STORIES.md US-153)\n".to_owned()
             )
         );
     }
@@ -248,4 +244,35 @@ fn dot_writes_the_two_graphs_and_exits_as_json_does() {
     fs::create_dir_all(bad.path().join("graphs/dependencies.dot")).expect("in the way");
     let (code, out, err) = sjs(&bad, &["map", "--format=dot", "--out", "graphs"]);
     assert_eq!((code, out.as_str()), (EXIT_INTERNAL, ""), "{err}");
+}
+
+#[test]
+fn md_writes_a_file_for_each_module_and_an_index() {
+    let dir = project(INDEX, &[("src/one.js", ONE.as_bytes())]);
+    assert_eq!(
+        sjs(&dir, &["map", "--format", "md"]),
+        (
+            EXIT_OK,
+            "0 errors, 0 style findings\n".to_owned(),
+            String::new()
+        )
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).expect("a page");
+    assert_eq!(
+        read("map/index.md"),
+        "# Modules\n\n## Depth 0\n\n- [src/index.js](src/index.js.md)\n\n## Depth 1\n\n- [src/one.js](src/one.js.md)\n"
+    );
+    assert_eq!(
+        read("map/src/one.js.md"),
+        "# src/one.js\n\n[All modules](../index.md). Depth 1. Pure: it only declares.\n\n## Exports\n\n| Name | Signature |\n| --- | --- |\n| ONE | ONE: 1 |\n\n## Imports\n\nNone.\n\n## Imported by\n\n- [src/index.js](../src/index.js.md)\n"
+    );
+    assert!(read("map/src/index.js.md").contains("| next | next(value: int32): number |"));
+    let bad = project("export const one = 1 +\n", &[]);
+    fs::create_dir_all(bad.path().join("pages/src/index.js.md")).expect("in the way");
+    let (code, out, err) = sjs(&bad, &["map", "--format=md", "--out", "pages"]);
+    assert_eq!((code, out.as_str()), (EXIT_INTERNAL, ""), "{err}");
+    assert!(bad.path().join("pages/index.md").exists());
+    let (code, out, _) = sjs(&bad, &["map", "--format=md", "--out", "other"]);
+    assert_eq!(code, EXIT_ERRORS, "{out}");
+    assert!(bad.path().join("other/src/index.js.md").exists(), "{out}");
 }

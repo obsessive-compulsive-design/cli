@@ -1,5 +1,5 @@
-//! STORIES.md US-150 and US-151: the map of a program, its JSON and its graphs for
-//! Graphviz (SPEC.md §13.6).
+//! STORIES.md US-150, US-151 and US-152: the map of a program, its JSON, its graphs
+//! for Graphviz and its Markdown (SPEC.md §13.6).
 
 use sjs_bind::{Disk, ModuleGraph};
 use sjs_map::{map_of, Map};
@@ -574,5 +574,143 @@ fn what_a_path_or_a_type_holds_is_quoted() {
     assert!(
         classes.contains("c0 [label=\"{One|at: \\{ x: int32 \\}\\ltags: readonly (int32 \\| string)[]\\l|pick: unknown\\l}"),
         "{classes}"
+    );
+}
+
+/// The files of the map as Markdown, one after another, each under its name.
+fn pages(map: &Map) -> String {
+    let files = map.to_markdown();
+    let pages = files
+        .iter()
+        .map(|(name, text)| format!("==> {name} <==\n{text}"));
+    pages.collect::<Vec<String>>().join("\n")
+}
+
+#[test]
+fn the_markdown_of_a_program_is_an_index_and_a_file_for_each_module() {
+    let map = program();
+    snapshot!("map.md", &pages(&map));
+    let files = map.to_markdown();
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "index.md",
+            "src/data.json.md",
+            "src/index.js.md",
+            "src/shapes.js.md",
+            "src/util.js.md"
+        ]
+    );
+    assert_eq!(
+        files[0].1,
+        "# Modules\n\n## Depth 0\n\n- [src/index.js](src/index.js.md)\n\n## Depth 1\n\n- [src/data.json](src/data.json.md)\n- [src/shapes.js](src/shapes.js.md)\n- [src/util.js](src/util.js.md)\n"
+    );
+    assert_eq!(
+        files[3].1,
+        "# src/shapes.js\n\n[All modules](../index.md). Depth 1. It has top-level effects.\n\nGlobals: Math, Object.\n\n## Exports\n\n| Name | Signature |\n| --- | --- |\n| Circle | Circle(radius: number): Circle |\n| moved | moved\\<T\\>(by: T): \\{ y: 0, x: T \\} |\n| origin | origin: \\{ x: 0, y: 0 \\} |\n\n## Imports\n\n- [src/util.js](../src/util.js.md)\n\n## Imported by\n\n- [src/index.js](../src/index.js.md)\n"
+    );
+    assert_eq!(
+        files[1].1,
+        "# src/data.json\n\n[All modules](../index.md). Depth 1. Pure: it only declares.\n\n## Exports\n\nNone.\n\n## Imports\n\nNone.\n\n## Imported by\n\n- [src/index.js](../src/index.js.md)\n"
+    );
+    assert_eq!(map.to_markdown(), files, "a second run writes the same");
+    assert_eq!(
+        Map::default().to_markdown(),
+        [("index.md".to_owned(), "# Modules\n".to_owned())]
+    );
+}
+
+#[test]
+fn modules_that_differ_only_by_directory_have_files_of_their_own() {
+    let util = "/** One or the other. */\nexport const pick = (first) => (first ? 1 : \"a|b\")\n";
+    let map = mapped(
+        &[
+            (
+                "index.js",
+                "import { pick as near } from \"./a/util.js\"\nimport { pick as far } from \"./b c/deep/util.js\"\n\n/** Both. */\nexport const both = [near(true), far(false)]\n",
+            ),
+            ("a/util.js", util),
+            ("b c/deep/util.js", "import { pick } from \"../../a/util.js\"\n\nexport { pick }\n"),
+        ],
+        &["index.js"],
+    );
+    snapshot!("directories.md", &pages(&map));
+    let files = map.to_markdown();
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "index.md",
+            "a/util.js.md",
+            "b c/deep/util.js.md",
+            "index.js.md"
+        ]
+    );
+    assert!(
+        files[0]
+            .1
+            .contains("- [b c/deep/util.js](b%20c/deep/util.js.md)\n"),
+        "{}",
+        files[0].1
+    );
+    assert!(
+        files[1].1.contains("## Imported by\n\n- [b c/deep/util.js](../b%20c/deep/util.js.md)\n- [index.js](../index.js.md)\n"),
+        "{}",
+        files[1].1
+    );
+    assert!(
+        files[2]
+            .1
+            .starts_with("# b c/deep/util.js\n\n[All modules](../../index.md). Depth 1."),
+        "{}",
+        files[2].1
+    );
+    assert!(
+        files[2]
+            .1
+            .contains("## Imports\n\n- [a/util.js](../../a/util.js.md)\n"),
+        "{}",
+        files[2].1
+    );
+    assert!(
+        files[3]
+            .1
+            .starts_with("# index.js\n\n[All modules](index.md). Depth 0."),
+        "{}",
+        files[3].1
+    );
+    assert!(
+        files[1].1.contains("\\|"),
+        "a `|` would end the cell: {}",
+        files[1].1
+    );
+    let odd = Map {
+        modules: vec![sjs_map::ModuleEntry {
+            path: "../up/./a_b/é.js".to_owned(),
+            pure: true,
+            exports: Vec::new(),
+            globals: Vec::new(),
+        }],
+        dependencies: vec![sjs_map::Dependency {
+            path: "../up/./a_b/é.js".to_owned(),
+            depth: 0,
+            imports: Vec::new(),
+        }],
+        ..Map::default()
+    };
+    let files = odd.to_markdown();
+    assert_eq!(
+        files[1].0, "up/a_b/é.js.md",
+        "nothing leads out of the output"
+    );
+    assert_eq!(
+        files[0].1,
+        "# Modules\n\n## Depth 0\n\n- [../up/./a\\_b/é.js](up/a_b/%C3%A9.js.md)\n"
+    );
+    assert!(
+        files[1].1.contains("[All modules](../../index.md)"),
+        "{}",
+        files[1].1
     );
 }

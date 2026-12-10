@@ -1,0 +1,103 @@
+==> index.md <==
+# Modules
+
+## Depth 0
+
+- [src/index.js](src/index.js.md)
+
+## Depth 1
+
+- [src/data.json](src/data.json.md)
+- [src/shapes.js](src/shapes.js.md)
+- [src/util.js](src/util.js.md)
+
+==> src/data.json.md <==
+# src/data.json
+
+[All modules](../index.md). Depth 1. Pure: it only declares.
+
+## Exports
+
+None.
+
+## Imports
+
+None.
+
+## Imported by
+
+- [src/index.js](../src/index.js.md)
+
+==> src/index.js.md <==
+# src/index.js
+
+[All modules](../index.md). Depth 0. It has top-level effects.
+
+Globals: console, fetch.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| area | area(radius: number): number |
+| isSmallArea | isSmallArea(radius: number): boolean |
+| start | start: \[\{ x: 0, y: 0 \}, unknown\] |
+
+## Imports
+
+- [src/data.json](../src/data.json.md)
+- [src/shapes.js](../src/shapes.js.md)
+- [src/util.js](../src/util.js.md)
+
+## Imported by
+
+None.
+
+==> src/shapes.js.md <==
+# src/shapes.js
+
+[All modules](../index.md). Depth 1. It has top-level effects.
+
+Globals: Math, Object.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| Circle | Circle(radius: number): Circle |
+| moved | moved\<T\>(by: T): \{ y: 0, x: T \} |
+| origin | origin: \{ x: 0, y: 0 \} |
+
+## Imports
+
+- [src/util.js](../src/util.js.md)
+
+## Imported by
+
+- [src/index.js](../src/index.js.md)
+
+==> src/util.js.md <==
+# src/util.js
+
+[All modules](../index.md). Depth 1. Pure: it only declares.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| MAX | MAX: 100 |
+| clamp | clamp(value: number): number |
+| corner | corner: \{ x: 1, y: 1 \} |
+| down | down: unknown |
+| isSmall | isSmall(value: number): boolean |
+| named | named: \{ name: "n", x: 1, y: 1 \} |
+| other | other: unknown |
+
+## Imports
+
+None.
+
+## Imported by
+
+- [src/index.js](../src/index.js.md)
+- [src/shapes.js](../src/shapes.js.md)

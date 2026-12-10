@@ -4851,7 +4851,25 @@ layer.
 **Tests.** Snapshot; Graphviz parse. Edge: a path needing quoting; an empty program.
 
 #### US-152 `sjs map --format md`
-§13.6 · After: US-150 · Size: S · M3
+§13.6 · After: US-150 · Size: S · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-map/src/markdown.rs` and `crates/sjs-cli/src/map.rs`:
+> `Map::to_markdown` gives the files by name, and `sjs map --format md` writes
+> them under `--out` (default `map/`): `index.md`, the modules listed by depth,
+> and a file for each module with its depth, whether it is pure, the globals it
+> names, a table of its exports (name, signature), and the lists of what it
+> imports and of what imports it, each a link.
+> **Decisions:** the file of a module is its path with `.md` after it, directories
+> kept (`src/a/util.js` is `src/a/util.js.md`), so two modules never share a file
+> and no module's file is `index.md`; names that would lead out of the output
+> (`..`, `.`) are dropped from it; links are relative to the file they are in and
+> percent-encoded; what Markdown would read as its own (`|`, `<`, `_`, `*`, and
+> the like) is escaped with a backslash in names, paths and signatures; findings
+> and the exit code are as for `--format json`.
+> **Limits:** a file of an earlier run whose module is gone is left where it is;
+> two modules whose paths differ only by a leading `..` would share a file.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (71289/71289), mutants 25 tested, 24 caught, 1 unviable, 0 missed.
 
 **Done when**
 - One Markdown file per module with an exports table (name, signature) and lists of

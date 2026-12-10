@@ -2,7 +2,8 @@
 //! roots, from the parser, the binder and inference, and nothing that runs.
 //! `--format json` writes it to `map.json` in `--out`, `--format dot` (US-151) the
 //! graphs of the dependencies and of the classes to `dependencies.dot` and
-//! `classes.dot`; the other formats have their own stories. What those passes find is printed as `sjs lint` prints it, and the
+//! `classes.dot`, `--format md` (US-152) a Markdown file for each module and an
+//! `index.md`; `--format html` has its own story. What those passes find is printed as `sjs lint` prints it, and the
 //! exit code says whether any of it is an error. The map is written either way: a
 //! program with a finding still has modules and dependencies to show.
 
@@ -14,6 +15,7 @@ use std::path::Path;
 use sjs_bind::{Content, Disk, ModuleGraph};
 use sjs_diag::ReportDocument;
 
+use crate::build::{put, From};
 use crate::exit::Outcome;
 use crate::lint::{printed, unloaded};
 use crate::options::{CommandOptions, MapFormat, Options};
@@ -26,25 +28,16 @@ pub(crate) fn run(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> io::Result<Outcome> {
-    let story = match options.specific {
-        CommandOptions::Map {
-            format: MapFormat::Json | MapFormat::Dot,
-        } => None,
-        CommandOptions::Map {
-            format: MapFormat::Md,
-        } => Some(("md", "US-152")),
-        _ => Some(("html", "US-153")),
-    };
-    let json = CommandOptions::Map {
-        format: MapFormat::Json,
-    };
-    if let Some((format, story)) = story {
+    let CommandOptions::Map {
+        format: format @ (MapFormat::Json | MapFormat::Dot | MapFormat::Md),
+    } = options.specific
+    else {
         writeln!(
             stderr,
-            "sjs map: --format {format} is not implemented yet (STORIES.md {story})"
+            "sjs map: --format html is not implemented yet (STORIES.md US-153)"
         )?;
         return Ok(Outcome::Internal);
-    }
+    };
     let base = fs::canonicalize(cwd).unwrap_or(cwd.to_path_buf());
     let (graph, mut diagnostics) =
         ModuleGraph::load(&Disk, &base, &options.entries).map_err(|failed| unloaded(&failed))?;
@@ -90,17 +83,16 @@ pub(crate) fn run(
     }
     let map = sjs_map::map_of(&graph, &links, &options.entries);
     let out = options.out.clone().unwrap_or(base.join("map"));
-    let written = if options.specific == json {
-        vec![("map.json", map.to_json())]
-    } else {
-        vec![
-            ("dependencies.dot", map.dependencies_dot()),
-            ("classes.dot", map.classes_dot()),
-        ]
+    let written = match format {
+        MapFormat::Json => vec![(String::from("map.json"), map.to_json())],
+        MapFormat::Dot => vec![
+            (String::from("dependencies.dot"), map.dependencies_dot()),
+            (String::from("classes.dot"), map.classes_dot()),
+        ],
+        _ => map.to_markdown(),
     };
-    fs::create_dir_all(&out)?;
     for (name, text) in written {
-        fs::write(out.join(name), text)?;
+        put(&out.join(name), &From::Text(&text))?;
     }
     let document = ReportDocument {
         diagnostics: diagnostics.into_iter().collect(),

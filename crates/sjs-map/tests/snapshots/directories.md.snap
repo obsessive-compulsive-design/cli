@@ -1,0 +1,70 @@
+==> index.md <==
+# Modules
+
+## Depth 0
+
+- [index.js](index.js.md)
+
+## Depth 1
+
+- [a/util.js](a/util.js.md)
+- [b c/deep/util.js](b%20c/deep/util.js.md)
+
+==> a/util.js.md <==
+# a/util.js
+
+[All modules](../index.md). Depth 1. Pure: it only declares.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| pick | pick(first: boolean): int32 \| string |
+
+## Imports
+
+None.
+
+## Imported by
+
+- [b c/deep/util.js](../b%20c/deep/util.js.md)
+- [index.js](../index.js.md)
+
+==> b c/deep/util.js.md <==
+# b c/deep/util.js
+
+[All modules](../../index.md). Depth 1. Pure: it only declares.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| pick | pick(first: boolean): int32 \| string |
+
+## Imports
+
+- [a/util.js](../../a/util.js.md)
+
+## Imported by
+
+- [index.js](../../index.js.md)
+
+==> index.js.md <==
+# index.js
+
+[All modules](index.md). Depth 0. It has top-level effects.
+
+## Exports
+
+| Name | Signature |
+| --- | --- |
+| both | both: \[int32 \| string, int32 \| string\] |
+
+## Imports
+
+- [a/util.js](a/util.js.md)
+- [b c/deep/util.js](b%20c/deep/util.js.md)
+
+## Imported by
+
+None.

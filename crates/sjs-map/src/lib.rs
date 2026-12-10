@@ -7,6 +7,8 @@
 //! US-151 gives the dependencies and the classes for Graphviz
 //! ([`Map::dependencies_dot`], [`Map::classes_dot`]).
 //!
+//! US-152 gives it as Markdown, a file a module and an index ([`Map::to_markdown`]).
+//!
 //! The layers:
 //!
 //! 1. the modules: each file with its exports and their signatures, whether it is
@@ -19,6 +21,7 @@
 
 mod dot;
 mod json;
+mod markdown;
 mod model;
 
 pub use json::MAP_VERSION;
