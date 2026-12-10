@@ -3,7 +3,9 @@
 use sjs_bind::bind;
 use sjs_diag::SourceFile;
 use sjs_infer::{infer_bindings, Facts};
-use sjs_lint::{check_docs, exports_of, read_doc, resolve, unclosed_examples, Exports, Known};
+use sjs_lint::{
+    check_docs, documentation, exports_of, read_doc, resolve, unclosed_examples, Exports, Known,
+};
 use sjs_syntax::{parse, TriviaKind};
 use sjs_types::Types;
 use std::collections::BTreeMap;
@@ -703,5 +705,74 @@ fn a_bare_return_gives_no_value() {
     assert_eq!(
         found("/** A. */\nclass A {\n  /**\n   * B.\n   *\n   * @returns R.\n   */\n  b() {\n    return\n  }\n  /**\n   * C.\n   *\n   * @returns R.\n   */\n  c() {\n    return 1\n  }\n}\n"),
         ["E402 @6:6 @returns"]
+    );
+}
+
+/// US-154: what documentation reads of a module.
+#[test]
+fn the_documentation_of_a_module_is_its_comment_and_its_documented_declarations() {
+    let text = "/**\n * The module.\n *\n * More of it.\n */\n\n/** A floating one. */\n\n/** One. */\nexport const ONE = 1\n\n/** Hidden. */\nconst helper = () => ONE\n\nconst bare = 2\n\n/**\n * A class.\n */\nexport class Thing {\n  /** A method. */\n  go() {\n    /** Inside. */\n    const inner = 1\n    return inner\n  }\n}\n\n/** Listed. */\nconst listed = helper() + bare\n\n/** Floats lower down. */\n\nexport { listed as shown }\nexport { other } from \"./other.js\"\n";
+    let source = source("entry.js", text);
+    let (tree, _) = parse(&source);
+    let read = documentation(&source, &tree);
+    let module = read.module.expect("the comment of the module");
+    assert_eq!(
+        (module.summary.as_str(), module.description.as_str()),
+        ("The module.", "More of it.")
+    );
+    let declared: Vec<(&str, bool, &str)> = read
+        .declared
+        .iter()
+        .map(|d| (d.name.as_str(), d.exported, d.doc.summary.as_str()))
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            ("ONE", true, "One."),
+            ("helper", false, "Hidden."),
+            ("Thing", true, "A class."),
+            ("listed", true, "Listed."),
+        ],
+        "a method and what is inside a function are no declarations of the module"
+    );
+    let exports: Vec<(&str, Option<&str>)> = read
+        .exports
+        .iter()
+        .map(|(outer, inner)| (outer.as_str(), inner.as_deref()))
+        .collect();
+    assert_eq!(
+        exports,
+        [
+            ("shown", Some("listed")),
+            ("other", None),
+            ("ONE", Some("ONE")),
+            ("Thing", Some("Thing")),
+        ]
+    );
+
+    let only = "/** One. */\nexport const ONE = 1\n\n/** Floats. */\n\n/** Two. */\nexport const TWO = 2\n";
+    let source = self::source("entry.js", only);
+    let (tree, _) = parse(&source);
+    let read = documentation(&source, &tree);
+    assert_eq!(
+        read.module, None,
+        "a comment above a declaration is its own, and one lower down is no module's"
+    );
+    assert_eq!(read.declared.len(), 2);
+
+    let two = "/** The module. */\n/** One. */\nexport const ONE = 1\n";
+    let source = self::source("entry.js", two);
+    let (tree, _) = parse(&source);
+    let read = documentation(&source, &tree);
+    assert_eq!(
+        read.module.map(|doc| doc.summary),
+        Some("The module.".to_owned())
+    );
+
+    let empty = self::source("entry.js", "");
+    let (tree, _) = parse(&empty);
+    assert_eq!(
+        documentation(&empty, &tree),
+        sjs_lint::Documentation::default()
     );
 }

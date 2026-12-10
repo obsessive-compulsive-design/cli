@@ -1,0 +1,227 @@
+==> index.md <==
+# Documentation
+
+## Depth 0
+
+### [src/index.js](src/index.js.md)
+
+Areas of shapes.
+
+- `area`: The area of a circle of a radius, clamped.
+- `bare`
+- `oldArea`: The area the old way.
+- `twice`: Twice the area.
+
+## Depth 1
+
+### [src/data.json](src/data.json.md)
+
+### [src/shapes/circle.js](src/shapes/circle.js.md)
+
+- `Circle`: A circle.
+
+### [src/util.js](src/util.js.md)
+
+- `clamp`: A number no more than the most.
+- `oldClamp` (deprecated): The old way to clamp.
+
+==> src/data.json.md <==
+# src/data.json
+
+[Index](../index.md). Depth 1.
+
+## Exports
+
+None.
+
+## Imports
+
+None.
+
+## Imported by
+
+- [src/index.js](../src/index.js.md)
+
+==> src/index.js.md <==
+# src/index.js
+
+[Index](../index.md). Depth 0.
+
+Areas of shapes.
+
+Everything here is in square units.
+
+## Exports
+
+### `area`
+
+```text
+area(radius: int32): number
+```
+
+The area of a circle of a radius, clamped.
+
+The radius is clamped first, so the area is never more than that of the largest circle.
+
+**Parameters**
+
+- `radius`: The radius.
+
+**Returns** The area.
+
+**Throws**
+
+- `RangeError`: When the radius is negative.
+
+**See**
+
+- [`./util.js#clamp`](../src/util.js.md)
+- `./missing.js#nothing`
+
+**Since** 1.2
+
+**Example** (passed)
+
+```js
+expect(area(0)).toBe(0)
+```
+
+**Example** (failed)
+
+```js
+expect(area(1)).toBe(3)
+```
+
+```text
+expected 3.141592653589793 to be 3
+  at src/index.js:28
+```
+
+**Example** (not run)
+
+````js
+const fence = "a ``` b"
+expect(fence.length).toBe(7)
+````
+
+### `bare`
+
+```text
+bare: number
+```
+
+### `oldArea`
+
+```text
+oldArea(radius: int32): number
+```
+
+The area the old way.
+
+### `twice`
+
+```text
+twice(radius: int32): number
+```
+
+Twice the area.
+
+## Imports
+
+- [src/data.json](../src/data.json.md)
+- [src/shapes/circle.js](../src/shapes/circle.js.md)
+- [src/util.js](../src/util.js.md)
+
+## Imported by
+
+None.
+
+<details>
+<summary>Internal</summary>
+
+### `double`
+
+Doubles: a helper nobody outside sees.
+
+</details>
+
+==> src/shapes/circle.js.md <==
+# src/shapes/circle.js
+
+[Index](../../index.md). Depth 1.
+
+## Exports
+
+### `Circle`
+
+```text
+Circle(radius: int32): Circle
+```
+
+A circle.
+
+**Fields**
+
+- `radius`: How far its edge is from its middle.
+
+## Imports
+
+None.
+
+## Imported by
+
+- [src/index.js](../../src/index.js.md)
+
+==> src/util.js.md <==
+# src/util.js
+
+[Index](../index.md). Depth 1.
+
+## Exports
+
+### `clamp`
+
+```text
+clamp(value: int32): int32
+```
+
+A number no more than the most.
+
+**Parameters**
+
+- `value`: The number.
+
+**Returns** The number, or the most.
+
+### `oldClamp`
+
+```text
+oldClamp(value: int32): int32
+```
+
+> **Deprecated.** Use `clamp`.
+
+The old way to clamp.
+
+**Parameters**
+
+- `value`: The number.
+
+**Returns** The number, or the most.
+
+## Imports
+
+None.
+
+## Imported by
+
+- [src/index.js](../src/index.js.md)
+
+<details>
+<summary>Internal</summary>
+
+### `MAX`
+
+The most a side may be.
+
+</details>

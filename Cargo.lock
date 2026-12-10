@@ -28,6 +28,7 @@ dependencies = [
  "sjs-bind",
  "sjs-check",
  "sjs-diag",
+ "sjs-docs",
  "sjs-format",
  "sjs-infer",
  "sjs-lint",
@@ -44,6 +45,12 @@ version = "0.1.0"
 [[package]]
 name = "sjs-docs"
 version = "0.1.0"
+dependencies = [
+ "sjs-bind",
+ "sjs-lint",
+ "sjs-map",
+ "sjs-testkit",
+]
 
 [[package]]
 name = "sjs-format"

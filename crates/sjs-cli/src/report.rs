@@ -135,8 +135,22 @@ pub fn built_program(
     roots: &[PathBuf],
     ci: bool,
 ) -> Result<Built, LoadError> {
-    let (graph, mut diagnostics) = ModuleGraph::load(host, base, roots)?;
-    diagnostics.extend(check_loaded(host, base, roots, &graph));
+    let (graph, diagnostics) = ModuleGraph::load(host, base, roots)?;
+    Ok(built_loaded(host, base, roots, ci, &graph, diagnostics))
+}
+
+/// [`built_program`] of a program that is loaded already, with what loading it
+/// found.
+#[must_use]
+pub fn built_loaded(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    ci: bool,
+    graph: &ModuleGraph,
+    mut diagnostics: Diagnostics,
+) -> Built {
+    diagnostics.extend(check_loaded(host, base, roots, graph));
     let scripts = graph.modules().filter_map(|module| match &module.content {
         Content::Script { source, .. } => Some((module, source)),
         _ => None,
@@ -153,7 +167,7 @@ pub fn built_program(
     // import has the type of what it names.
     let (links, _) = graph.link();
     let mut types = sjs_types::Types::new();
-    let inferred = sjs_infer::infer_program(&graph, &links, &mut types);
+    let inferred = sjs_infer::infer_program(graph, &links, &mut types);
     let facts = scripts.iter().filter_map(|(module, _)| {
         let known = inferred.get(&module.path)?;
         Some((module.name.clone(), known.facts.clone()))
@@ -166,7 +180,7 @@ pub fn built_program(
         _ => None,
     });
     diagnostics.extend(invalid);
-    let document = sjs_infer::types_document(&graph, &links, &inferred, &mut types);
+    let document = sjs_infer::types_document(graph, &links, &inferred, &mut types);
     let mut modules = Vec::new();
     for (module, source) in &scripts {
         let (tree, _) = sjs_syntax::parse(source);
@@ -206,10 +220,10 @@ pub fn built_program(
     let placed = graph
         .modules()
         .map(|module| (module.path.clone(), module.name.clone()));
-    Ok(Built {
+    Built {
         document: report,
         files,
         types: document.to_json(),
         modules: placed.collect(),
-    })
+    }
 }

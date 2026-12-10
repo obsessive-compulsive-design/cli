@@ -373,6 +373,65 @@ pub fn exports_of(source: &SourceFile, tree: &SyntaxTree) -> Exports {
     exports
 }
 
+/// A declaration at the top of a module that has a doc comment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// Its name in the module.
+    pub name: String,
+    /// Whether the module exports it.
+    pub exported: bool,
+    /// Its comment.
+    pub doc: Doc,
+}
+
+/// The doc comments of a module, as documentation reads them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Documentation {
+    /// The comment of the module: one at the top of the file that is above no
+    /// declaration.
+    pub module: Option<Doc>,
+    /// The documented declarations at the top of the module, in order.
+    pub declared: Vec<Declared>,
+    /// What the module exports: each name, with the name it has in the module when
+    /// it is declared there.
+    pub exports: Vec<(String, Option<String>)>,
+}
+
+/// Reads the doc comments of a module for its documentation.
+#[must_use]
+pub fn documentation(source: &SourceFile, tree: &SyntaxTree) -> Documentation {
+    let module = Module::read(source, tree);
+    // The comments before the first token come first among the comments.
+    let first = tree.tokens().first();
+    let leading = first.map_or(0, |token| {
+        let comments = token.leading.iter();
+        comments
+            .filter(|trivia| matches!(trivia.kind, TriviaKind::DocComment { .. }))
+            .count()
+    });
+    let mut above = module.docs.iter().take(leading);
+    let comment = above.find(|(_, documented)| documented.is_none());
+    let mut top = BTreeSet::new();
+    for statement in nodes(tree.root()) {
+        top.insert(statement.span().byte_start);
+        top.extend(nodes(statement).next().map(|inner| inner.span().byte_start));
+    }
+    let declared = module.docs.iter().filter_map(|(doc, documented)| {
+        let documented = documented.as_ref()?;
+        let at = documented.declaration.span().byte_start;
+        top.contains(&at).then(|| Declared {
+            name: module.text(&documented.name).to_owned(),
+            exported: documented.exported,
+            doc: doc.clone(),
+        })
+    });
+    Documentation {
+        module: comment.map(|(doc, _)| doc.clone()),
+        declared: declared.collect(),
+        exports: module.exported.clone(),
+    }
+}
+
 /// E403 for each doc comment that ends inside a fenced block: an example in which
 /// `*/` ended the comment. At the `*/`.
 #[must_use]

@@ -4914,7 +4914,38 @@ layer.
 failure (a generated program); names are HTML-escaped.
 
 #### US-154 `sjs docs --format md`
-§13.7 · After: US-133, US-147, US-150 · Size: M · M3
+§13.7 · After: US-133, US-147, US-150 · Size: M · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-docs` (`model.rs`, `markdown.rs`),
+> `crates/sjs-cli/src/docs.rs` and `sjs_lint::documentation`: `docs_of(graph,
+> links, roots)` reads the documentation of a program (each module of the map
+> with the comment of the module, its exports with their inferred signatures and
+> what their comments say, its documented declarations that are not exported),
+> `Docs::to_markdown` writes it, and `sjs docs --format md` puts it under `--out`
+> (default `docs/`): `index.md`, the modules by depth with the summary of every
+> export, and a file for each module with the module comment, each export
+> (signature, deprecation, prose, parameters, returns, throws, fields, see,
+> since, examples with their status), imports and importers, and the internal
+> declarations in a `<details>` block.
+> **Decisions:** the program is checked as `sjs lint` checks it, the findings
+> printed as it prints them, and the exit code is theirs; the documentation is
+> written either way; a signature is the one of the map, which is that of
+> `types.json`; files are named as those of `sjs map --format md` are; prose is
+> written as the comment has it (a doc comment is Markdown); code is fenced by one
+> backtick more than the longest run in it; the comment of a module is a doc
+> comment before the first token that is above no declaration; an export under
+> another name (`export { a as b }`) has the comment of what it names; `@see` is a
+> link when its module is documented; a deprecated export is marked in the index
+> and on its page. `built_program` was split so a loaded program is checked
+> without loading it twice (`built_loaded`).
+> **Limits:** US-147 (examples as tests) and the test runner are not delivered,
+> so nothing runs an example: `sjs docs` shows every example as `not run`.
+> `Example::status` is there for the runner to set, and `passed` and `failed`
+> with its failure are rendered and tested on a `Docs` whose statuses a test set.
+> An internal declaration has no signature (the map has those of exports only).
+> `--format html` exits 70 naming US-155.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (72549/72549), mutants 53 tested, 49 caught, 4 unviable, 0 missed.
 
 **Done when**
 - One file per module plus `index.md`: module comment, each export with its signature

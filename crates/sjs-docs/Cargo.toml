@@ -6,5 +6,13 @@ license.workspace = true
 publish.workspace = true
 description = "Reference documentation (sjs docs)."
 
+[dependencies]
+sjs-bind = { path = "../sjs-bind" }
+sjs-lint = { path = "../sjs-lint" }
+sjs-map = { path = "../sjs-map" }
+
+[dev-dependencies]
+sjs-testkit = { path = "../sjs-testkit" }
+
 [lints]
 workspace = true

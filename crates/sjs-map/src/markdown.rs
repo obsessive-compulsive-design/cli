@@ -33,8 +33,15 @@ fn names(path: &str) -> Vec<&str> {
 }
 
 /// The file of a module among the files: its path, and `.md`.
-fn file_of(path: &str) -> String {
+#[must_use]
+pub fn file_of(path: &str) -> String {
     format!("{}.md", names(path).join("/"))
+}
+
+/// How many directories down the file of a module is among the files.
+#[must_use]
+pub fn depth_of(path: &str) -> usize {
+    names(path).len().saturating_sub(1)
 }
 
 /// A name of a path as a link holds it: every byte but a letter, a digit and
@@ -51,7 +58,8 @@ fn encoded(name: &str) -> String {
 }
 
 /// A link to the file of the module at `to`, from a file `depth` directories down.
-fn link(to: &str, depth: usize) -> String {
+#[must_use]
+pub fn link(to: &str, depth: usize) -> String {
     let parts: Vec<String> = names(to).into_iter().map(encoded).collect();
     let up = "../".repeat(depth);
     format!("[{}]({up}{}.md)", shown(to), parts.join("/"))
@@ -82,7 +90,7 @@ impl Map {
         }
         let mut files = vec![(String::from(INDEX), index.concat())];
         for (module, wired) in self.modules.iter().zip(&self.dependencies) {
-            let depth = names(&module.path).len().saturating_sub(1);
+            let depth = depth_of(&module.path);
             let effects = if module.pure {
                 "Pure: it only declares."
             } else {

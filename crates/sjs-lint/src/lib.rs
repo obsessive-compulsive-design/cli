@@ -10,7 +10,8 @@ mod signatures;
 mod structure;
 
 pub use docs::{
-    check_docs, exports_of, read_doc, resolve, unclosed_examples, Doc, Exports, Known, Tag, TAGS,
+    check_docs, documentation, exports_of, read_doc, resolve, unclosed_examples, Declared, Doc,
+    Documentation, Exports, Known, Tag, TAGS,
 };
 pub use limits::{
     check_limits, class_members, complexity, file_lines, function_lines, nesting_depth,

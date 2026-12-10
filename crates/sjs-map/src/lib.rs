@@ -28,4 +28,5 @@ mod markdown;
 mod model;
 
 pub use json::MAP_VERSION;
+pub use markdown::{depth_of as page_depth, file_of as page_file, link as page_link};
 pub use model::{map_of, ClassEntry, Dependency, Export, Map, Member, ModuleEntry, Reach, Shape};
