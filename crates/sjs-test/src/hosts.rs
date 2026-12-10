@@ -84,7 +84,11 @@ pub fn run_host(
     let mut command = Command::new(&runtime.path);
     match runtime.kind {
         Kind::Node => &mut command,
-        Kind::Bun => command.arg("run"),
+        // Bun keeps what it transpiles, and `bun test` would then be given a test
+        // file without the globals of its own runner: nothing is kept of this run.
+        Kind::Bun => command
+            .env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", "0")
+            .arg("run"),
         Kind::Deno => {
             let allowed = format!("--allow-read={},{}", dir.display(), root.display());
             command.args(["run", "--no-prompt", "--no-config", "--no-lock", &allowed])

@@ -130,6 +130,22 @@ jobs:
             echo "No Rust files changed; nothing to mutate."
           fi
 
+  portability:
+    name: portability (sjs test, Jest, Vitest and Bun agree)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: cargo build -p sjs-cli
+      # US-149, SPEC.md §11.3: the test files of `runtime/` and of the conformance suite
+      # give the same pass/fail set under the four. Jest and Vitest are installed into a
+      # temporary directory for the run: the project has no dependency on them.
+      - run: node scripts/portability.mjs
+
   fuzz:
     name: fuzz (60 s per target)
     runs-on: ubuntu-latest

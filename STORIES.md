@@ -5490,7 +5490,42 @@ program is checked as one); `--ci` with no skips and no `.only` is a no-op; `--r
 bogus` is a usage error.
 
 #### US-149 Portability proof
-§11.3 · After: US-148 · Size: S · M4
+§11.3 · After: US-148 · Size: S · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `scripts/portability.mjs` (the local script), a `portability` job
+> in `.github/workflows/ci.yml` that runs it, and `tests/portability/fails.test.js`
+> (the test that fails on purpose). The script copies `runtime/` and the
+> conformance suite to a temporary directory, runs the test files under
+> `sjs test` (a file at a time, `--no-coverage --reporter json`), Jest
+> (`--experimental-vm-modules`), Vitest (`--globals`) and `bun test`, and
+> compares what each test did. Here the four agree: 24 test files, 56 results.
+> **Decisions:** (1) the set compared is of passes and failures, and of files
+> that could not be loaded; a skipped test is in no set, as the runners do not
+> agree on which skipped tests to tell (Bun tells none of a file that has an
+> `only`); a file with no test adds nothing under any runner, where Jest and
+> Vitest would otherwise call it a failure and `sjs test` a pass; (2) of the
+> conformance suite, a test file with an `// expect: E` line is a program the
+> checker rejects and is not run, and one whose program `sjs test` rejects (3
+> files that belong to a rejected directory fixture) is set aside and given to
+> no runner: the proof is of programs that pass the checker; (3) the test that
+> fails on purpose must fail under each runner, and the comparison is checked
+> against a copy of each runner's results in which it passes, which it must see
+> as two differences; (4) Jest and Vitest are installed into a temporary
+> directory for the run (`--tools` names one that has them): the project has no
+> dependency on them, and nothing is written in the repository.
+> **Found on the way:** Bun keeps what it transpiles, by content, and a test
+> file first loaded by `bun run` (as the Bun host of US-143 loads it) was then
+> given to `bun test` without the globals of Bun's runner (`describe is not
+> defined`). The Bun host is now run with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`,
+> and so is `bun test` in the script.
+> **Limits:** the script needs `node`, `bun`, a built `sjs` and the npm registry.
+> It is not run by `cargo test`: the CI job is its test. The CI job has not run
+> yet anywhere but as its commands here.
+> Verified: the script exits 0 here with Jest 30.5.2, Vitest 5.1.2, Bun 1.4.5 and
+> `sjs test` on Node 26.15.0, from a `--tools` directory and from a fresh
+> install; fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (75894/75894); the one Rust change is an environment variable on a command,
+> which gave `cargo mutants` nothing to mutate.
 
 **Done when**
 - CI runs `runtime/*.test.js` and every `tests/conformance/**/*.test.js` under `sjs
