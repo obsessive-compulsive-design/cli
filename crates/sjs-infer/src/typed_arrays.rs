@@ -9,7 +9,7 @@ use crate::classes::UNKNOWN_BASE;
 use crate::expressions::{ClassFacts, Facts};
 use crate::platform::{add_platform, platform_classes};
 use sjs_types::{ClassId, Function, Param, Type, TypeId, Types};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// The first class id of the ambient library: the ids from here on are its own.
 pub(crate) const AMBIENT_CLASSES: u32 = 0xFFFF_FE00;
@@ -156,9 +156,76 @@ impl Shape<'_> {
     }
 }
 
-/// Tells `facts` the classes of the ambient library that have a type: the typed
-/// arrays, `ArrayBuffer` and `DataView`.
-pub(crate) fn add_ambient_classes(facts: &mut Facts, types: &mut Types) {
+/// How the classes of the ambient library came to be told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// The interner had their types already: what is known of them was copied.
+    Held,
+    /// The interner was the beginning of the one they were built in, as a new
+    /// one is: it was made that one, and what is known of them was copied.
+    Taken,
+    /// The interner had gone its own way: they were built in it anew.
+    Built,
+}
+
+/// The classes of the ambient library as they are told to an interner that holds
+/// nothing but the primitives: built once, as the tables they are read from are
+/// the same for every file.
+fn ambient() -> &'static (Types, Facts) {
+    static AMBIENT: OnceLock<(Types, Facts)> = OnceLock::new();
+    AMBIENT.get_or_init(|| {
+        let (mut types, mut facts) = (Types::new(), Facts::default());
+        build_ambient_classes(&mut facts, &mut types);
+        (types, facts)
+    })
+}
+
+/// Tells `facts` the classes of the ambient library that have a type. They are
+/// not built again where the types they are of have the ids they were built
+/// with: in an interner that holds them already, and in one that has interned
+/// nothing they did not intern first, which a new one has.
+pub(crate) fn add_ambient_classes(facts: &mut Facts, types: &mut Types) -> Told {
+    let (built_in, known) = ambient();
+    let told = if types.begins_with(built_in) {
+        Told::Held
+    } else if built_in.begins_with(types) {
+        types.clone_from(built_in);
+        Told::Taken
+    } else {
+        build_ambient_classes(facts, types);
+        return Told::Built;
+    };
+    let class_names = known.class_names.iter();
+    facts
+        .class_names
+        .extend(class_names.map(|(class, name)| (*class, name.clone())));
+    let fields = known.fields.iter();
+    facts
+        .fields
+        .extend(fields.map(|(class, fields)| (*class, Arc::clone(fields))));
+    let methods = known.methods.iter();
+    facts
+        .methods
+        .extend(methods.map(|(class, methods)| (*class, Arc::clone(methods))));
+    let classes = known.classes.iter();
+    facts
+        .classes
+        .extend(classes.map(|(class, own)| (*class, Arc::clone(own))));
+    let superclass = known.superclass.iter();
+    facts
+        .superclass
+        .extend(superclass.map(|(class, base)| (*class, *base)));
+    let globals = known.globals.iter();
+    facts
+        .globals
+        .extend(globals.map(|(name, ty)| (name.clone(), *ty)));
+    told
+}
+
+/// Builds the classes of the ambient library that have a type in `types`, and tells
+/// them to `facts`: the named classes, those of the platform, the typed arrays,
+/// `ArrayBuffer` and `DataView`.
+fn build_ambient_classes(facts: &mut Facts, types: &mut Types) {
     add_named_classes(facts, types);
     add_platform(facts, types);
     let arrays = TYPED_ARRAYS.iter().map(|(array, _)| *array);
@@ -282,9 +349,14 @@ fn typed_array(shape: &mut Shape<'_>, element: TypeId, buffer: TypeId) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ambient_class, is_ambient, AMBIENT_CLASSES, BUFFERS, TYPED_ARRAYS};
+    use super::{
+        add_ambient_classes, ambient_class, build_ambient_classes, is_ambient, Told,
+        AMBIENT_CLASSES, BUFFERS, TYPED_ARRAYS,
+    };
     use crate::ambient::{intl, NAMED};
+    use crate::expressions::Facts;
     use crate::platform::platform_classes;
+    use sjs_types::{ClassId, Type, TypeId, Types};
 
     #[test]
     fn every_class_of_the_ambient_library_has_an_id_of_its_own() {
@@ -316,5 +388,119 @@ mod tests {
             None,
             "the functions of `Intl` are no class"
         );
+    }
+
+    /// The classes built in `types`, the way they were before they were kept.
+    fn built(types: &mut Types) -> Facts {
+        let mut facts = Facts::default();
+        build_ambient_classes(&mut facts, types);
+        facts
+    }
+
+    #[test]
+    fn a_new_interner_is_given_the_classes_as_building_them_gives_them() {
+        let mut slow = Types::new();
+        let expected = built(&mut slow);
+        let mut types = Types::new();
+        let mut facts = Facts::default();
+        assert_eq!(add_ambient_classes(&mut facts, &mut types), Told::Taken);
+        assert_eq!(format!("{facts:?}"), format!("{expected:?}"));
+        assert_eq!(types.count(), slow.count());
+        assert!(types.begins_with(&slow) && slow.begins_with(&types));
+        assert!(
+            types.count() > Types::new().count() + 100,
+            "the classes have types"
+        );
+        assert!(facts.classes.contains_key(&ClassId(AMBIENT_CLASSES)));
+        assert!(facts.globals.contains_key("fetch") && !facts.superclass.is_empty());
+        // The ids are the interner's own: what was copied can be looked up in it.
+        for ty in facts.globals.values() {
+            let again = types.get(*ty).clone();
+            assert_eq!(types.intern(again), *ty);
+        }
+    }
+
+    #[test]
+    fn an_interner_that_holds_the_classes_is_told_them_again_without_a_new_type() {
+        let mut types = Types::new();
+        let mut first = Facts::default();
+        add_ambient_classes(&mut first, &mut types);
+        let own = types.intern(Type::Array {
+            element: TypeId::STRING,
+            mutated: true,
+        });
+        let count = types.count();
+        let mut second = Facts::default();
+        second.class_names.insert(ClassId(0), "Mine".to_owned());
+        second.globals.insert("mine".to_owned(), own);
+        assert_eq!(add_ambient_classes(&mut second, &mut types), Told::Held);
+        assert_eq!(types.count(), count, "nothing is interned again");
+        assert_eq!(
+            second.class_names.get(&ClassId(0)).map(String::as_str),
+            Some("Mine")
+        );
+        assert_eq!(
+            second.globals.get("mine"),
+            Some(&own),
+            "what was known is kept"
+        );
+        assert_eq!(second.class_names.len(), first.class_names.len() + 1);
+        assert_eq!(second.globals.len(), first.globals.len() + 1);
+        assert_eq!(
+            format!("{:?}", second.classes),
+            format!("{:?}", first.classes)
+        );
+        assert_eq!(
+            format!("{:?}", second.fields),
+            format!("{:?}", first.fields)
+        );
+        assert_eq!(
+            format!("{:?}", second.methods),
+            format!("{:?}", first.methods)
+        );
+        assert_eq!(
+            format!("{:?}", second.superclass),
+            format!("{:?}", first.superclass)
+        );
+    }
+
+    #[test]
+    fn an_interner_that_went_its_own_way_has_the_classes_built_in_it() {
+        let mut types = Types::new();
+        let own = types.intern(Type::Array {
+            element: TypeId::STRING,
+            mutated: true,
+        });
+        let mut expected_in = types.clone();
+        let expected = built(&mut expected_in);
+        let mut facts = Facts::default();
+        assert_eq!(add_ambient_classes(&mut facts, &mut types), Told::Built);
+        assert_eq!(format!("{facts:?}"), format!("{expected:?}"));
+        assert!(types.begins_with(&expected_in) && expected_in.begins_with(&types));
+        assert_eq!(
+            types.intern(Type::Array {
+                element: TypeId::STRING,
+                mutated: true
+            }),
+            own
+        );
+        let mut fresh = Types::new();
+        let taken = {
+            let mut facts = Facts::default();
+            add_ambient_classes(&mut facts, &mut fresh);
+            facts
+        };
+        assert_ne!(
+            format!("{:?}", facts.globals),
+            format!("{:?}", taken.globals),
+            "its ids are its own, not those the classes were first built with"
+        );
+        let mut again = Facts::default();
+        assert_eq!(
+            add_ambient_classes(&mut again, &mut types),
+            Told::Built,
+            "and are built in it each time"
+        );
+        assert_eq!(format!("{again:?}"), format!("{facts:?}"));
     }
 }

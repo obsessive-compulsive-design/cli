@@ -1,2 +1,2 @@
-corpus 35662
-generated 23812
+corpus 86162
+generated 24262

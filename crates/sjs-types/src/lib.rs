@@ -225,6 +225,14 @@ impl Types {
         self.types.len()
     }
 
+    /// Whether this interner begins as `other` does: every type of `other` is a type
+    /// of this one, under the same id. What was worked out with `other` then holds
+    /// of this one as it stands.
+    #[must_use]
+    pub fn begins_with(&self, other: &Self) -> bool {
+        self.types.starts_with(&other.types)
+    }
+
     /// The id of every interned type, in the order they were interned.
     pub fn ids(&self) -> impl Iterator<Item = TypeId> {
         (0..self.types.len()).map(|at| TypeId(u32::try_from(at).unwrap_or(u32::MAX)))

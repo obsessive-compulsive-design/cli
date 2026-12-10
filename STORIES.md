@@ -5552,6 +5552,12 @@ included to prove the comparison detects divergence.
 > (`Narrowing::new`, `Typer::new`, cloned maps) with no one place to fix. That
 > work is not this story's; US-161 (summaries by content) is where the rounds
 > stop repeating.
+> **Since (2026-12-10):** the classes of the ambient library are built once and
+> kept (`add_ambient_classes` in `crates/sjs-infer/src/typed_arrays.rs`), not
+> once for every file inferred on its own: the corpus is at 86 162 lines a
+> second, from 35 662. The generated program is as it was (24 262): it built
+> them once already. Both are still under the floor; what is left of the corpus
+> is the matcher module, a program like the generated one.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

@@ -706,3 +706,39 @@ fn numbers_and_integers_are_values() {
         }
     }
 }
+
+#[test]
+fn an_interner_begins_with_another_when_it_holds_its_types_under_its_ids() {
+    let fresh = sjs_types::Types::new();
+    let mut grown = sjs_types::Types::new();
+    assert!(
+        grown.begins_with(&fresh) && fresh.begins_with(&grown),
+        "two new ones are one"
+    );
+    let strings = grown.intern(sjs_types::Type::Array {
+        element: sjs_types::TypeId::STRING,
+        mutated: true,
+    });
+    assert!(
+        grown.begins_with(&fresh),
+        "what was interned comes after the primitives"
+    );
+    assert!(!fresh.begins_with(&grown), "a new one does not hold it");
+    let mut other = sjs_types::Types::new();
+    let numbers = other.intern(sjs_types::Type::Array {
+        element: sjs_types::TypeId::NUMBER,
+        mutated: true,
+    });
+    assert_eq!(strings, numbers, "the same id for another type");
+    assert!(!grown.begins_with(&other) && !other.begins_with(&grown));
+    other.intern(sjs_types::Type::Array {
+        element: sjs_types::TypeId::STRING,
+        mutated: true,
+    });
+    assert!(
+        !other.begins_with(&grown),
+        "the same types in another order are other ids"
+    );
+    let copy = grown.clone();
+    assert!(copy.begins_with(&grown) && grown.begins_with(&copy));
+}
