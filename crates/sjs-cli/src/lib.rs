@@ -12,6 +12,7 @@ mod exit;
 mod format;
 mod options;
 pub mod pipeline;
+pub mod report;
 
 use std::ffi::OsString;
 use std::io::{self, Write};

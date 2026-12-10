@@ -1,0 +1,15 @@
+a.js:2:19: S002 semicolon: a semicolon: the canonical style omits them, and E001 keeps the file unambiguous without them (SPEC.md §9.2)
+    export const A = 1;
+                      ^
+    current: ";"
+    replacement: ""
+    signature: A: 1
+
+a.js:3:1: E000 syntax: `var` is removed; use `const` or `let`
+    var b = 2
+    ^^^
+
+bad.js:1:11: E000 syntax: invalid UTF-8 at byte 10: the subset is UTF-8
+    bytes 10..11
+
+2 errors, 1 style finding

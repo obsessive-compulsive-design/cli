@@ -1,0 +1,30 @@
+My_Module.js:1:4: E163 todo-without-issue: this `TODO` names no issue: write the number of one, `#12`, or a link to where the work is kept (SPEC.md §8.4)
+    // TODO tidy this
+       ^^^^
+
+My_Module.js:2:1: E152 file-name: `My_Module.js` is no name of a module: lower case words joined by `-`, with `.test` before `.js` for a test (SPEC.md §8.3)
+    export const limit = 10
+    ^^^^^^
+    signature: limit: 10
+
+My_Module.js:2:14: E150 naming-case: `limit` is a constant of the module that is a primitive: its name is in UPPER_SNAKE, `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$` (SPEC.md §8.3)
+    export const limit = 10
+                 ^^^^^
+    signature: limit: 10
+
+My_Module.js:2:14: E160 mixed-exports: `limit` is exported beside a class: a module that exports a class exports nothing else; give it a module of its own (SPEC.md §8.4)
+    export const limit = 10
+                 ^^^^^
+    signature: limit: 10
+
+My_Module.js:2:14: E162 missing-doc-comment: `limit` is exported without a doc comment: write a `/** … */` block on the lines right above its declaration, with no blank line between (SPEC.md §8.4)
+    export const limit = 10
+                 ^^^^^
+    signature: limit: 10
+
+My_Module.js:5:14: E150 naming-case: `widget` is a class: its name is in PascalCase, `^[A-Z][A-Za-z0-9]*$` (SPEC.md §8.3)
+    export class widget {}
+                 ^^^^^^
+    signature: widget(): widget
+
+6 errors, 0 style findings

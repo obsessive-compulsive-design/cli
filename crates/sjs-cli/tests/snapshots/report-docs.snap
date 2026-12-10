@@ -1,0 +1,17 @@
+a.js:7:4: E401 unknown-doc-tag: `@author` is no tag of a doc comment: the tags are `@param`, `@returns`, `@throws`, `@field`, `@example`, `@see`, `@deprecated` and `@since` (SPEC.md §13.7)
+     * @author someone
+       ^^^^^^^
+
+a.js:12:14: S020 freeze-candidate: `list` is never mutated and never frozen: `Object.freeze(…)` would say so and hold the program to it (SPEC.md §3.4)
+    const list = [1, 2]
+                 ^^^^^^
+    current: "[1, 2]"
+    replacement: "Object.freeze([1, 2])" (hand edit)
+
+a.js:15:21: S030 deprecated-call: `double` is deprecated: its doc comment says what to call in its stead (SPEC.md §13.7)
+    export const out = [double(2), list]
+                        ^^^^^^
+    (hand edit)
+    signature: out: [number, [1, 2]]
+
+1 error, 2 style findings

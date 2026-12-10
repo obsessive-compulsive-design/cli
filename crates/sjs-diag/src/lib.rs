@@ -9,11 +9,13 @@
 mod code;
 mod diagnostic;
 mod json;
+mod render;
 mod source;
 mod types_json;
 
 pub use code::{Code, ParseCodeError, Severity};
 pub use diagnostic::{Diagnostic, Diagnostics, FixError, Position, Related, Span};
 pub use json::Json;
+pub use render::{render, render_one, summary, Signature};
 pub use source::{Line, LineTerminator, SourceFile};
 pub use types_json::{ExportedType, ModuleExports, TypesDocument, TYPES_VERSION};

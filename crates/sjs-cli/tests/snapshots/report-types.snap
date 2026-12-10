@@ -1,0 +1,36 @@
+a.js:8:1: S007 indentation: a tab in the indentation: indentation is spaces, two per level (SPEC.md §9.1)
+    	const sum = value + "a"
+    ^
+
+a.js:8:20: E138 type-mismatch: `+` takes two numbers, two bigints or two strings: these are a `int32` and a `"a"` (SPEC.md §4.1)
+    	const sum = value + "a"
+    	                  ^
+    related: a.js:14:3: passed a `int32` here
+
+a.js:9:1: S007 indentation: a tab in the indentation: indentation is spaces, two per level (SPEC.md §9.1)
+    	return sum
+    ^
+
+a.js:13:20: E136 arity-mismatch: `next` takes 1 argument(s) and is passed 2 (SPEC.md §4.4)
+    export const TWO = next(
+                       ^^^^^...
+
+a.js:13:25: S008 layout: layout that is not the canonical one (SPEC.md §9)
+    export const TWO = next(
+                            ^...
+    current: "\n  "
+    replacement: ""
+
+a.js:14:5: S008 layout: layout that is not the canonical one (SPEC.md §9)
+      1,
+        ^...
+    current: "\n  "
+    replacement: " "
+
+a.js:15:4: S004 trailing-comma: a trailing comma in a single-line list: only a multi-line list ends in one (SPEC.md §9.2)
+      2,
+       ^
+    current: ","
+    replacement: ""
+
+2 errors, 5 style findings

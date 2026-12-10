@@ -4639,7 +4639,31 @@ an `@throws` through an arrow stored in a `const`.
 callers in test files count.
 
 #### US-135 Human-readable diagnostics
-§13.3, §11 · After: US-003, US-081 · Size: S · M3
+§13.3, §11 · After: US-003, US-081 · Size: S · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-diag/src/render.rs` (`render`, `render_one`, `summary`,
+> `Signature`) and `crates/sjs-cli/src/report.rs` (`render_report`, which gives the
+> renderer the text of each file and, from `signatures`, the inferred signature of
+> each export). A finding is `path:line:col: CODE name: message`, then, indented
+> four spaces: the line it starts on with a caret under each character of its span
+> there (`...` after the carets when the span goes on to other lines), `current:`
+> and `replacement:` for a style finding with ` (hand edit)` after the replacement
+> of S020 (S021 and S030 have none, and show `(hand edit)` alone), `signature:` for
+> a finding inside the statement that declares an export, and `related:` for each
+> related place. The findings are in the collector's order (US-003), a blank line
+> after each, then `N errors, M style findings`; `quiet` gives that line alone.
+> There is no colour. Snapshots per family are `crates/sjs-cli/tests/snapshots/
+> report-*.snap`.
+> **Decisions:** (1) a tab before the span is a tab in the caret line and anything
+> else a space, so the caret is under its character whatever a tab is wide; (2) an
+> empty span has one caret; (3) a file that is not UTF-8, and a place the file does
+> not have, show `bytes from..to` in place of an excerpt; (4) the texts of a fix are
+> quoted and escaped, so a line break in one is `\n`; (5) the count says `1 error`
+> and `1 style finding` in the singular; (6) a signature is `name(a: T): R` for a
+> function and `name: T` for anything else, from the file's own inference.
+> **Limits:** nothing prints the report yet: `sjs lint` is US-137.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - Format: `path:line:col: E103 non-exhaustive: <message>`, an indented excerpt with a
