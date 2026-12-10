@@ -5036,7 +5036,48 @@ printing the wrong section.
 ### Epic 8 · Test runner
 
 #### US-140 Matcher module in Strict JS
-§10.1, §10.2, §11.2 M4 · After: US-002 · Size: M · M4
+§10.1, §10.2, §11.2 M4 · After: US-002 · Size: M · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `runtime/`: `matchers.js` (`createRuntime(host)`: `expect` with every
+> §10.2 matcher, `not`, `resolves` and `rejects`, and the registry beside it),
+> `registry.js` (`describe`/`it` in their run, skip and only forms, the four
+> hooks, and `run`, the sequential executor that gives a result for each test),
+> `equal.js` (deep equality for `toEqual` and `toStrictEqual`), `show.js` (how a
+> value reads in a message) and `assertion-error.js`, with `matchers.test.js`,
+> `registry.test.js`, `equal.test.js` and `show.test.js` (37 tests).
+> `crates/sjs-cli/tests/runtime.rs` holds the module to both halves of "done":
+> `sjs lint` over the module and its tests prints `0 errors, 0 style findings`,
+> and the tests pass when the module runs them itself on Node.
+> **Decisions:** (1) the module installs nothing and reaches nothing: a host gives
+> it `prototypeOf` and `isInstance` (the language has no way to the class of a
+> value), `startTimer`/`stopTimer` and `now`, and attaches what it returns to the
+> global object, `skip` and `only` onto `describe` and `it` included (a function
+> of the subset has no properties); (2) the test files make the module with a
+> fake host of their own, written in the subset, so the 5 000 ms timeout is
+> tested with a timer the test fires; (3) `toBe` is `===` as the spec says, so
+> `0` is `-0` and `NaN` is not `NaN` (the story's "not equal" for `-0` contradicts
+> `===`; the spec wins and the module's comment says so); (4) `toEqual` ignores a
+> key that holds `undefined` and the class of an instance, `toStrictEqual` counts
+> both; typed arrays are of one kind in both; maps and sets are compared by what
+> they hold, in any order; a value that holds itself is compared once;
+> (5) a matcher used on what it cannot judge throws an `AssertionError` that says
+> what it needs, under `not` too; (6) `rejects` on a promise that resolved (and
+> `resolves` on one that rejected) fails with a message that says what it did;
+> (7) `toThrow` takes nothing, a class or a part of the message, and under
+> `rejects` judges the error itself; (8) hooks run outermost first, `afterEach`
+> innermost first, `beforeAll`/`afterAll` once around the tests of their suite
+> that run; a hook that fails fails the tests it is around; (9) the tests are
+> written so that every function of the module is reached with an `unknown`
+> (`JSON.parse`) among its arguments, which is what the checker holds them to.
+> **Limits:** a test that never yields (a loop) cannot be timed out from inside:
+> that is the worker's of US-141. The host in the Rust test is a stand-in for
+> US-141's `host-node.js`. The tests need `node` (24 here; CI installs it) on the
+> PATH. Running the test files under Jest, Vitest and Bun is US-149's. The
+> formatter's canonical layout of a call that does not fit a line is what the
+> files have; it is not pretty.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions;
+> no Rust source changed, so there was nothing for `cargo mutants` to mutate. A
+> hand mutation of `registry.js` (never running `afterAll`) fails two tests.
 
 As the runner I want `describe`/`it`/hooks/`expect` implemented as a Strict JS module
 (`runtime/matchers.js`) that installs nothing, so `sjs lint` checks it and the host

@@ -51,6 +51,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
+      # US-140: the matcher module's own tests run on Node, under the module itself.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       # US-033: the pinned 10 000-program corpus round-trips through the parser here.
       - run: cargo test --workspace --all-targets
         env:
@@ -70,6 +74,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
+      # US-140: the matcher module's own tests run on Node, under the module itself.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: taiki-e/install-action@cargo-llvm-cov
       # §0.2 item 3: no exclusion list. Region coverage is the LLVM proxy for branch coverage.
       - run: >
@@ -85,6 +93,10 @@ jobs:
         with:
           fetch-depth: 0
       - run: rustup show active-toolchain || rustup toolchain install
+      # US-140: the matcher module's own tests run on Node, under the module itself.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: taiki-e/install-action@cargo-mutants
       # §0.2 item 4: zero surviving mutants in the files this change touched.
       - name: Compute the diff under test
