@@ -14,3 +14,39 @@ Exit codes:
   1   at least one E-code
   2   usage error
   70  internal failure
+
+SPEC.md §13.7:
+
+Generates reference documentation from doc comments and inferred types. Because the language has no annotations, the comment structure carries only prose; every type, signature, and default value comes from inference, so documentation can never disagree with the code.
+
+**Doc comment structure**
+
+A doc comment is a `/** */` block directly above an exported declaration, or at the top of a file before any code (the module comment). Its body is Markdown with these rules:
+
+- The first paragraph is the summary; it appears in indexes and hover text.
+- Following paragraphs are the description.
+- Tags start a line with `@` and take no types:
+
+| Tag           | Form                                  | Checked by the compiler                                                                                                                                                                                        |
+| ------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@param`      | `@param name  prose`                  | `name` must be a parameter of the declaration, or options for a destructured parameter, with optional @param options.key lines naming destructured keys; every parameter must have one on an exported function |
+| `@returns`    | `@returns prose`                      | present iff the function returns a value                                                                                                                                                                       |
+| `@throws`     | `@throws ErrorClass  prose`           | `ErrorClass` must be a class the body throws with throw new, directly or through project functions it calls (transitively, from the call graph); errors from ambient APIs are not tracked                      |
+| `@field`      | `@field name  prose`                  | on a class comment, `name` must be a public field; every public field must have one                                                                                                                            |
+| `@example`    | a fenced `js` block following the tag | the block is compiled as a test file in the module's scope and run by `sjs test`; an example with no assertion is E301 test-no-assert, because an example is a test; it needs at least one `expect`            |
+| `@see`        | `@see ./other.js#exportName`          | the target must exist; rendered as a link                                                                                                                                                                      |
+| `@deprecated` | `@deprecated prose`                   | call sites of the export are reported as S030                                                                                                                                                                  |
+| `@since`      | `@since text`                         | none; rendered                                                                                                                                                                                                 |
+
+A tag the table does not list is `E401 unknown-doc-tag`. A `@param` naming a parameter that does not exist, or an exported function missing a `@param`, is `E402 doc-mismatch`. Doc comments on non-exported declarations are permitted and rendered in a collapsed "internal" section.
+
+**Generated output**
+
+- One page per module: the module comment, then each export with its inferred signature (rendered from `types.json`, including literal unions and discriminants), the prose, the examples with their test result (pass or fail), importers of the module, and the modules it imports.
+- An index page: the dependency layering from `map`, every export with its summary, and a search box (html only).
+- Inferred signatures use a readable notation: `greet(name: string, opts: { loud: boolean }): string`, `parse(text: string): { ok: true, value: Config } | { ok: false, error: ParseError }`. The notation is output only; it is never accepted as input anywhere.
+- `md` output is one file per module plus `index.md`, designed to be committed and viewed in a repository browser; `html` is a self-contained static site.
+
+Because `@example` blocks are real tests, `sjs test` includes them and `sjs docs` shows their status; an example that fails to compile fails the docs build.
+
+**Examples stay inside the subset.** A doc comment is ignored by every engine, so a file carrying examples is still plain JavaScript to any runtime or test runner; only `sjs` reads the fence. The example code is ordinary Strict JS in the module's scope: no imports, `expect` as its only extra global, the leading `*` of each comment line stripped before parsing. The one constraint comes from JavaScript itself: the characters `*/` end the comment, so an example may not contain a regex such as `/a*/v`, a string such as `"**/*.js"`, or a nested block comment. The checker reports such an example as `E403 example-terminates-comment` with the offending position, rather than letting the comment close early and the rest of the example become code.

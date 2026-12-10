@@ -14,3 +14,7 @@ Exit codes:
   1   1–255: the number of files that would change, capped
   2   usage error
   70  internal failure
+
+SPEC.md §13.4:
+
+Default behavior prints a unified diff per file that departs from §9 and exits with the count of such files, so CI can gate on it without touching anything. `--write` applies exactly that diff. `--check` is the default spelled out. The command never applies S020 (freeze candidate) or S021 (narrowable signature) because those change behavior; they appear in `lint` only.

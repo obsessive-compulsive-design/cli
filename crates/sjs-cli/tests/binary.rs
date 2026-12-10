@@ -41,7 +41,7 @@ fn a_usage_error_exits_two_with_help_on_stderr() {
     );
     assert!(
         out.stderr
-            .ends_with(&sjs_cli::help_text(sjs_cli::Command::Lint)),
+            .ends_with(&sjs_cli::usage_text(sjs_cli::Command::Lint)),
         "{}",
         out.stderr
     );

@@ -5000,7 +5000,27 @@ search box is JavaScript; the page without it still lists everything (tested by
 stripping scripts).
 
 #### US-156 `sjs help`
-§13.8 · After: US-005 · Size: S · M3
+§13.8 · After: US-005 · Size: S · M3 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-cli/src/commands.rs`: US-005 already gave the command
+> list, `sjs help <command>` with its flags, defaults and exit codes, `--help`
+> everywhere and the usage error of `sjs help bogus`; this story embeds `SPEC.md`
+> (`include_str!`) and `help_text` now ends with the section that defines the
+> command, `spec_section(command)`: what stands under `### 13.N` and the command's
+> name in backticks, up to the next heading.
+> **Decisions:** the section is printed as the spec has it, Markdown and all,
+> after `SPEC.md §13.N:`; a usage error prints the usage alone (`usage_text`:
+> usage line, flags, exit codes), not the section, so what is wrong stays in
+> sight; the boundaries are tested for all eight commands: the heading is there
+> once, the section starts with its known first words, holds no heading, is the
+> spec's own text, and the last (`lsp`) and the longest (`docs`) end where they
+> should, so a heading that is renamed fails the tests, not the reader.
+> **Limits:** a renamed heading fails `cargo test`, not compilation: the binary
+> would print an empty section. The section is not wrapped to the terminal.
+> **Older tests changed:** the eight `help-*.txt` snapshots gained their section;
+> the tests of a usage error compare with `usage_text`.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (73079/73079), mutants 5 tested, 4 caught, 1 unviable, 0 missed.
 
 **Done when**
 - `sjs help` lists the eight commands one line each; `sjs help <command>` prints flags,

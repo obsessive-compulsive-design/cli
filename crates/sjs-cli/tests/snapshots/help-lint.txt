@@ -13,3 +13,7 @@ Exit codes:
   1   at least one E-code
   2   usage error
   70  internal failure
+
+SPEC.md §13.3:
+
+The full analysis without copying: every E-code and S-code with file, line, column, current text and the formatter's replacement. `--signatures` appends the inferred signature of every export in a stable text form, one per line, for diffing between commits. `--json` emits the same as `report.json` on stdout.

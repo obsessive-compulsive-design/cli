@@ -9,3 +9,7 @@ Exit codes:
   0   clean shutdown
   2   usage error
   70  internal failure
+
+SPEC.md §13.9:
+
+`sjs lsp` speaks the Language Server Protocol over stdin/stdout and reuses the incremental inference. It serves: diagnostics (every E- and S-code, each S-code carrying its replacement text as a code action); hover with the inferred type in the §13.7 notation; go-to-definition; find-references; document and workspace symbols (the §13.6 module and export layers); and signature help. A code action applies exactly one S-finding and only when the editor sends the request for it, so an editor's format-on-save setting is the programmer's explicit choice, equivalent to `format --write`. It never applies S020/S021, never applies edits on its own initiative, and performs no rename or refactoring beyond returning text edits the editor applies.

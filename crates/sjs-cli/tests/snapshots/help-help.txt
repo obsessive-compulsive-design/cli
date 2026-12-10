@@ -8,3 +8,7 @@ Flags:
 Exit codes:
   0   always
   2   unknown command
+
+SPEC.md §13.8:
+
+`sjs help` lists the commands with one line each; `sjs help <command>` prints that command's flags, defaults and exit codes, and the section of this spec that defines it. Every other command accepts `--help` as a synonym.

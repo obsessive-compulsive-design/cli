@@ -18,3 +18,7 @@ Exit codes:
   1   1–255: the number of failed files, capped
   2   usage error
   70  internal failure
+
+SPEC.md §13.5:
+
+Coverage is on by default: each module is instrumented in memory (statement, branch, function), results map to source lines, and a summary prints after the TAP stream with an HTML report in `--out`. `--no-coverage` skips instrumentation (faster, and the only mode in which the exact source bytes execute). Thresholds (`--coverage-lines`, `--coverage-branches`) are enforced only under `--ci`; `--ci` also turns `it.only`, `describe.only` and skips without a reason into errors. Tests run on the runtime where `sjs` is invoked and the summary names it; there is no multi-runtime mode (§10.1). `--reporter` is `tap` (default), `dots`, `junit` or `json`.

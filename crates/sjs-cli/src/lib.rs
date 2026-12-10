@@ -23,7 +23,9 @@ use std::io::{self, Write};
 use std::path::Path;
 
 pub use args::{parse, Invocation, UsageError};
-pub use commands::{command_list, help_text, Command, FlagSpec, Takes, UnknownCommand};
+pub use commands::{
+    command_list, help_text, spec_section, usage_text, Command, FlagSpec, Takes, UnknownCommand,
+};
 pub use exit::{
     exit_code, Outcome, EXIT_COUNT_CAP, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK, EXIT_USAGE,
 };
@@ -158,7 +160,7 @@ fn not_implemented(stderr: &mut dyn Write, command: Command, story: &str) -> io:
 
 fn report_usage(stderr: &mut dyn Write, error: &UsageError) -> io::Result<Outcome> {
     // One write: a second write after a failed first one is a branch no test can reach.
-    let help = error.command().map_or_else(command_list, help_text);
+    let help = error.command().map_or_else(command_list, usage_text);
     let text = format!("sjs: {error}\n\n{help}");
     stderr.write_all(text.as_bytes())?;
     Ok(Outcome::Usage)
@@ -266,7 +268,7 @@ mod tests {
             err.starts_with("sjs: sjs lint does not accept \"--target\"\n\n"),
             "{err}"
         );
-        assert!(err.ends_with(&help_text(Command::Lint)), "{err}");
+        assert!(err.ends_with(&super::usage_text(Command::Lint)), "{err}");
 
         for (list, first_line) in [
             (

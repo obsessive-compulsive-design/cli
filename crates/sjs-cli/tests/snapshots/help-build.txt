@@ -13,3 +13,7 @@ Exit codes:
   1   at least one E-code
   2   usage error
   70  internal failure
+
+SPEC.md §13.2:
+
+Runs the full check and copies the sources (§7). `--out` is the only option. A build with E-codes writes `report.json` and nothing else, so a partial `dist/` never exists.

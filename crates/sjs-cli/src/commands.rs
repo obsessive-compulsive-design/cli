@@ -313,9 +313,10 @@ pub fn command_list() -> String {
     join_lines(&lines)
 }
 
-/// The help text for one command: usage line, flags, exit codes (§13.8).
+/// The usage of one command: usage line, flags, exit codes. What a usage error
+/// prints after what is wrong.
 #[must_use]
-pub fn help_text(command: Command) -> String {
+pub fn usage_text(command: Command) -> String {
     let width = command
         .flags()
         .iter()
@@ -346,6 +347,33 @@ pub fn help_text(command: Command) -> String {
             .map(|(code, meaning)| format!("  {code:<3} {meaning}")),
     );
     join_lines(&lines)
+}
+
+/// The help text for one command: its usage, and the section of SPEC.md that
+/// defines it (§13.8).
+#[must_use]
+pub fn help_text(command: Command) -> String {
+    format!(
+        "{}\nSPEC.md {}:\n\n{}\n",
+        usage_text(command),
+        command.section(),
+        spec_section(command)
+    )
+}
+
+/// The specification, as it was when this was built.
+const SPEC: &str = include_str!("../../../SPEC.md");
+
+/// The section of SPEC.md that defines a command: what stands under its heading,
+/// as that of §13.3 for `lint`, up to the next heading. A heading that is renamed leaves
+/// nothing here, and the tests say so before a help text without its section is
+/// built.
+#[must_use]
+pub fn spec_section(command: Command) -> &'static str {
+    let number = command.section().trim_start_matches('§');
+    let heading = format!("\n### {number} `{}`\n", command.name());
+    let under = SPEC.split_once(&heading).map_or("", |(_, under)| under);
+    under.split("\n##").next().unwrap_or(under).trim()
 }
 
 /// Lines joined with `\n` and a final `\n`.
@@ -529,6 +557,84 @@ mod tests {
         assert_eq!(codes(Command::Lsp), [0, 2, 70]);
         assert!(Command::Format.exit_codes()[1].1.starts_with("1–255"));
         assert!(Command::Test.exit_codes()[1].1.starts_with("1–255"));
+    }
+
+    #[test]
+    fn the_section_of_a_command_is_what_stands_under_its_heading_in_the_spec() {
+        use super::{spec_section, SPEC};
+        let starts = [
+            (
+                Command::Build,
+                "Runs the full check and copies the sources (§7).",
+            ),
+            (Command::Lint, "The full analysis without copying:"),
+            (
+                Command::Format,
+                "Default behavior prints a unified diff per file",
+            ),
+            (Command::Test, "Coverage is on by default:"),
+            (
+                Command::Map,
+                "Produces an architectural map from the binder",
+            ),
+            (
+                Command::Docs,
+                "Generates reference documentation from doc comments",
+            ),
+            (
+                Command::Help,
+                "`sjs help` lists the commands with one line each;",
+            ),
+            (
+                Command::Lsp,
+                "`sjs lsp` speaks the Language Server Protocol",
+            ),
+        ];
+        assert_eq!(starts.map(|(command, _)| command), Command::ALL);
+        for (command, start) in starts {
+            let section = spec_section(command);
+            assert!(section.starts_with(start), "{command}: {section}");
+            assert!(
+                !section.contains("\n##"),
+                "{command} ends at the next heading"
+            );
+            assert_eq!(section, section.trim(), "{command}");
+            let number = command.section().trim_start_matches('§');
+            let heading = format!("\n### {number} `{command}`\n");
+            assert_eq!(SPEC.matches(&heading).count(), 1, "{heading}");
+            let whole = format!("{heading}\n{section}\n");
+            assert!(
+                SPEC.contains(&whole),
+                "{command}: the section is the spec's own text"
+            );
+            assert!(
+                help_text(command).ends_with(&format!(
+                    "\n\nSPEC.md {}:\n\n{section}\n",
+                    command.section()
+                )),
+                "{command}"
+            );
+        }
+        assert!(
+            spec_section(Command::Build).ends_with("so a partial `dist/` never exists."),
+            "one paragraph, and nothing of `lint`"
+        );
+        assert!(
+            spec_section(Command::Docs).contains("**Doc comment structure**")
+                && spec_section(Command::Docs).ends_with("become code."),
+            "every paragraph of a long section, up to `help`"
+        );
+        assert!(spec_section(Command::Lsp).ends_with("the editor applies."));
+    }
+
+    #[test]
+    fn the_usage_of_a_command_is_its_help_without_the_section() {
+        for command in Command::ALL {
+            let usage = super::usage_text(command);
+            assert!(help_text(command).starts_with(&usage), "{command}");
+            assert!(usage.ends_with("internal failure\n") || command == Command::Help);
+            assert!(!usage.contains("SPEC.md §13.2:"), "{command}");
+        }
     }
 
     #[test]

@@ -14,3 +14,14 @@ Exit codes:
   1   at least one E-code
   2   usage error
   70  internal failure
+
+SPEC.md §13.6:
+
+Produces an architectural map from the binder and inference passes, with no execution. The map has four layers, each derivable from the program alone:
+
+1. **Modules**: every file, its exports with inferred signatures, whether it is pure (declarations only) or has top-level effects, and which ambient globals it touches.
+2. **Dependencies**: the import graph as a DAG (cycles are already E203), with each module's depth from the entries; `map` lays modules out by depth so the layering of the codebase is visible without configuration.
+3. **Types**: every class with its fields, methods, and `extends` chain; every structural shape that two or more exports share (inferred, not declared), named by the properties it carries.
+4. **Calls**: for each exported function, the exported functions it calls transitively, so a reader can see what a public entry point reaches.
+
+Formats: `html` (default) is a single self-contained page with the dependency graph drawn by depth, click-through to each module's exports and signatures, and the type and call layers as tabs; `json` is the same data for other tools; `dot` is the dependency and class graphs for Graphviz; `md` is one markdown file per module with a table of exports and a list of importers and imports, suitable for committing beside the code.
