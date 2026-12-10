@@ -5283,7 +5283,46 @@ a newline is escaped in TAP; 300 failing files exit 255; junit timestamps are
 deterministic in tests (injected clock).
 
 #### US-145 Coverage instrumentation
-§10.5 · After: US-141, US-020 · Size: L · M4
+§10.5 · After: US-141, US-020 · Size: L · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-test` (`instrument.rs`, `coverage.rs`) and
+> `runtime/host.js`: `instrument(source, tree, id)` gives a copy of a module with
+> a counter at every statement, every way a branch can go and every function
+> entry, and the table of where each counter is in the source; the hosts send
+> what the copies counted (a `coverage` event for each test file, read as
+> `Event::Coverage`); `counts(events)` adds them up by module and
+> `coverage(counters, counts)` says how much of a module ran: statements,
+> branches, functions and lines, with the lines and the branches that did not.
+> `write_copy` writes a project's files under a directory away from the sources.
+> **Decisions:** (1) the copy is the source with text put in, never a reprint: a
+> statement gets `$c[n]++;` before it, a block that is a branch or a function
+> body gets it after its `{`, an expression is wrapped as `($c[n]++,e)`, and
+> everything is added within a line, so the copy has the lines of the source and
+> a failure is on the line it was; (2) the names begin with `$`, which no name
+> of the subset can, and the counts are kept under the module's name in `$sjs`
+> on the global object; (3) branches: the block of an `if` and of its `else` (an
+> `else` that is not written is written in, an `else if` is put in a block);
+> each operand of `?:`; each operand of a chain of `&&`, `||` and `??`, once; a
+> `?.` on nothing and on something, counted by a function the value passes
+> through; the block of a `case`; the body of a loop; (4) a function, an import,
+> a list of exports and a bare `;` are no statements; the initializer of a class
+> field is one; (5) a line is one a statement begins on, and it ran when a
+> statement on it did; nothing to run is 100%; a module no test loaded has run
+> nothing; (6) the copy runs from a directory of its own, not from memory: the
+> three runtimes share no way to give a module in memory, and the sources are
+> not touched either way; (7) test files are not instrumented, so the place of
+> an `expect` is the same with and without coverage.
+> **Limits:** `a.b?.()` is not counted: the call must be made on `a`. A loop
+> body that never runs is a branch not taken, but a loop has no second branch
+> for "ran". `@example` blocks count toward their module when something runs
+> them, which is US-147's. The report and the thresholds are US-146's, and
+> `sjs test` does not instrument anything yet (US-148).
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (74605/74605), mutants on the changed files 105 tested, 97 caught, 8 unviable,
+> 0 missed. The hand count on the fixture (14 of 18 statements and lines, 7 of
+> 16 branches, 4 of 5 functions) is what the counters give, and the sample
+> suite gives the same results with and without instrumentation on Node, Deno
+> and Bun.
 
 As a programmer I want each module instrumented in memory for statement, branch and
 function coverage, mapped to source lines, with `--no-coverage` running the exact bytes.

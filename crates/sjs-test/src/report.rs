@@ -106,6 +106,7 @@ fn file_of(event: &Event) -> Option<&String> {
         | Event::Fail { file, .. }
         | Event::Skip { file, .. }
         | Event::Timeout { file, .. }
+        | Event::Coverage { file, .. }
         | Event::Done { file, .. } => Some(file),
         Event::Output(_) => None,
     }

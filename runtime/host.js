@@ -6,8 +6,9 @@
 // A host runs each test file in a worker of its own, so each has its own globals
 // and its own module graph, all of them at once, and prints what happens as lines
 // of JSON after a marker: `start`, `pass`, `fail` (with the line and column of the
-// `expect` that failed), `skip`, `timeout` and, once for each file, `done`. A line
-// without the marker is what a test printed.
+// `expect` that failed), `skip`, `timeout`, `coverage` (the counts of the modules
+// that were instrumented) and, once for each file, `done`. A line without the
+// marker is what a test printed.
 
 import { AssertionError } from "./assertion-error.js"
 import { createRuntime } from "./matchers.js"
@@ -144,5 +145,9 @@ export const runTests = async ({ file, timeout, post }) => {
     post({ event: "fail", name, message: failure.message, ...place })
   }
   await runtime.run(tell)
+  // What the instrumented modules counted (SPEC.md §10.5), when any ran here.
+  if (globalThis.$sjs !== undefined) {
+    post({ event: "coverage", modules: globalThis.$sjs })
+  }
   post({ event: "done" })
 }

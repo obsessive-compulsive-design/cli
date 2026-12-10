@@ -114,6 +114,7 @@ name = "sjs-test"
 version = "0.1.0"
 dependencies = [
  "sjs-diag",
+ "sjs-syntax",
  "sjs-testkit",
 ]
 

@@ -51,6 +51,7 @@ fn told(events: &[Event]) -> Vec<String> {
             failed,
             error,
         } => format!("{} done {tests} {failed} {error}", short(file)),
+        Event::Coverage { file, modules } => format!("{} coverage {}", short(file), modules.len()),
         Event::Output(text) => format!("output {text}"),
     };
     events.iter().map(line).collect()

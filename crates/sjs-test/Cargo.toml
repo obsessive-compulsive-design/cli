@@ -8,6 +8,7 @@ description = "Test runner hosts, reporters and coverage."
 
 [dependencies]
 sjs-diag = { path = "../sjs-diag" }
+sjs-syntax = { path = "../sjs-syntax" }
 
 [dev-dependencies]
 sjs-testkit = { path = "../sjs-testkit" }

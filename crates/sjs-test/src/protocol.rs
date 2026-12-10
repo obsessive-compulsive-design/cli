@@ -67,6 +67,14 @@ pub enum Event {
         /// it was stopped. Empty when it did not.
         error: String,
     },
+    /// What the instrumented modules counted while a file ran (SPEC.md §10.5).
+    Coverage {
+        /// The test file.
+        file: String,
+        /// Each module by the name it was instrumented under, with its counts in
+        /// the order of its counters.
+        modules: Vec<(String, Vec<u64>)>,
+    },
     /// A line that is not of the protocol: what a test printed.
     Output(String),
 }
@@ -104,6 +112,28 @@ pub fn parse_line(line: &str) -> Event {
         },
         "skip" => Event::Skip { file, name },
         "timeout" => Event::Timeout { file, name },
+        "coverage" => {
+            let counted = |counts: &Json| {
+                let counts = counts.as_list().unwrap_or_default().iter();
+                counts
+                    .map(|count| match count {
+                        Json::Int(count) => u64::try_from(*count).unwrap_or(0),
+                        _ => 0,
+                    })
+                    .collect()
+            };
+            let modules = match json.get("modules") {
+                Some(Json::Map(modules)) => modules.as_slice(),
+                _ => &[],
+            };
+            let modules = modules.iter();
+            Event::Coverage {
+                file,
+                modules: modules
+                    .map(|(name, counts)| (name.clone(), counted(counts)))
+                    .collect(),
+            }
+        }
         "done" => Event::Done {
             file,
             tests: whole("tests"),

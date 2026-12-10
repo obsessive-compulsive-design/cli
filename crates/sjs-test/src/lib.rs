@@ -8,14 +8,20 @@
 //! worker for each file, and reads what the host says ([`Event`], [`parse_line`]);
 //! [`summary`] says what came of each file. US-142 finds the runtime to run on
 //! ([`detect`]), and US-144 tells a run as TAP, dots, `JUnit` or JSON ([`results`],
-//! [`render`]) and gives its exit code ([`exit_code`]).
+//! [`render`]) and gives its exit code ([`exit_code`]). US-145 makes the copy of a
+//! module that counts what runs ([`instrument`]), gathers the counts ([`counts`]) and
+//! says how much of a module ran ([`coverage`]).
 
+mod coverage;
 mod detect;
 mod hosts;
+mod instrument;
 mod protocol;
 mod report;
 
+pub use coverage::{counts, coverage, write_copy, ModuleCoverage, Ratio};
 pub use detect::{detect, launcher, parse_version, Detection, Kind, Runtime, Version};
 pub use hosts::{host_of, materialise, run_host, run_tests, Run, RUNTIME};
+pub use instrument::{instrument, Counter, CounterKind, Instrumented};
 pub use protocol::{parse_line, summary, Event, FileSummary, MARKER};
 pub use report::{exit_code, render, results, FileResult, Outcome, Reporter, TestResult};
