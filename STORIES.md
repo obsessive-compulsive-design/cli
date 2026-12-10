@@ -4676,7 +4676,32 @@ callers in test files count.
 the caret aligned by character; a file that failed UTF-8 decoding shows byte offsets.
 
 #### US-136 `report.json` and `lint --json`
-§7, §13.3 · After: US-135, US-100, US-070 · Size: M · M3
+§7, §13.3 · After: US-135, US-100, US-070 · Size: M · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-diag/src/report_json.rs` (`ReportDocument`, written by
+> `to_json` and read back by `from_json` with the in-house JSON of US-100),
+> `schema/report.schema.json`, and `crates/sjs-cli/src/report.rs`
+> (`program_report`, which runs every pass over the program at its roots and
+> gathers the document). The document is `version`, `errors`, `styleFindings`,
+> `diagnostics` (each with `path`, `span` as `start` and `end` places of `line`,
+> `column` and `byte`, `code`, `name`, `severity`, `message`, `current`,
+> `replacement`, `handEdit`, `related`), `modules` (each with its `exports`, a
+> `name` and a `signature` apiece, and the `globals` it names) and `impure` (each
+> impure module in evaluation order, with the span where it first does something).
+> The keys are written in that order, findings in reporting order, modules by path,
+> exports and globals by name. `crates/sjs-cli/tests/report_json.rs` validates the
+> report of every fixture program against the schema with a validator of the part
+> of JSON Schema the schema is written in, reads it back, and runs it twice.
+> **Decisions:** (1) `current` and `replacement` are always there, `null` where a
+> finding has none; (2) a module the grammar rejects is listed, its exports
+> `unknown` as in `types.json`; a file that is no text is not a module of the
+> report, and its E000 is a finding; (3) the signatures are those of `types.json`
+> (US-100), from the inference of the whole program; (4) `pipeline::check_loaded` is
+> what `check_graph` finds of a graph already loaded, so the report loads once.
+> **Limits:** `sjs lint --json` prints this document when `sjs lint` exists
+> (US-137); `to_json` is what it will print.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - Documented schema (`schema/report.schema.json`) with the in-house JSON reader

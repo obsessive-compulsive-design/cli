@@ -2,11 +2,13 @@
 //! with what only a run knows: the text of each file, for the excerpts, and the
 //! inferred signature of each export, for the findings inside it.
 
-use crate::pipeline::InputFile;
-use sjs_diag::{Diagnostics, Signature, SourceFile};
+use crate::pipeline::{check_files_with, check_loaded, InputFile};
+use sjs_bind::{Content, Host, LoadError, ModuleGraph};
+use sjs_diag::{Diagnostics, ReportDocument, ReportExport, ReportModule, Signature, SourceFile};
 use sjs_syntax::{Element, NodeRef};
 use sjs_types::{ClassId, Printer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 /// The signature of each export of each file the grammar accepts: `name(a: T): R`
 /// for a function, `name: T` for anything else that has a type.
@@ -75,4 +77,80 @@ pub fn render_report(files: &[InputFile], diagnostics: &Diagnostics, quiet: bool
     };
     let sources: BTreeMap<String, SourceFile> = files.iter().filter_map(read).collect();
     sjs_diag::render(diagnostics, &sources, &signatures(files), quiet)
+}
+
+/// The report of the program at `roots` (SPEC.md §7): what every pass finds of it,
+/// the signature of each export, the globals each module touches and the modules
+/// that are impure. Files are named relative to `base`, the project's directory.
+///
+/// # Errors
+///
+/// A root that cannot be loaded.
+pub fn program_report(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    ci: bool,
+) -> Result<ReportDocument, LoadError> {
+    let (graph, mut diagnostics) = ModuleGraph::load(host, base, roots)?;
+    diagnostics.extend(check_loaded(host, base, roots, &graph));
+    let scripts = graph.modules().filter_map(|module| match &module.content {
+        Content::Script { source, .. } => Some((module, source)),
+        _ => None,
+    });
+    let scripts: Vec<_> = scripts.collect();
+    let files: Vec<InputFile> = scripts
+        .iter()
+        .map(|(module, source)| InputFile {
+            path: module.name.clone(),
+            bytes: source.text().as_bytes().to_vec(),
+        })
+        .collect();
+    diagnostics.extend(check_files_with(&files, ci));
+    // A file that is no text is no script: what is wrong with it is its finding.
+    let invalid = graph.modules().filter_map(|module| match &module.content {
+        Content::Invalid(found) => Some(found.clone()),
+        _ => None,
+    });
+    diagnostics.extend(invalid);
+    let (links, _) = graph.link();
+    let mut types = sjs_types::Types::new();
+    let inferred = sjs_infer::infer_program(&graph, &links, &mut types);
+    let document = sjs_infer::types_document(&graph, &links, &inferred, &mut types);
+    let mut modules = Vec::new();
+    for (module, source) in &scripts {
+        let (tree, _) = sjs_syntax::parse(source);
+        let (bindings, _) = sjs_bind::bind(source, &tree);
+        let ambient = sjs_bind::ambient::Table::shipped();
+        let named = bindings.references.iter();
+        let named = named.filter(|named| named.declaration.is_none());
+        let globals: BTreeSet<String> = named
+            .filter(|named| ambient.global(&named.name).is_some())
+            .map(|named| named.name.clone())
+            .collect();
+        let exports = document
+            .modules
+            .iter()
+            .filter(|typed| typed.path == module.name);
+        let exports = exports
+            .flat_map(|typed| &typed.exports)
+            .map(|export| ReportExport {
+                name: export.name.clone(),
+                signature: export.notation.clone(),
+            });
+        modules.push(ReportModule {
+            path: module.name.clone(),
+            exports: exports.collect(),
+            globals: globals.into_iter().collect(),
+        });
+    }
+    let order = graph.evaluation_order();
+    let impure = order
+        .iter()
+        .filter_map(|module| Some((module.name.clone(), module.impure()?)));
+    Ok(ReportDocument {
+        diagnostics: diagnostics.into_iter().collect(),
+        modules,
+        impure: impure.collect(),
+    })
 }

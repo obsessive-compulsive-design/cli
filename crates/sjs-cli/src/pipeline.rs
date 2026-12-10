@@ -150,12 +150,25 @@ pub fn check_graph(
     roots: &[PathBuf],
 ) -> Result<Diagnostics, LoadError> {
     ModuleGraph::load(host, base, roots).map(|(graph, mut diagnostics)| {
-        diagnostics.extend(graph.import_cycles().iter().cloned());
-        diagnostics.extend(graph.unreachable(host).iter().cloned());
-        diagnostics.extend(graph.link().1.iter().cloned());
-        diagnostics.extend(narrowable(host, base, roots, &graph));
+        diagnostics.extend(check_loaded(host, base, roots, &graph));
         diagnostics
     })
+}
+
+/// What [`check_graph`] finds of a graph that is loaded, beyond what loading it found.
+#[must_use]
+pub fn check_loaded(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    graph: &ModuleGraph,
+) -> Diagnostics {
+    let mut diagnostics = Diagnostics::new();
+    diagnostics.extend(graph.import_cycles().iter().cloned());
+    diagnostics.extend(graph.unreachable(host).iter().cloned());
+    diagnostics.extend(graph.link().1.iter().cloned());
+    diagnostics.extend(narrowable(host, base, roots, graph));
+    diagnostics
 }
 
 /// S021 for each exported function that takes more than any call passes (US-134):

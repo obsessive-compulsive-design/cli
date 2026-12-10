@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strict-js.example/schema/report.schema.json",
+  "title": "report.json",
+  "description": "What a run found of a program (SPEC.md §7, §13.3): every finding, the inferred signature of each export, the ambient globals each module touches, and the modules that do something when they are evaluated. `sjs build` writes it to `dist/report.json` and `sjs lint --json` prints the same document. The keys are in the order given here, findings in reporting order (path, line, column, code), modules in the order of their paths, exports and globals in the order of their names, so two runs over one program write the same bytes.",
+  "type": "object",
+  "required": ["version", "errors", "styleFindings", "diagnostics", "modules", "impure"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "The version of this form.",
+      "const": 1
+    },
+    "errors": {
+      "description": "How many of the findings are errors (E-codes).",
+      "type": "integer"
+    },
+    "styleFindings": {
+      "description": "How many of the findings are style findings (S-codes).",
+      "type": "integer"
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    },
+    "modules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/module" }
+    },
+    "impure": {
+      "description": "The modules that do something when they are evaluated, in the order they are evaluated in.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/impure" }
+    }
+  },
+  "$defs": {
+    "place": {
+      "description": "A place in a file. Lines and columns are 1-based, a column counting Unicode scalar values; `byte` is the offset in the UTF-8 text.",
+      "type": "object",
+      "required": ["line", "column", "byte"],
+      "additionalProperties": false,
+      "properties": {
+        "line": { "type": "integer" },
+        "column": { "type": "integer" },
+        "byte": { "type": "integer" }
+      }
+    },
+    "span": {
+      "description": "From a place up to another, which is not part of it.",
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "$ref": "#/$defs/place" },
+        "end": { "$ref": "#/$defs/place" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "path",
+        "span",
+        "code",
+        "name",
+        "severity",
+        "message",
+        "current",
+        "replacement",
+        "handEdit",
+        "related"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The file, relative to the project, with `/` on every platform.",
+          "type": "string"
+        },
+        "span": { "$ref": "#/$defs/span" },
+        "code": {
+          "description": "The code of the rule: `E103`, `S002`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the rule: `non-exhaustive`.",
+          "type": "string"
+        },
+        "severity": {
+          "description": "An error fails the run; a style finding never does.",
+          "enum": ["error", "style"]
+        },
+        "message": { "type": "string" },
+        "current": {
+          "description": "Of a style finding with a replacement: the text as written.",
+          "type": ["string", "null"]
+        },
+        "replacement": {
+          "description": "Of a style finding with a replacement: the text that would be written.",
+          "type": ["string", "null"]
+        },
+        "handEdit": {
+          "description": "Whether applying the finding would change what the program does (S020, S021, S030): no tool applies it.",
+          "type": "boolean"
+        },
+        "related": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/related" }
+        }
+      }
+    },
+    "related": {
+      "description": "Another place that explains a finding.",
+      "type": "object",
+      "required": ["path", "span", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "span": { "$ref": "#/$defs/span" },
+        "note": { "type": "string" }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": ["path", "exports", "globals"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "exports": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/export" }
+        },
+        "globals": {
+          "description": "The ambient globals the module names.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "required": ["name", "signature"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "signature": {
+          "description": "The inferred signature in the notation of SPEC.md §13.7: `greet(name: string): string` for a function, `name: type` for anything else; `unknown` for what has no type.",
+          "type": "string"
+        }
+      }
+    },
+    "impure": {
+      "type": "object",
+      "required": ["path", "span"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "span": {
+          "description": "Where the module first does something.",
+          "$ref": "#/$defs/span"
+        }
+      }
+    }
+  }
+}
