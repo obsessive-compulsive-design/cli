@@ -1,0 +1,106 @@
+{
+  "runtime": "node 24.1.0",
+  "summary": {
+    "files": 6,
+    "failedFiles": 3,
+    "tests": 9,
+    "passed": 4,
+    "failed": 4,
+    "skipped": 1
+  },
+  "files": [
+    {
+      "file": "/elsewhere/out.test.js",
+      "failed": false,
+      "error": null,
+      "tests": [
+        {
+          "name": "is outside",
+          "status": "pass",
+          "duration": 0
+        }
+      ]
+    },
+    {
+      "file": "src/all.test.js",
+      "failed": true,
+      "error": null,
+      "tests": [
+        {
+          "name": "suite passes",
+          "status": "pass",
+          "duration": 12
+        },
+        {
+          "name": "suite fails # 1 <b> & \"co\"",
+          "status": "fail",
+          "duration": 0,
+          "message": "expected 2 to be 3",
+          "line": 7,
+          "column": 5
+        },
+        {
+          "name": "suite waits",
+          "status": "skip",
+          "duration": 0
+        },
+        {
+          "name": "two\nlines \\ and a\ttab",
+          "status": "fail",
+          "duration": 0,
+          "message": "no key\nat all \u0001",
+          "line": 23,
+          "column": 0
+        },
+        {
+          "name": "thrown from nowhere",
+          "status": "fail",
+          "duration": 0,
+          "message": "lost",
+          "line": 0,
+          "column": 0
+        },
+        {
+          "name": "hangs",
+          "status": "timeout",
+          "duration": 0
+        }
+      ]
+    },
+    {
+      "file": "src/empty.test.js",
+      "failed": false,
+      "error": null,
+      "tests": []
+    },
+    {
+      "file": "src/math.test.js",
+      "failed": false,
+      "error": null,
+      "tests": [
+        {
+          "name": "adds",
+          "status": "pass",
+          "duration": 1500
+        },
+        {
+          "name": "multiplies",
+          "status": "pass",
+          "duration": 2
+        }
+      ]
+    },
+    {
+      "file": "src/spins.test.js",
+      "failed": true,
+      "error": "stopped: nothing was heard for 10100 ms",
+      "tests": []
+    },
+    {
+      "file": "src/top.test.js",
+      "failed": true,
+      "error": "at the top (line 2)",
+      "tests": []
+    }
+  ]
+}

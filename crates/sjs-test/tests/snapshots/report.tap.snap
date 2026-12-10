@@ -1,0 +1,39 @@
+TAP version 14
+1..11
+ok 1 - /elsewhere/out.test.js: is outside
+ok 2 - src/all.test.js: suite passes
+not ok 3 - src/all.test.js: suite fails \# 1 <b> & "co"
+  ---
+  message: "expected 2 to be 3"
+  at: "src/all.test.js:7:5"
+  ...
+ok 4 - src/all.test.js: suite waits # SKIP
+not ok 5 - src/all.test.js: two\nlines \\ and a	tab
+  ---
+  message: "no key\nat all \u0001"
+  at: "src/all.test.js:23"
+  ...
+not ok 6 - src/all.test.js: thrown from nowhere
+  ---
+  message: "lost"
+  at: "src/all.test.js"
+  ...
+not ok 7 - src/all.test.js: hangs
+  ---
+  message: "took longer than a test may"
+  at: "src/all.test.js"
+  ...
+ok 8 - src/math.test.js: adds
+ok 9 - src/math.test.js: multiplies
+not ok 10 - src/spins.test.js
+  ---
+  message: "stopped: nothing was heard for 10100 ms"
+  ...
+not ok 11 - src/top.test.js
+  ---
+  message: "at the top (line 2)"
+  ...
+# src/empty.test.js: no tests
+# tests: 9, passed: 4, failed: 4, skipped: 1
+# files: 6, failed: 3
+# runtime: node 24.1.0

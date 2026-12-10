@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="sjs test" tests="9" failures="4" errors="2" skipped="1" time="1.514">
+  <testsuite name="/elsewhere/out.test.js" tests="1" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+    <testcase name="is outside" classname="/elsewhere/out.test.js" time="0.000"></testcase>
+  </testsuite>
+  <testsuite name="src/all.test.js" tests="6" failures="4" errors="0" skipped="1" time="0.012" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+    <testcase name="suite passes" classname="src/all.test.js" time="0.012"></testcase>
+    <testcase name="suite fails # 1 &lt;b&gt; &amp; &quot;co&quot;" classname="src/all.test.js" time="0.000">
+      <failure message="expected 2 to be 3">src/all.test.js:7:5</failure>
+    </testcase>
+    <testcase name="suite waits" classname="src/all.test.js" time="0.000">
+      <skipped></skipped>
+    </testcase>
+    <testcase name="two&#10;lines \ and a&#9;tab" classname="src/all.test.js" time="0.000">
+      <failure message="no key&#10;at all �">src/all.test.js:23</failure>
+    </testcase>
+    <testcase name="thrown from nowhere" classname="src/all.test.js" time="0.000">
+      <failure message="lost">src/all.test.js</failure>
+    </testcase>
+    <testcase name="hangs" classname="src/all.test.js" time="0.000">
+      <failure message="took longer than a test may">src/all.test.js</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="src/empty.test.js" tests="0" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+  </testsuite>
+  <testsuite name="src/math.test.js" tests="2" failures="0" errors="0" skipped="0" time="1.502" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+    <testcase name="adds" classname="src/math.test.js" time="1.500"></testcase>
+    <testcase name="multiplies" classname="src/math.test.js" time="0.002"></testcase>
+  </testsuite>
+  <testsuite name="src/spins.test.js" tests="0" failures="0" errors="1" skipped="0" time="0.000" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+    <system-err>stopped: nothing was heard for 10100 ms</system-err>
+  </testsuite>
+  <testsuite name="src/top.test.js" tests="0" failures="0" errors="1" skipped="0" time="0.000" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="runtime" value="node 24.1.0"></property>
+    </properties>
+    <system-err>at the top (line 2)</system-err>
+  </testsuite>
+</testsuites>

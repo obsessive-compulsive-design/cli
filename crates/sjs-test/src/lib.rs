@@ -7,12 +7,15 @@
 //! the host of a runtime, a
 //! worker for each file, and reads what the host says ([`Event`], [`parse_line`]);
 //! [`summary`] says what came of each file. US-142 finds the runtime to run on
-//! ([`detect`]).
+//! ([`detect`]), and US-144 tells a run as TAP, dots, `JUnit` or JSON ([`results`],
+//! [`render`]) and gives its exit code ([`exit_code`]).
 
 mod detect;
 mod hosts;
 mod protocol;
+mod report;
 
 pub use detect::{detect, launcher, parse_version, Detection, Kind, Runtime, Version};
 pub use hosts::{host_of, materialise, run_host, run_tests, Run, RUNTIME};
 pub use protocol::{parse_line, summary, Event, FileSummary, MARKER};
+pub use report::{exit_code, render, results, FileResult, Outcome, Reporter, TestResult};

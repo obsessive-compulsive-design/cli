@@ -5241,7 +5241,37 @@ non-semver version (treated as not found); `PATH` containing a directory named `
 dir are passed explicitly; Bun's worker termination on timeout.
 
 #### US-144 Reporters and exit code
-§10.4 · After: US-141 · Size: M · M4
+§10.4 · After: US-141 · Size: M · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-test/src/report.rs`: `results(events, base)` gathers
+> what a host said into the files of the run, by path, each with its tests in
+> order and why it failed itself; `render(reporter, files, runtime, timestamp)`
+> tells them as TAP 14, dots, `JUnit` XML or JSON; `exit_code(files)` is how many
+> files failed, 255 at the most.
+> **Decisions:** (1) files are told by path, not in the order they finished,
+> which changes from run to run as they run at once; a path is from `base` when
+> it is under it; (2) TAP is flat: a point for each test, `file: name`, with a
+> YAML block (`message`, `at` as `file:line:column`) under one that failed, `#
+> SKIP` on one that was skipped, a point for a file that failed itself, a comment
+> for a file with no tests, the plan first and the counts and the runtime in
+> comments last; `#` and `\` are escaped in a description and a line end is
+> written `\n`; the YAML strings are written as JSON writes them; (3) dots is
+> `.`, `F`, `s` and `E` (a file that failed itself), then each failure with its
+> place, each skip, and the counts with the runtime; (4) `JUnit` is a suite for
+> each file with the timestamp it is given (the clock is the caller's), the
+> runtime as a property, `<failure>`, `<skipped>`, and `<system-err>` with
+> `errors="1"` for a file that failed itself; times are seconds to the
+> millisecond; what XML cannot hold is the replacement character; (5) JSON has
+> the runtime, the counts and every file with its tests (`pass`, `fail`, `skip`,
+> `timeout`); (6) a test that took too long is a failure in every count; a file
+> the host never said was done has failed; (7) TAP has no durations, so it is
+> the same on every host; (8) `.only` narrows the run in the registry (US-140):
+> the others are told as skipped, which a run on Node shows here.
+> **Limits:** `sjs test` does not print any of this yet (US-148), and it is the
+> command that gives the clock's time and picks the reporter from `--reporter`.
+> `only` is of one file: a file without one runs whole.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (74014/74014), mutants 61 tested, 57 caught, 4 unviable, 0 missed.
 
 **Done when**
 - TAP 14 (default) with YAML diagnostics blocks for failures, `dots`, `junit`, `json`;

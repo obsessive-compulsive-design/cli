@@ -1,0 +1,13 @@
+..FsFFF..EE
+
+src/all.test.js:7:5: suite fails # 1 <b> & "co": expected 2 to be 3
+src/all.test.js:23: two
+lines \ and a	tab: no key
+at all 
+src/all.test.js: thrown from nowhere: lost
+src/all.test.js: hangs: took longer than a test may
+src/spins.test.js: stopped: nothing was heard for 10100 ms
+src/top.test.js: at the top (line 2)
+skipped: src/all.test.js: suite waits
+src/empty.test.js: no tests
+9 tests: 4 passed, 4 failed, 1 skipped; 6 files, 3 failed; node 24.1.0
