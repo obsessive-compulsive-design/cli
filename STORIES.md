@@ -4715,7 +4715,28 @@ Edge: an empty program; a program with E000 still produces a report; paths relat
 the root's directory using `/` on every platform.
 
 #### US-137 `sjs lint` command
-§13.3 · After: US-136, US-134 · Size: S · M3
+§13.3 · After: US-136, US-134 · Size: S · M3 · **Status: complete** (2026-12-09)
+
+> Delivered in `crates/sjs-cli/src/lint.rs`: `sjs lint` loads the program at its
+> roots, runs every pass, and prints to stdout the findings as text (US-135) with
+> the count after them, the count alone with `--quiet`, or with `--json` the
+> document of `report.json` (US-136) and nothing else. `--signatures` appends
+> `path: signature` for every export, by path and then by name. The exit code is 1
+> when any finding is an error and 0 otherwise.
+> **Decisions:** (1) the passes run with the types of the whole program:
+> `pipeline::check_files_typed` takes what `infer_program` found of each module, so
+> an import has the type of what it names and a mismatch across modules is found
+> (checking a file alone, as the conformance harness does, leaves an import
+> untyped); (2) `--json` wins over `--quiet`, and with `--signatures` prints the
+> same document, where the signatures already are; (3) `--signatures` with
+> `--quiet` prints the count and then the signatures; (4) a root that can no longer
+> be read when the program is loaded is an internal failure (70), as a report that
+> cannot be written is; (5) `lint` has no `--ci`: a focused or skipped test is
+> `sjs test --ci`'s to refuse.
+> **Older tests changed:** the tests of the commands not yet implemented name
+> `build` where they named `lint`.
+> Verified: fmt, both clippy passes, audit, all tests, 100% line and region
+> coverage, `cargo mutants` on the diff with 0 missed and 0 timeouts.
 
 **Done when**
 - Runs all passes, prints diagnostics or JSON, `--signatures` appends one line per export

@@ -2,7 +2,7 @@
 //! with what only a run knows: the text of each file, for the excerpts, and the
 //! inferred signature of each export, for the findings inside it.
 
-use crate::pipeline::{check_files_with, check_loaded, InputFile};
+use crate::pipeline::{check_files_typed, check_loaded, InputFile};
 use sjs_bind::{Content, Host, LoadError, ModuleGraph};
 use sjs_diag::{Diagnostics, ReportDocument, ReportExport, ReportModule, Signature, SourceFile};
 use sjs_syntax::{Element, NodeRef};
@@ -92,6 +92,21 @@ pub fn program_report(
     roots: &[PathBuf],
     ci: bool,
 ) -> Result<ReportDocument, LoadError> {
+    checked_program(host, base, roots, ci).map(|(document, _)| document)
+}
+
+/// [`program_report`], with the files of the program that are text: what the
+/// findings are shown against.
+///
+/// # Errors
+///
+/// A root that cannot be loaded.
+pub fn checked_program(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    ci: bool,
+) -> Result<(ReportDocument, Vec<InputFile>), LoadError> {
     let (graph, mut diagnostics) = ModuleGraph::load(host, base, roots)?;
     diagnostics.extend(check_loaded(host, base, roots, &graph));
     let scripts = graph.modules().filter_map(|module| match &module.content {
@@ -106,16 +121,23 @@ pub fn program_report(
             bytes: source.text().as_bytes().to_vec(),
         })
         .collect();
-    diagnostics.extend(check_files_with(&files, ci));
+    // Every pass over each file, with the types the whole program gives it: an
+    // import has the type of what it names.
+    let (links, _) = graph.link();
+    let mut types = sjs_types::Types::new();
+    let inferred = sjs_infer::infer_program(&graph, &links, &mut types);
+    let facts = scripts.iter().filter_map(|(module, _)| {
+        let known = inferred.get(&module.path)?;
+        Some((module.name.clone(), known.facts.clone()))
+    });
+    let facts: BTreeMap<String, sjs_infer::Facts> = facts.collect();
+    diagnostics.extend(check_files_typed(&files, ci, &facts, &mut types));
     // A file that is no text is no script: what is wrong with it is its finding.
     let invalid = graph.modules().filter_map(|module| match &module.content {
         Content::Invalid(found) => Some(found.clone()),
         _ => None,
     });
     diagnostics.extend(invalid);
-    let (links, _) = graph.link();
-    let mut types = sjs_types::Types::new();
-    let inferred = sjs_infer::infer_program(&graph, &links, &mut types);
     let document = sjs_infer::types_document(&graph, &links, &inferred, &mut types);
     let mut modules = Vec::new();
     for (module, source) in &scripts {
@@ -148,9 +170,10 @@ pub fn program_report(
     let impure = order
         .iter()
         .filter_map(|module| Some((module.name.clone(), module.impure()?)));
-    Ok(ReportDocument {
+    let document = ReportDocument {
         diagnostics: diagnostics.into_iter().collect(),
         modules,
         impure: impure.collect(),
-    })
+    };
+    Ok((document, files))
 }

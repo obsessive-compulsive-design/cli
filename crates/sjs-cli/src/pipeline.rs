@@ -38,6 +38,20 @@ pub fn check_files(files: &[InputFile]) -> Diagnostics {
 /// with E302 for a focused test and E304 for a skip that does not say why.
 #[must_use]
 pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
+    check_files_typed(files, ci, &BTreeMap::new(), &mut sjs_types::Types::new())
+}
+
+/// [`check_files_with`], where the types of a file are those the whole program gives
+/// it: `program` holds, by path, what [`sjs_infer::infer_program`] found of each
+/// module, in `shared`. An import then has the type of what it names, and a parameter
+/// what every module passes for it. A file `program` does not hold is inferred alone.
+#[must_use]
+pub fn check_files_typed(
+    files: &[InputFile],
+    ci: bool,
+    program: &BTreeMap<String, sjs_infer::Facts>,
+    shared: &mut sjs_types::Types,
+) -> Diagnostics {
     let mut diagnostics = Diagnostics::new();
     // What each file exports, for the doc comments of the others (US-133): a `@see`
     // names an export, and a call of what another module deprecates is S030.
@@ -98,33 +112,35 @@ pub fn check_files_with(files: &[InputFile], ci: bool) -> Diagnostics {
                     // What the expressions say of themselves (US-083): E100 for a
                     // `null` the program writes, E125 for a template filled with what
                     // is no text.
-                    let mut types = sjs_types::Types::new();
-                    // The types of the `const` and `let` bindings (US-084).
-                    let facts = sjs_infer::infer_bindings(
-                        &source,
-                        &tree,
-                        &bindings,
-                        &sjs_infer::Facts::default(),
-                        &mut types,
-                    );
+                    let mut own = sjs_types::Types::new();
+                    // The types of the `const` and `let` bindings (US-084): those of
+                    // the program when it was inferred whole, else of the file alone.
+                    let (facts, types) = if let Some(facts) = program.get(&file.path) {
+                        (facts.clone(), &mut *shared)
+                    } else {
+                        let alone = sjs_infer::Facts::default();
+                        let facts =
+                            sjs_infer::infer_bindings(&source, &tree, &bindings, &alone, &mut own);
+                        (facts, &mut own)
+                    };
                     let found_typed =
-                        sjs_infer::check_expressions(&source, &tree, &bindings, &facts, &mut types);
+                        sjs_infer::check_expressions(&source, &tree, &bindings, &facts, types);
                     diagnostics.extend(found_typed.iter().cloned());
                     // The style finding of what is never mutated and never frozen
                     // (US-119): S020, which no tool applies.
                     let candidates =
-                        sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, &mut types);
+                        sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, types);
                     diagnostics.extend(candidates.iter().cloned());
                     // How things are named (US-131): E150, E151 and E152.
                     diagnostics.extend(sjs_lint::check_naming(
-                        &source, &tree, &bindings, &facts, &types,
+                        &source, &tree, &bindings, &facts, types,
                     ));
                     // What the doc comments say (US-133): E401, E402, E301 for an
                     // example that asserts nothing, S030 for a deprecated call.
                     let known = sjs_lint::Known {
                         bindings: &bindings,
                         facts: &facts,
-                        types: &types,
+                        types,
                         exports: &exports,
                     };
                     diagnostics.extend(sjs_lint::check_docs(&source, &tree, &known));

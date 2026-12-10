@@ -4,12 +4,13 @@
 //! command honours `--help`, a malformed invocation is a usage error (exit 2) that prints
 //! the command's help, and an I/O failure is an internal failure (exit 70). Commands other
 //! than `help` are stubs that exit 70 until their own story lands. US-006 resolves the
-//! root and validates every flag value before a command runs. US-049 lands `sjs format`.
+//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`.
 
 mod args;
 mod commands;
 mod exit;
 mod format;
+mod lint;
 mod options;
 pub mod pipeline;
 pub mod report;
@@ -109,7 +110,7 @@ fn dispatch(
     match options.command {
         Command::Help => run_help(invocation, stdout, stderr),
         Command::Build => not_implemented(stderr, Command::Build, "US-138"),
-        Command::Lint => not_implemented(stderr, Command::Lint, "US-137"),
+        Command::Lint => lint::run(options, cwd, stdout),
         Command::Format => format::run(options, cwd, stdout, stderr),
         Command::Test => not_implemented(stderr, Command::Test, "US-148"),
         Command::Map => not_implemented(stderr, Command::Map, "US-150"),
@@ -331,7 +332,6 @@ mod tests {
     fn unimplemented_commands_exit_seventy_naming_their_story() {
         for (command, story) in [
             (Command::Build, "US-138"),
-            (Command::Lint, "US-137"),
             (Command::Test, "US-148"),
             (Command::Map, "US-150"),
             (Command::Docs, "US-154"),
@@ -347,7 +347,7 @@ mod tests {
         }
         let dir = project();
         dir.write("--weird.js", "").expect("write");
-        let (code, _, err) = sjs_in(&dir, &["lint", "--", "--weird.js"]);
+        let (code, _, err) = sjs_in(&dir, &["build", "--", "--weird.js"]);
         assert_eq!(
             code, EXIT_INTERNAL,
             "an entry named --weird.js is accepted; the stub exits 70: {err}"
@@ -408,6 +408,7 @@ mod tests {
             &["help"][..],
             &["help", "lint"][..],
             &["lint", "--help"][..],
+            &["lint"][..],
         ] {
             let mut err = Vec::new();
             assert_eq!(
@@ -427,7 +428,7 @@ mod tests {
     fn write_failures_on_stderr_still_exit_seventy() {
         let dir = project();
         for list in [
-            &["lint"][..],
+            &["build"][..],
             &["Lint"][..],
             &["lint", "--bogus"][..],
             &["help", "bogus"][..],
