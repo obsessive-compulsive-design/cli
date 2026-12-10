@@ -5196,7 +5196,41 @@ at timeout; a test file with zero tests passes with a note.
 non-semver version (treated as not found); `PATH` containing a directory named `node`.
 
 #### US-143 Deno and Bun host shims
-§10.1 · After: US-142 · Size: M · M4
+§10.1 · After: US-142 · Size: M · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `runtime/host.js` (what the hosts share: the main thread's watch
+> on each file and the worker's run of one, moved out of `host-node.js`),
+> `runtime/host-node.js`, `runtime/host-deno.js` and `runtime/host-bun.js` (each
+> the worker of its runtime and a few lines), and `crates/sjs-test/src/hosts.rs`
+> (was `node.rs`): `run_host(runtime, dir, root, files, timeout_ms)` and
+> `run_tests` run test files on the `Runtime` they are given, with the command
+> line of each. The matcher module is the same file on all three.
+> **Decisions:** (1) Deno is run with `--no-prompt --no-config --no-lock` and
+> `--allow-read` for the directory of the hosts and the project (`root`) and for
+> nothing else; its workers have the permissions of the main thread, which is
+> Deno's default (naming them on the `Worker` needs an unstable flag); a test
+> reads the project, is refused outside it, and is refused the environment;
+> (2) a worker of Deno that is in a loop outlives `terminate`, so the Deno host
+> leaves when its files are done; Bun's `terminate` ends such a worker and Node's
+> does too; (3) so that the three say the same, an expectation is placed at its
+> `expect` (line and column, which the three agree on) and anything else that is
+> thrown at its line with column 0, and a file that throws at its top says
+> `(line N)`: V8 and JavaScriptCore do not agree on the column of a `throw`;
+> (4) the tests are a matrix over `Kind::ALL`: the sample suite gives the same
+> events on Node, Deno and Bun (but for durations), and the matcher module's own
+> 38 tests pass on each.
+> **Limits:** "identical TAP" is identical events here: the TAP reporter is
+> US-144's. What an engine says of its own errors (`null.x`) differs between V8
+> and JavaScriptCore and is passed on as it is. A file that leaves the process
+> (`process.exit`) is told only on Node; on Deno it is stopped by the watch.
+> The tests need `node`, `deno` and `bun` on the PATH; CI installs them in the
+> jobs that run tests. A path with a comma in it cannot be allowed to Deno.
+> **Older tests changed:** `crates/sjs-test/tests/node.rs` became `hosts.rs` and
+> its tests loop over the runtimes; `run_node` is gone and `materialise` gives
+> nothing back (`host_of(kind)` names the host).
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (73482/73482), mutants on `hosts.rs` 5 tested, 3 caught, 2 unviable, 0 missed.
+> Run on Node 26.15.0, Deno 2.9.9 and Bun 1.4.5.
 
 **Done when**
 - `runtime/host-deno.js` and `runtime/host-bun.js` provide the same protocol using each

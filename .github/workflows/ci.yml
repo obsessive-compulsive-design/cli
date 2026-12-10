@@ -51,10 +51,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
-      # US-140: the matcher module's own tests run on Node, under the module itself.
+      # US-140, US-143: the matcher module's own tests and the sample suite run on
+      # Node, Deno and Bun, under the host of each.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: oven-sh/setup-bun@v2
       # US-033: the pinned 10 000-program corpus round-trips through the parser here.
       - run: cargo test --workspace --all-targets
         env:
@@ -74,10 +79,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
-      # US-140: the matcher module's own tests run on Node, under the module itself.
+      # US-140, US-143: the matcher module's own tests and the sample suite run on
+      # Node, Deno and Bun, under the host of each.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: oven-sh/setup-bun@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
       # §0.2 item 3: no exclusion list. Region coverage is the LLVM proxy for branch coverage.
       - run: >
@@ -93,10 +103,15 @@ jobs:
         with:
           fetch-depth: 0
       - run: rustup show active-toolchain || rustup toolchain install
-      # US-140: the matcher module's own tests run on Node, under the module itself.
+      # US-140, US-143: the matcher module's own tests and the sample suite run on
+      # Node, Deno and Bun, under the host of each.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: oven-sh/setup-bun@v2
       - uses: taiki-e/install-action@cargo-mutants
       # §0.2 item 4: zero surviving mutants in the files this change touched.
       - name: Compute the diff under test
