@@ -4,7 +4,7 @@
 //! command honours `--help`, a malformed invocation is a usage error (exit 2) that prints
 //! the command's help, and an I/O failure is an internal failure (exit 70). Commands other
 //! than `help` are stubs that exit 70 until their own story lands. US-006 resolves the
-//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`, US-150 to US-153 `sjs map`, US-154 and US-155 `sjs docs`.
+//! root and validates every flag value before a command runs. US-049 lands `sjs format`, US-137 `sjs lint`, US-138 `sjs build`, US-150 to US-153 `sjs map`, US-154 and US-155 `sjs docs`, US-148 `sjs test`.
 
 mod args;
 mod build;
@@ -18,6 +18,7 @@ mod map;
 mod options;
 pub mod pipeline;
 pub mod report;
+mod test;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -58,7 +59,19 @@ pub fn run_in(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    match try_run(args, cwd, stdout, stderr) {
+    run_in_env(args, cwd, &examples::environment(), stdout, stderr)
+}
+
+/// [`run_in`] with an explicit environment: where `sjs test` and `sjs docs` look for
+/// the runtime the tests run on (`PATH`, and what a package runner leaves behind).
+pub fn run_in_env(
+    args: Vec<OsString>,
+    cwd: &Path,
+    vars: &[(String, String)],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    match try_run(args, (cwd, vars), stdout, stderr) {
         Ok(outcome) => exit_code(outcome),
         Err(error) => report_internal(stderr, &error),
     }
@@ -66,7 +79,7 @@ pub fn run_in(
 
 fn try_run(
     args: Vec<OsString>,
-    cwd: &Path,
+    (cwd, vars): (&Path, &[(String, String)]),
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> io::Result<Outcome> {
@@ -104,13 +117,13 @@ fn try_run(
             return Ok(Outcome::Internal);
         }
     };
-    dispatch(&invocation, &options, cwd, stdout, stderr)
+    dispatch(&invocation, &options, (cwd, vars), stdout, stderr)
 }
 
 fn dispatch(
     invocation: &Invocation,
     options: &Options,
-    cwd: &Path,
+    (cwd, vars): (&Path, &[(String, String)]),
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> io::Result<Outcome> {
@@ -119,9 +132,9 @@ fn dispatch(
         Command::Build => build::run(options, cwd, stdout, stderr),
         Command::Lint => lint::run(options, cwd, stdout),
         Command::Format => format::run(options, cwd, stdout, stderr),
-        Command::Test => not_implemented(stderr, Command::Test, "US-148"),
+        Command::Test => test::run(options, cwd, vars, stdout, stderr),
         Command::Map => map::run(options, cwd, stdout),
-        Command::Docs => docs::run(options, cwd, stdout),
+        Command::Docs => docs::run(options, cwd, vars, stdout),
         Command::Lsp => not_implemented(stderr, Command::Lsp, "US-162"),
     }
 }
@@ -352,18 +365,17 @@ mod tests {
 
     #[test]
     fn unimplemented_commands_exit_seventy_naming_their_story() {
-        for (command, story) in [(Command::Test, "US-148"), (Command::Lsp, "US-162")] {
-            let (code, out, err) = sjs(&[command.name()]);
-            assert_eq!(code, EXIT_INTERNAL, "{command}");
-            assert_eq!(out, "", "{command}");
-            assert_eq!(
-                err,
-                format!("sjs {command}: not implemented yet (STORIES.md {story})\n")
-            );
-        }
+        let (command, story) = (Command::Lsp, "US-162");
+        let (code, out, err) = sjs(&[command.name()]);
+        assert_eq!(code, EXIT_INTERNAL, "{command}");
+        assert_eq!(out, "", "{command}");
+        assert_eq!(
+            err,
+            format!("sjs {command}: not implemented yet (STORIES.md {story})\n")
+        );
         let dir = project();
         dir.write("--weird.js", "").expect("write");
-        let (code, _, err) = sjs_in(&dir, &["test", "--", "--weird.js"]);
+        let (code, _, err) = sjs_in(&dir, &["lsp", "--", "--weird.js"]);
         assert_eq!(
             code, EXIT_INTERNAL,
             "an entry named --weird.js is accepted; the stub exits 70: {err}"
@@ -448,7 +460,7 @@ mod tests {
     fn write_failures_on_stderr_still_exit_seventy() {
         let dir = project();
         for list in [
-            &["test"][..],
+            &["lsp"][..],
             &["Lint"][..],
             &["lint", "--bogus"][..],
             &["help", "bogus"][..],

@@ -16,14 +16,19 @@ use std::path::Path;
 use sjs_bind::{Disk, ModuleGraph};
 
 use crate::build::{put, From};
-use crate::examples::{environment, run_examples};
+use crate::examples::run_examples;
 use crate::exit::Outcome;
 use crate::lint::{printed, unloaded};
 use crate::options::{CommandOptions, DocsFormat, Options};
 use crate::report::built_loaded;
 
 /// Runs `sjs docs` over the roots of `options`, paths printed relative to `cwd`.
-pub(crate) fn run(options: &Options, cwd: &Path, stdout: &mut dyn Write) -> io::Result<Outcome> {
+pub(crate) fn run(
+    options: &Options,
+    cwd: &Path,
+    vars: &[(String, String)],
+    stdout: &mut dyn Write,
+) -> io::Result<Outcome> {
     let base = fs::canonicalize(cwd).unwrap_or(cwd.to_path_buf());
     let (graph, loaded) =
         ModuleGraph::load(&Disk, &base, &options.entries).map_err(|failed| unloaded(&failed))?;
@@ -32,7 +37,7 @@ pub(crate) fn run(options: &Options, cwd: &Path, stdout: &mut dyn Write) -> io::
     let built = built_loaded(&Disk, &base, &options.entries, false, &graph, found);
     let (links, _) = graph.link();
     let mut docs = sjs_docs::docs_of(&graph, &links, &options.entries);
-    run_examples(&graph, &mut docs, &environment());
+    run_examples(&graph, &mut docs, vars);
     let out = options.out.clone().unwrap_or(base.join("docs"));
     let markdown = CommandOptions::Docs {
         format: DocsFormat::Md,

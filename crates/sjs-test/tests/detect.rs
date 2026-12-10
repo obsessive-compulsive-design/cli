@@ -226,11 +226,11 @@ fn the_runtime_that_launched_sjs_comes_first() {
         "an empty one says nothing"
     );
     assert_eq!(
-        by(&vars(&[&all], &[("DENO_VERSION", "2.1.4")])),
+        by(&vars(&[&all], &[("DENO", "2.1.4")])),
         "deno 2.1.4 @ /all/deno"
     );
     assert_eq!(
-        by(&vars(&[&all], &[("BUN_VERSION", "1.1.38")])),
+        by(&vars(&[&all], &[("BUN", "1.1.38")])),
         "bun 1.1.38 @ /all/bun"
     );
     assert_eq!(
@@ -252,7 +252,7 @@ fn the_runtime_that_launched_sjs_comes_first() {
     );
     let old = bin(&dir, "old", &[("bun", "0.9.0"), ("node", "v24.5.0")]);
     assert_eq!(
-        told(&detect(&vars(&[&old], &[("BUN_VERSION", "0.9.0")])), &dir),
+        told(&detect(&vars(&[&old], &[("BUN", "0.9.0")])), &dir),
         (
             "node 24.5.0 @ /old/node".to_owned(),
             vec![
@@ -296,16 +296,25 @@ fn the_launcher_is_read_off_the_environment() {
         Some(Kind::Node)
     );
     assert_eq!(launcher(&env(&[("DENO", "")])), Some(Kind::Deno));
-    assert_eq!(launcher(&env(&[("DENO_DIR", "/cache")])), Some(Kind::Deno));
-    assert_eq!(launcher(&env(&[("DENOTE", "x"), ("BUNDLE", "x")])), None);
     assert_eq!(launcher(&env(&[("BUN", "")])), Some(Kind::Bun));
-    assert_eq!(launcher(&env(&[("BUN_ENV", "x")])), Some(Kind::Bun));
     assert_eq!(
-        launcher(&env(&[("BUN_INSTALL", "/home/me/.bun")])),
-        None,
-        "where Bun is installed says nothing of what launched sjs"
+        launcher(&env(&[("BUN", "1"), ("DENO", "1")])),
+        Some(Kind::Deno)
     );
-    assert_eq!(launcher(&env(&[("DENO_INSTALL", "/x")])), Some(Kind::Deno));
+    for set_up in [
+        "DENO_DIR",
+        "DENO_INSTALL",
+        "DENOTE",
+        "BUN_INSTALL",
+        "BUN_ENV",
+        "BUNDLE",
+    ] {
+        assert_eq!(
+            launcher(&env(&[(set_up, "x"), ("BUN_ENABLE_CRASH_REPORTING", "0")])),
+            None,
+            "{set_up}: how a runtime is set up says nothing of what launched sjs"
+        );
+    }
     assert_eq!(launcher(&env(&[("deno", "x"), ("bun_env", "x")])), None);
 }
 

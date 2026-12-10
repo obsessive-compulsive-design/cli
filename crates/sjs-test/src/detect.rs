@@ -113,9 +113,10 @@ pub struct Detection {
 
 /// The runtime whose package runner launched `sjs`, by what it leaves in the
 /// environment: `npm_config_user_agent`, whose first word names it (`bun/…`,
-/// `deno/…`, and Node for `npm/…` and every other); then a variable `DENO` or
-/// `DENO_…`; then a variable `BUN` or `BUN_…`, but for `BUN_INSTALL`, which says
-/// where Bun is installed and is there whether or not Bun launched anything.
+/// `deno/…`, and Node for `npm/…` and every other), which is what `npx`, `bunx`
+/// and `deno task` set; then a variable named `DENO`; then one named `BUN`. A
+/// variable that only begins so (`BUN_INSTALL`, `DENO_DIR`) is how a runtime is
+/// set up, and is there whether or not it launched anything.
 #[must_use]
 pub fn launcher(vars: &[(String, String)]) -> Option<Kind> {
     let agent = vars
@@ -128,15 +129,11 @@ pub fn launcher(vars: &[(String, String)]) -> Option<Kind> {
             _ => Kind::Node,
         });
     }
-    let named = |word: &str, but: &str| {
-        let prefix = format!("{word}_");
-        let mut names = vars.iter().map(|(name, _)| name);
-        names.any(|name| name == word || (name.starts_with(&prefix) && name != but))
-    };
-    if named("DENO", "") {
+    let named = |word: &str| vars.iter().any(|(name, _)| name == word);
+    if named("DENO") {
         return Some(Kind::Deno);
     }
-    named("BUN", "BUN_INSTALL").then_some(Kind::Bun)
+    named("BUN").then_some(Kind::Bun)
 }
 
 /// The first program of a runtime in these directories that says a version, and

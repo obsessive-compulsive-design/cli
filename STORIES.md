@@ -5166,8 +5166,10 @@ at timeout; a test file with zero tests passes with a note.
 > **Decisions:** (1) the launcher is asked of `npm_config_user_agent` first, whose
 > first word names it: `bun/…` is Bun, `deno/…` is Deno (both set that variable
 > for what they run) and every other, `npm`, `pnpm` or `yarn`, is Node; then a
-> variable `DENO` or `DENO_…`; then `BUN` or `BUN_…`, but not `BUN_INSTALL`, which
-> Bun's installer leaves in every shell whether or not Bun launched anything;
+> variable named `DENO`; then one named `BUN`. A variable that only begins so
+> (`BUN_INSTALL`, `BUN_ENABLE_CRASH_REPORTING`, `DENO_DIR`) is how a runtime is set
+> up, not a sign that it launched anything: US-148 found a machine with one set
+> and no Bun in play, and the rule was narrowed from the prefix to the name;
 > (2) the launcher's runtime is looked for on the `PATH` like any other and must
 > be new enough; when it is not there the search goes on to the others, with a
 > note; (3) the minimums are Node 24, Deno 2 and any Bun (1), by major version;
@@ -5437,7 +5439,46 @@ an example that fails to compile fails `sjs test` and `sjs docs`; two examples o
 export run independently.
 
 #### US-148 `sjs test` command
-§13.5, §5.3 · After: US-144, US-146, US-147, US-142 · Size: S · M4
+§13.5, §5.3 · After: US-144, US-146, US-147, US-142 · Size: S · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-cli/src/test.rs`, with `run_in_env` in `lib.rs` (the
+> environment is given, so a test can say where the runtimes are). `sjs test`
+> loads the roots and the test files US-006 discovers, checks them as one program
+> (`--ci` turning on E302 and E304), and on any E-code prints the findings as
+> `sjs lint` does and exits 1 without running anything. Otherwise it finds the
+> runtime (US-142), writes a copy of the program to a directory under the
+> temporary one, the modules instrumented unless `--no-coverage` (US-145) and the
+> examples of each module beside it as a test file (US-147), runs the test files
+> on the host (US-141, US-143), tells the run as `--reporter` asks (US-144),
+> writes the coverage report under `--out` (default `coverage/`, US-146), and
+> exits with the number of files that failed.
+> **Decisions:** (1) the check's report is printed only when it has an E-code:
+> a style finding is `sjs lint`'s to tell, and would not be TAP; (2) no runtime
+> found, or a module outside the working directory (a copy cannot hold it), is a
+> usage error, exit 2, with the notes of the search on stderr; (3) the copy is
+> run, never the sources, with or without coverage: without it the copy is the
+> sources byte for byte, and nothing is written beside them; (4) a path in the
+> report is from the working directory, as in the sources; (5) a test file the
+> host said nothing of has failed; (6) under `--ci` each module below
+> `--coverage-lines` or `--coverage-branches` is one more failed file, said in a
+> line after the summary; without `--ci`, or with `--no-coverage`, the
+> thresholds ask nothing; (7) the coverage summary follows a TAP or dots report
+> on stdout, and goes to stderr beside a `JUnit` or JSON document; (8) the time
+> a `JUnit` report says is `SOURCE_DATE_EPOCH` when the environment has it, and
+> the clock otherwise; (9) an example that does not compile is an E-code, so it
+> ends the run like any other; (10) `TMPDIR`, when the environment given has it,
+> is where the copy goes. US-142's rule for `DENO_…` and `BUN_…` variables was
+> narrowed here to the names `DENO` and `BUN`: a machine with
+> `BUN_ENABLE_CRASH_REPORTING` set was taken for one launched by Bun.
+> **Limits:** the report is printed when the run is over, not as it goes.
+> `--json` and `--quiet` shape the findings of a run that is ended by an E-code
+> and nothing else. Coverage counts what the test files and the examples ran
+> together.
+> **Older tests changed:** the tests of an unimplemented command use `sjs lsp`,
+> the only one left.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (75894/75894), mutants 96 tested on the diff and 113 again on `test.rs` and
+> `detect.rs` after the last changes, 0 missed.
 
 **Done when**
 - Discovery per §5.3; the whole program (including test files) is checked first and any
