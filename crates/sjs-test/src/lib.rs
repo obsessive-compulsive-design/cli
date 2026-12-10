@@ -10,9 +10,12 @@
 //! ([`detect`]), and US-144 tells a run as TAP, dots, `JUnit` or JSON ([`results`],
 //! [`render`]) and gives its exit code ([`exit_code`]). US-145 makes the copy of a
 //! module that counts what runs ([`instrument`]), gathers the counts ([`counts`]) and
-//! says how much of a module ran ([`coverage`]).
+//! says how much of a module ran ([`coverage`]). US-146 writes the coverage report
+//! ([`coverage_files`], [`coverage_summary`]) and holds each module to the thresholds
+//! ([`shortfalls`]).
 
 mod coverage;
+mod covered;
 mod detect;
 mod hosts;
 mod instrument;
@@ -20,6 +23,7 @@ mod protocol;
 mod report;
 
 pub use coverage::{counts, coverage, write_copy, ModuleCoverage, Ratio};
+pub use covered::{coverage_files, coverage_summary, shortfalls, CoveredModule, Shortfall};
 pub use detect::{detect, launcher, parse_version, Detection, Kind, Runtime, Version};
 pub use hosts::{host_of, materialise, run_host, run_tests, Run, RUNTIME};
 pub use instrument::{instrument, Counter, CounterKind, Instrumented};

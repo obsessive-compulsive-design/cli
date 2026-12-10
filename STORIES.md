@@ -5343,7 +5343,37 @@ an `@example` block (counts toward its module); a file with 100 % coverage and o
 0 %.
 
 #### US-146 Coverage report and thresholds
-§10.5, §13.5 · After: US-145 · Size: M · M4
+§10.5, §13.5 · After: US-145 · Size: M · M4 · **Status: complete** (2026-12-10)
+
+> Delivered in `crates/sjs-test/src/covered.rs` (with `covered.css`, built in): a
+> `CoveredModule` is a module with its source, its counters and their counts;
+> `coverage_files(modules)` gives the files of the report by name: `index.html`
+> with a row for each module and one for all (lines, branches, functions,
+> statements), a page for each module under its path with its source line by
+> line, and `coverage.json`; `coverage_summary(modules)` is the text for after
+> the report of the run, a line for each module and one for all;
+> `shortfalls(modules, lines, branches)` gives each module that ran less than a
+> threshold, with what it says.
+> **Decisions:** (1) on a module's page a line that a statement begins on shows
+> how often it ran, a line that did not run is marked as a row, and a branch
+> that was not taken is marked within the line it begins on, to that line's end
+> at the most; an `else` that is not written is marked on the `}` before it;
+> (2) a share is printed `77.78% (14/18)`, and nothing to run is `100.00%
+> (0/0)`; in the JSON a percentage is text with two places, as the reader has
+> whole numbers only; (3) a threshold is compared in whole numbers (`covered ×
+> 100 < threshold × total`), so exactly enough is enough, 0 asks nothing, and
+> 100 is met by a module that ran whole or has nothing to run; (4) a module no
+> test loaded has no counts: it is in every file with 0% and falls short of any
+> threshold above 0, whatever the sum is; (5) the summary's lines begin with
+> `# `, which TAP reads as comments; (6) the pages need no other file.
+> **Limits:** the command's part is US-148's: writing these under `--out`,
+> printing the summary, holding to the thresholds only under `--ci`, and
+> counting a module that falls short as a failed file for the exit code
+> (`shortfalls` gives them; two shortfalls of one module are one file).
+> `--coverage-lines=101` is a usage error already, from US-006's options, with
+> its tests there.
+> Verified: fmt, clippy (both passes), audit, all tests, 100% lines and regions
+> (75096/75096), mutants 71 tested, 64 caught, 7 unviable, 0 missed.
 
 **Done when**
 - Output under `--out` (default `coverage/`): `index.html` with a per-file table,

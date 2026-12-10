@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }

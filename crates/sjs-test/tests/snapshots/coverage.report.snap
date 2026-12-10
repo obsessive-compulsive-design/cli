@@ -1,0 +1,278 @@
+==> index.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coverage</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<h1>Coverage</h1>
+<table>
+<tr><th>Module</th><th>Lines</th><th>Branches</th><th>Functions</th><th>Statements</th></tr>
+<tr><td><a href="src/grades.js.html">src/grades.js</a></td><td>75.00% (3/4)</td><td>50.00% (3/6)</td><td>100.00% (2/2)</td><td>75.00% (3/4)</td></tr>
+<tr><td><a href="src/deep/a%20b/full.js.html">src/deep/a b/full.js</a></td><td>100.00% (1/1)</td><td>100.00% (0/0)</td><td>100.00% (1/1)</td><td>100.00% (1/1)</td></tr>
+<tr><td><a href="none.js.html">none.js</a></td><td>0.00% (0/2)</td><td>0.00% (0/2)</td><td>0.00% (0/1)</td><td>0.00% (0/2)</td></tr>
+<tr><td>All files</td><td>57.14% (4/7)</td><td>37.50% (3/8)</td><td>75.00% (3/4)</td><td>57.14% (4/7)</td></tr>
+</table>
+</body>
+</html>
+
+==> coverage.json <==
+{
+  "total": {
+    "lines": {
+      "covered": 4,
+      "total": 7,
+      "percent": "57.14"
+    },
+    "branches": {
+      "covered": 3,
+      "total": 8,
+      "percent": "37.50"
+    },
+    "functions": {
+      "covered": 3,
+      "total": 4,
+      "percent": "75.00"
+    },
+    "statements": {
+      "covered": 4,
+      "total": 7,
+      "percent": "57.14"
+    }
+  },
+  "files": [
+    {
+      "file": "src/grades.js",
+      "lines": {
+        "covered": 3,
+        "total": 4,
+        "percent": "75.00"
+      },
+      "branches": {
+        "covered": 3,
+        "total": 6,
+        "percent": "50.00"
+      },
+      "functions": {
+        "covered": 2,
+        "total": 2,
+        "percent": "100.00"
+      },
+      "statements": {
+        "covered": 3,
+        "total": 4,
+        "percent": "75.00"
+      },
+      "uncoveredLines": [
+        5
+      ],
+      "uncoveredBranches": [
+        {
+          "line": 1,
+          "column": 52
+        },
+        {
+          "line": 6,
+          "column": 4
+        },
+        {
+          "line": 7,
+          "column": 19
+        }
+      ]
+    },
+    {
+      "file": "src/deep/a b/full.js",
+      "lines": {
+        "covered": 1,
+        "total": 1,
+        "percent": "100.00"
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "percent": "100.00"
+      },
+      "functions": {
+        "covered": 1,
+        "total": 1,
+        "percent": "100.00"
+      },
+      "statements": {
+        "covered": 1,
+        "total": 1,
+        "percent": "100.00"
+      },
+      "uncoveredLines": [],
+      "uncoveredBranches": []
+    },
+    {
+      "file": "none.js",
+      "lines": {
+        "covered": 0,
+        "total": 2,
+        "percent": "0.00"
+      },
+      "branches": {
+        "covered": 0,
+        "total": 2,
+        "percent": "0.00"
+      },
+      "functions": {
+        "covered": 0,
+        "total": 1,
+        "percent": "0.00"
+      },
+      "statements": {
+        "covered": 0,
+        "total": 2,
+        "percent": "0.00"
+      },
+      "uncoveredLines": [
+        1,
+        2
+      ],
+      "uncoveredBranches": [
+        {
+          "line": 2,
+          "column": 18
+        },
+        {
+          "line": 2,
+          "column": 22
+        }
+      ]
+    }
+  ]
+}
+
+==> src/grades.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/grades.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">All files</a></p>
+<h1>src/grades.js</h1>
+<p class="soft">Lines 75.00% (3/4), branches 50.00% (3/6), functions 100.00% (2/2), statements 75.00% (3/4).</p>
+<table class="source">
+<tr><td class="at">1</td><td class="hits">3x</td><td>export const pick = (value) =&gt; (value &gt; 0 ? &quot;up&quot; : <mark>&quot;d&lt;o&gt;wn &amp; é&quot;</mark>)</td></tr>
+<tr><td class="at">2</td><td class="hits"></td><td></td></tr>
+<tr><td class="at">3</td><td class="hits"></td><td>export function grade(score) {</td></tr>
+<tr><td class="at">4</td><td class="hits">3x</td><td>  if (score &gt; 90) {</td></tr>
+<tr class="miss"><td class="at">5</td><td class="hits">0x</td><td>    return &quot;a&quot;</td></tr>
+<tr><td class="at">6</td><td class="hits"></td><td>  <mark>}</mark></td></tr>
+<tr><td class="at">7</td><td class="hits">3x</td><td>  return score ?? <mark>[</mark></td></tr>
+<tr><td class="at">8</td><td class="hits"></td><td>    &quot;c&quot;,</td></tr>
+<tr><td class="at">9</td><td class="hits"></td><td>  ]</td></tr>
+<tr><td class="at">10</td><td class="hits"></td><td>}</td></tr>
+</table>
+</body>
+</html>
+
+==> src/deep/a b/full.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/deep/a b/full.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<p><a href="../../../index.html">All files</a></p>
+<h1>src/deep/a b/full.js</h1>
+<p class="soft">Lines 100.00% (1/1), branches 100.00% (0/0), functions 100.00% (1/1), statements 100.00% (1/1).</p>
+<table class="source">
+<tr><td class="at">1</td><td class="hits">1x</td><td>export const double = (value) =&gt; value * 2</td></tr>
+</table>
+</body>
+</html>
+
+==> none.js.html <==
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>none.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<p><a href="index.html">All files</a></p>
+<h1>none.js</h1>
+<p class="soft">Lines 0.00% (0/2), branches 0.00% (0/2), functions 0.00% (0/1), statements 0.00% (0/2).</p>
+<table class="source">
+<tr class="miss"><td class="at">1</td><td class="hits">0x</td><td>export const unused = (value) =&gt; {</td></tr>
+<tr class="miss"><td class="at">2</td><td class="hits">0x</td><td>  return value ? <mark>1</mark> : <mark>2</mark></td></tr>
+<tr><td class="at">3</td><td class="hits"></td><td>}</td></tr>
+</table>
+</body>
+</html>
