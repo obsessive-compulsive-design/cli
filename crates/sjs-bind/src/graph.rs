@@ -91,6 +91,8 @@ impl ModuleGraph {
             host,
             base: host.canonical(base).unwrap_or(base.to_path_buf()),
             listings: BTreeMap::new(),
+            steps: BTreeMap::new(),
+            files: BTreeMap::new(),
             fetched: BTreeMap::new(),
             pending: Vec::new(),
             modules: BTreeMap::new(),
@@ -170,6 +172,10 @@ struct Loader<'h> {
     base: PathBuf,
     /// The entries of each directory a path has gone through.
     listings: BTreeMap<PathBuf, BTreeSet<OsString>>,
+    /// Where each segment led from each place, once it was gone through.
+    steps: BTreeMap<(PathBuf, String), Option<PathBuf>>,
+    /// Whether each path a specifier came to is a file.
+    files: BTreeMap<PathBuf, bool>,
     /// Each file asked for, with why it is no module if it is none.
     fetched: BTreeMap<PathBuf, Result<(), String>>,
     /// The `.js` files read and not yet parsed.
@@ -240,7 +246,9 @@ impl Loader<'_> {
             return Err(directory());
         }
         let target = self.step(&current, last).ok_or_else(missing)?;
-        if !self.host.is_file(&target) {
+        let host = self.host;
+        let known = self.files.entry(target.clone());
+        if !*known.or_insert_with(|| host.is_file(&target)) {
             return Err(directory());
         }
         if target.extension() != Path::new(last).extension() {
@@ -256,8 +264,19 @@ impl Loader<'_> {
 
     /// One segment further from `current`: an entry spelled exactly `segment`, `.` or
     /// `..`. On a file system that ignores case, a path spelled in another case would
-    /// open here and fail elsewhere, so the entry's own spelling decides.
+    /// open here and fail elsewhere, so the entry's own spelling decides. The file
+    /// system is asked once for each segment from each place.
     fn step(&mut self, current: &Path, segment: &str) -> Option<PathBuf> {
+        let key = (current.to_path_buf(), segment.to_owned());
+        if let Some(known) = self.steps.get(&key) {
+            return known.clone();
+        }
+        let found = self.walked(current, segment);
+        self.steps.insert(key, found.clone());
+        found
+    }
+
+    fn walked(&mut self, current: &Path, segment: &str) -> Option<PathBuf> {
         if !matches!(segment, "." | "..") {
             let host = self.host;
             let names = self

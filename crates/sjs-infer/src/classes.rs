@@ -430,6 +430,36 @@ pub(crate) fn member_sites(root: NodeRef<'_>) -> Vec<MemberSite<'_>> {
     sites
 }
 
+/// Writes the tables found of the classes of a file onto the tables of a round:
+/// only what differs, so that a table nothing changed in is not copied.
+pub(crate) fn set_down(found: &Facts, next: &mut Facts) {
+    for (class, fields) in found.fields.iter() {
+        if next.fields.get(class) != Some(fields) {
+            next.fields.insert(*class, Arc::clone(fields));
+        }
+    }
+    for (class, methods) in found.methods.iter() {
+        if next.methods.get(class) != Some(methods) {
+            next.methods.insert(*class, Arc::clone(methods));
+        }
+    }
+    for (class, shape) in found.classes.iter() {
+        if next.classes.get(class) != Some(shape) {
+            next.classes.insert(*class, Arc::clone(shape));
+        }
+    }
+    for (class, name) in found.class_names.iter() {
+        if next.class_names.get(class) != Some(name) {
+            next.class_names.insert(*class, name.clone());
+        }
+    }
+    for (class, base) in found.superclass.iter() {
+        if next.superclass.get(class) != Some(base) {
+            next.superclass.insert(*class, *base);
+        }
+    }
+}
+
 impl Typer<'_> {
     /// The class a class declaration declares.
     fn class_named(&self, class: NodeRef<'_>) -> Option<ClassId> {
@@ -539,18 +569,20 @@ impl Typer<'_> {
     }
 
     /// Works out the classes for a round, from `known` and from the functions of
-    /// this round in `next`, into `next`: the members of each, its type parameters,
-    /// and the type of its constructor, which is the type of the class as a value.
+    /// this round in `next`: the members of each, its type parameters, and the type
+    /// of its constructor, which is the type of the class as a value. What stands
+    /// for the members goes into `next`; the tables of the classes are returned.
     pub(crate) fn classes(
         &mut self,
         classes: &[Class<'_>],
         (known, unknown): (&Facts, &BTreeSet<usize>),
         (next, partial): (&mut Facts, &mut BTreeSet<usize>),
-    ) {
+    ) -> Facts {
         // What is found of the classes is set beside what was known, and only what
-        // differs is written: the tables are shared until they are changed.
-        let mut tables = Facts::default();
-        let tables = &mut tables;
+        // differs is written, by [`set_down`]: the tables are shared until they are
+        // changed.
+        let mut found = Facts::default();
+        let tables = &mut found;
         for class in classes {
             let statics = statics_of(class.id);
             let sides = [
@@ -580,31 +612,7 @@ impl Typer<'_> {
             }
             self.constructor(class, base, known, (next, tables));
         }
-        for (class, fields) in tables.fields.iter() {
-            if next.fields.get(class) != Some(fields) {
-                next.fields.insert(*class, Arc::clone(fields));
-            }
-        }
-        for (class, methods) in tables.methods.iter() {
-            if next.methods.get(class) != Some(methods) {
-                next.methods.insert(*class, Arc::clone(methods));
-            }
-        }
-        for (class, shape) in tables.classes.iter() {
-            if next.classes.get(class) != Some(shape) {
-                next.classes.insert(*class, Arc::clone(shape));
-            }
-        }
-        for (class, name) in tables.class_names.iter() {
-            if next.class_names.get(class) != Some(name) {
-                next.class_names.insert(*class, name.clone());
-            }
-        }
-        for (class, base) in tables.superclass.iter() {
-            if next.superclass.get(class) != Some(base) {
-                next.superclass.insert(*class, *base);
-            }
-        }
+        found
     }
 
     /// Works out one member of `class` into `next`.

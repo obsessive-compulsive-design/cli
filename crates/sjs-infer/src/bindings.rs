@@ -2,7 +2,7 @@
 //! the union of every value assigned to it, without their literals; a name a pattern
 //! declares, what the pattern takes from the value it is given.
 
-use crate::classes::{classes_in, Class};
+use crate::classes::{classes_in, set_down, Class};
 use crate::expressions::{element_span_of, nodes, punct, Facts, Prepared, Typer};
 use crate::functions::{declared_in, Call, Declared, Passed, Site};
 use crate::generics::Says;
@@ -712,8 +712,6 @@ fn declared_pass(
 ) {
     let bindings = inputs.bindings;
     let layout = inputs.layout;
-    // What stands for the members of the classes comes after the declarations.
-    let members = bindings.declarations.len();
     for &at in inputs.followed.iter().filter(|at| !unknown.contains(at)) {
         // A binding that is only ever what it is declared with is typed from
         // its own statement; any other from the statements that name it too.
@@ -730,7 +728,7 @@ fn declared_pass(
             reads
         });
         let also = vec![usize::from(round > 0)];
-        let key = memory.key(judge.types(), known, &reads, members, also);
+        let key = memory.key(judge.types(), known, &reads, &also);
         let Came(ty) = memory.declared(at, &key).unwrap_or_else(|| {
             let holder = Holder {
                 constant: bindings.declarations[at].kind == DeclKind::Const,
@@ -763,7 +761,6 @@ fn member_pass<'t>(
     memory: &mut Memory,
 ) -> Called<'t> {
     let layout = inputs.layout;
-    let members = inputs.bindings.declarations.len();
     let mut calls = inputs.calls.to_vec();
     let mut called_from: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
     for (index, site) in inputs.prepared.member_sites().iter().enumerate() {
@@ -773,7 +770,7 @@ fn member_pass<'t>(
             layout.read_within((target.byte_start, target.byte_end), &mut reads);
             reads
         });
-        let key = memory.key(judge.types(), known, &reads, members, Vec::new());
+        let key = memory.key(judge.types(), known, &reads, &[]);
         let callees = memory.member(index, &key).unwrap_or_else(|| {
             let callees = judge.member_call(index, inputs.keys);
             memory.keep_member(index, key, callees.clone());
@@ -801,7 +798,6 @@ fn function_pass(
     (next, partial): (&mut Facts, &mut BTreeSet<usize>),
 ) {
     let layout = inputs.layout;
-    let members = inputs.bindings.declarations.len();
     let mut scratch = Facts::default();
     for (index, function) in inputs.functions.iter().enumerate() {
         // What a function is typed from is its own statement and what it is
@@ -819,7 +815,7 @@ fn function_pass(
             }
             reads
         });
-        let key = memory.key(judge.types(), known, &reads, members, also);
+        let key = memory.key(judge.types(), known, &reads, &also);
         let outcome = memory.function(index, &key).unwrap_or_else(|| {
             let mut own = BTreeSet::new();
             typed_function(
@@ -865,17 +861,11 @@ fn rounds(
     for round in 0..=last {
         let mut next = inputs.facts.clone();
         next.mutated.clone_from(inputs.mutated);
-        // The tables of the classes go on from the round before: the classes of the
-        // file are worked out anew below, and no other changes, so that a table is
-        // copied only when a class does change.
-        next.fields.clone_from(&known.fields);
-        next.methods.clone_from(&known.methods);
-        next.classes.clone_from(&known.classes);
-        next.class_names.clone_from(&known.class_names);
-        next.superclass.clone_from(&known.superclass);
         let mut partial = BTreeSet::new();
         let mut judge = Typer::prepared(inputs.prepared, &known, types);
-        memory.look(&known, unknown, inputs.extent);
+        // What stands for the members of the classes comes after the declarations.
+        let members = inputs.bindings.declarations.len();
+        memory.look(judge.types(), (&known, unknown), (members, inputs.extent));
         let before = (&known, unknown);
         declared_pass(inputs, before, round, &mut judge, memory, &mut next);
         let called = member_pass(inputs, &known, &mut judge, memory);
@@ -888,7 +878,7 @@ fn rounds(
             next.declarations
                 .extend(emptied.map(|emptied| (at, emptied)));
         }
-        judge.classes(inputs.classes, (&known, unknown), (&mut next, &mut partial));
+        let found = judge.classes(inputs.classes, (&known, unknown), (&mut next, &mut partial));
         let all = 0..inputs.extent;
         let mut changed: Vec<usize> = all
             .filter(|at| {
@@ -898,9 +888,18 @@ fn rounds(
             .collect();
         // A class changes with what is known of it beyond its type.
         let reshaped =
-            |class: &&Class<'_>| next.classes.get(&class.id) != known.classes.get(&class.id);
+            |class: &&Class<'_>| found.classes.get(&class.id) != known.classes.get(&class.id);
         let reshaped = inputs.classes.iter().filter(reshaped);
         changed.extend(reshaped.map(|class| class.declaration));
+        // The tables of the classes go on from the round before, and are written
+        // where they are: the classes of the file are worked out anew, no other
+        // changes, and a table is copied once at most, when a class first does.
+        std::mem::swap(&mut next.fields, &mut known.fields);
+        std::mem::swap(&mut next.methods, &mut known.methods);
+        std::mem::swap(&mut next.classes, &mut known.classes);
+        std::mem::swap(&mut next.class_names, &mut known.class_names);
+        std::mem::swap(&mut next.superclass, &mut known.superclass);
+        set_down(&found, &mut next);
         known = next;
         if changed.is_empty() || round == last {
             // Still changing in the last round: a type that grows without end.

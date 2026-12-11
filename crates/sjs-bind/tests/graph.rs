@@ -18,10 +18,13 @@ struct Watched {
     refused: Vec<PathBuf>,
     reads: RefCell<Vec<PathBuf>>,
     listings: RefCell<Vec<PathBuf>>,
+    canonical: RefCell<Vec<PathBuf>>,
+    files: RefCell<Vec<PathBuf>>,
 }
 
 impl Host for Watched {
     fn canonical(&self, path: &Path) -> io::Result<PathBuf> {
+        self.canonical.borrow_mut().push(path.to_path_buf());
         Disk.canonical(path)
     }
 
@@ -39,6 +42,7 @@ impl Host for Watched {
     }
 
     fn is_file(&self, path: &Path) -> bool {
+        self.files.borrow_mut().push(path.to_path_buf());
         Disk.is_file(path)
     }
 }
@@ -192,6 +196,22 @@ fn a_file_reached_by_several_spellings_is_loaded_once() {
         reads.len(),
         graph.modules().count(),
         "each file is read once"
+    );
+    // A path that is named many times over is looked at once.
+    for asked in [&host.canonical, &host.files] {
+        // As it is spelled: `a/.` is another spelling of `a`, and asked of once too.
+        let asked = asked.borrow();
+        let asked: Vec<OsString> = asked.iter().map(|path| path.clone().into()).collect();
+        let mut once = asked.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(asked.len(), once.len(), "{asked:?}");
+    }
+    // The base, the root, and each segment from each place; the three files.
+    #[cfg(unix)]
+    assert_eq!(
+        (host.canonical.borrow().len(), host.files.borrow().len()),
+        (9, 3)
     );
 }
 

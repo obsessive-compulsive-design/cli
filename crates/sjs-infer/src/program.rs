@@ -186,6 +186,60 @@ pub fn infer_program(
     infer_program_with(graph, links, types, Memory::default)
 }
 
+/// What a round is held against the round before by: the type of each declaration
+/// and what each function returns, module by module.
+fn told(
+    modules: &BTreeMap<PathBuf, ModuleTypes>,
+) -> impl Iterator<Item = (&BTreeMap<usize, TypeId>, &BTreeMap<usize, TypeId>)> {
+    let facts = modules.values().map(|inferred| &inferred.facts);
+    facts.map(|facts| (&facts.declarations, &facts.returns))
+}
+
+/// What each import of each module is bound to: for the module at each place, by
+/// declaration, and nothing for a declaration that is no import.
+fn bound_of(scanned: &[Scanned<'_>], links: &Links) -> Vec<Vec<Option<Bound>>> {
+    let bound = |(module, _, _, bindings): &Scanned<'_>| {
+        let declarations = bindings.declarations.iter();
+        let imports = declarations.map(|declared| {
+            let imported = Some(declared).filter(|declared| declared.kind == DeclKind::Import);
+            imported.and_then(|declared| links.import(&module.path, &declared.name))
+        });
+        imports.collect()
+    };
+    scanned.iter().map(bound).collect()
+}
+
+/// Where each declaration of each module is declared: an import of a declaration
+/// in the module that declares it, any other where it is. A binding is one binding
+/// wherever it is imported.
+fn homes_of(scanned: &[Scanned<'_>], bound: &[Vec<Option<Bound>>]) -> Vec<Vec<(usize, usize)>> {
+    let place_of: BTreeMap<&Path, usize> = scanned
+        .iter()
+        .enumerate()
+        .map(|(at, (module, ..))| (module.path.as_path(), at))
+        .collect();
+    let home = |at: usize, declaration: usize| -> (usize, usize) {
+        let Some(Bound::Declaration { module, span }) = &bound[at][declaration] else {
+            return (at, declaration);
+        };
+        let home = place_of.get(module.as_path()).copied();
+        let found = home.and_then(|home| {
+            let declarations = &scanned[home].3.declarations;
+            let index = declarations.iter().position(|d| d.span == *span);
+            index.map(|index| (home, index))
+        });
+        found.unwrap_or((at, declaration))
+    };
+    let all = scanned.iter().enumerate();
+    all.map(|(at, (.., bindings))| {
+        let declarations = 0..bindings.declarations.len();
+        declarations
+            .map(|declaration| home(at, declaration))
+            .collect()
+    })
+    .collect()
+}
+
 /// The classes of the program: each a class of its own, with its static side
 /// after it.
 fn classes_of(scanned: &[Scanned<'_>]) -> Vec<BTreeMap<usize, ClassId>> {
@@ -220,28 +274,9 @@ pub fn infer_program_with(
     };
     let scanned = accepted(graph);
     // What is mutated, program-wide: a binding is one binding wherever it is imported.
-    let place_of: BTreeMap<&Path, usize> = scanned
-        .iter()
-        .enumerate()
-        .map(|(at, (module, ..))| (module.path.as_path(), at))
-        .collect();
-    let canonical = |at: usize, declaration: usize| -> (usize, usize) {
-        let (module, _, _, bindings) = &scanned[at];
-        let declared = &bindings.declarations[declaration];
-        let bound = Some(declared)
-            .filter(|declared| declared.kind == DeclKind::Import)
-            .and_then(|declared| links.import(&module.path, &declared.name));
-        let Some(Bound::Declaration { module, span }) = bound else {
-            return (at, declaration);
-        };
-        let home = place_of.get(module.as_path()).copied();
-        let found = home.and_then(|home| {
-            let declarations = &scanned[home].3.declarations;
-            let index = declarations.iter().position(|d| d.span == span);
-            index.map(|index| (home, index))
-        });
-        found.unwrap_or((at, declaration))
-    };
+    let bound = bound_of(&scanned, links);
+    let homes = homes_of(&scanned, &bound);
+    let canonical = |at: usize, declaration: usize| -> (usize, usize) { homes[at][declaration] };
     let mutated = mutated_anywhere(&scanned, &canonical);
     let class_of = classes_of(&scanned);
     let mut shared = Facts::default();
@@ -256,7 +291,6 @@ pub fn infer_program_with(
             .map(|(module, ..)| module.path.as_path())
             .collect();
         let mut external = sites_elsewhere(&paths, &previous, &canonical);
-        program.modules.clear();
         for (at, (module, source, tree, bindings)) in scanned.iter().enumerate() {
             let mut facts = Facts::default();
             let declarations = 0..bindings.declarations.len();
@@ -270,10 +304,8 @@ pub fn infer_program_with(
                 if declaration.kind != DeclKind::Import {
                     continue;
                 }
-                let bound = links.import(&module.path, &declaration.name);
-                let ty = bound
-                    .as_ref()
-                    .and_then(|bound| program.type_of(bound, types));
+                let bound = bound[at][index].as_ref();
+                let ty = bound.and_then(|bound| program.type_of(bound, types));
                 facts.declarations.extend(ty.map(|ty| (index, ty)));
                 // A function imported is called as it is declared.
                 let (home, function) = canonical(at, index);
@@ -296,17 +328,12 @@ pub fn infer_program_with(
             };
             program.modules.insert(module.path.clone(), inferred);
         }
-        let snapshot = |modules: &BTreeMap<PathBuf, ModuleTypes>| -> Vec<_> {
-            let facts = modules.values().map(|inferred| &inferred.facts);
-            facts
-                .map(|facts| (facts.declarations.clone(), facts.returns.clone()))
-                .collect()
-        };
-        let settled = snapshot(&program.modules) == snapshot(&previous);
-        previous.clone_from(&program.modules);
+        let settled = told(&program.modules).eq(told(&previous));
+        // The round is kept as it is, not copied: the next begins with nothing.
+        previous = std::mem::take(&mut program.modules);
         if settled {
             break;
         }
     }
-    program.modules
+    previous
 }

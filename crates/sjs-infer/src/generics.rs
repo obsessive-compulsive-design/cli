@@ -9,9 +9,11 @@ use crate::classes::{is_constructor, this_key, within};
 use crate::expressions::{punct, Typer};
 use crate::mutation::arguments;
 use sjs_diag::Span;
-use sjs_syntax::{Element, NodeKind, NodeRef, Punct};
+use sjs_syntax::{Element, NodeId, NodeKind, NodeRef, Punct, SyntaxTree, TokenId};
 use sjs_types::{Function, Param, Property, Type, TypeId, VarId};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// How a function's body uses one of its parameters.
 #[derive(Default)]
@@ -57,8 +59,84 @@ impl Uses<'_> {
     }
 }
 
-/// How the body of `function` uses the declaration `parameter`.
-pub(crate) fn uses_in<'t>(typer: &Typer<'_>, function: NodeRef<'t>, parameter: usize) -> Uses<'t> {
+/// A place in a tree, without the tree: a node or a token of it.
+#[derive(Clone, Copy)]
+enum Place {
+    Node(NodeId),
+    Token(TokenId),
+}
+
+impl Place {
+    fn of(element: &Element<'_>) -> Self {
+        match element {
+            Element::Node(node) => Self::Node(node.id()),
+            Element::Token(token) => Self::Token(token.id()),
+        }
+    }
+
+    fn element(self, tree: &SyntaxTree) -> Element<'_> {
+        match self {
+            Self::Node(node) => Element::Node(tree.node(node)),
+            Self::Token(token) => Element::Token(tree.token(token)),
+        }
+    }
+}
+
+/// [`Uses`] as it is kept from one typing of a file to the next: it is read off
+/// the text, which does not change.
+pub(crate) struct Kept {
+    passed: Vec<(Place, usize)>,
+    indexed: bool,
+    ordered: Vec<Place>,
+    constrained: bool,
+    into: Vec<usize>,
+    fields: Vec<Span>,
+}
+
+/// How the functions of a file use their parameters, by function and parameter:
+/// each read once for all the typers of the file.
+pub(crate) type KeptUses = Rc<RefCell<BTreeMap<(NodeId, usize), Kept>>>;
+
+impl Kept {
+    fn of(uses: &Uses<'_>) -> Self {
+        let passed = uses.passed.iter();
+        Self {
+            passed: passed.map(|(to, place)| (Place::of(to), *place)).collect(),
+            indexed: uses.indexed,
+            ordered: uses.ordered.iter().map(Place::of).collect(),
+            constrained: uses.constrained,
+            into: uses.into.clone(),
+            fields: uses.fields.clone(),
+        }
+    }
+
+    fn uses<'t>(&self, tree: &'t SyntaxTree) -> Uses<'t> {
+        let passed = self.passed.iter();
+        Uses {
+            passed: passed
+                .map(|(to, place)| (to.element(tree), *place))
+                .collect(),
+            indexed: self.indexed,
+            ordered: self.ordered.iter().map(|with| with.element(tree)).collect(),
+            constrained: self.constrained,
+            into: self.into.clone(),
+            fields: self.fields.clone(),
+        }
+    }
+}
+
+/// How the body of `function` uses the declaration `parameter`: read once, and
+/// kept for every typer of the file.
+pub(crate) fn uses_in<'a>(typer: &Typer<'a>, function: NodeRef<'_>, parameter: usize) -> Uses<'a> {
+    let mut kept = typer.uses.borrow_mut();
+    let kept = kept
+        .entry((function.id(), parameter))
+        .or_insert_with(|| Kept::of(&read_uses(typer, function, parameter)));
+    kept.uses(typer.tree)
+}
+
+/// How the body of `function` uses the declaration `parameter`, read off the text.
+fn read_uses<'t>(typer: &Typer<'_>, function: NodeRef<'t>, parameter: usize) -> Uses<'t> {
     let mut uses = Uses::default();
     for node in within(function) {
         for (at, child) in node.children().enumerate() {

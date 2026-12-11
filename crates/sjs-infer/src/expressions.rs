@@ -2,6 +2,7 @@
 
 use crate::classes::{member_sites, MemberSite};
 use crate::functions::{Passed, Site};
+use crate::generics::KeptUses;
 use crate::narrowing::{Narrowing, Read};
 use crate::primitives::is_primitive_static;
 use crate::promises::consumes;
@@ -10,6 +11,7 @@ use sjs_bind::Bindings;
 use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Integer, Literal, Number, Printer, Property, Type, TypeId, Types, VarId};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -165,6 +167,8 @@ pub struct Facts {
 /// and a file that is typed many times over is read once.
 pub struct Prepared<'a> {
     source: &'a SourceFile,
+    tree: &'a SyntaxTree,
+    uses: KeptUses,
     bindings: &'a Bindings,
     references: Rc<BTreeMap<usize, usize>>,
     json: Rc<BTreeSet<usize>>,
@@ -177,6 +181,10 @@ pub struct Prepared<'a> {
 /// Types the expressions of one file.
 pub struct Typer<'a> {
     pub(crate) source: &'a SourceFile,
+    /// The tree of the file.
+    pub(crate) tree: &'a SyntaxTree,
+    /// How the functions of the file use their parameters, as far as was asked.
+    pub(crate) uses: KeptUses,
     pub(crate) bindings: &'a Bindings,
     pub(crate) facts: &'a Facts,
     pub(crate) types: &'a mut Types,
@@ -280,6 +288,8 @@ impl<'a> Prepared<'a> {
         let read = Read::new(source, tree, bindings, &references);
         Self {
             source,
+            tree,
+            uses: Rc::new(RefCell::new(BTreeMap::new())),
             bindings,
             json: Rc::new(
                 declarations
@@ -320,6 +330,8 @@ impl<'a> Typer<'a> {
     pub fn prepared(prepared: &Prepared<'a>, facts: &'a Facts, types: &'a mut Types) -> Self {
         Self {
             source: prepared.source,
+            tree: prepared.tree,
+            uses: Rc::clone(&prepared.uses),
             bindings: prepared.bindings,
             facts,
             types,

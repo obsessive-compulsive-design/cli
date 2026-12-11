@@ -5574,6 +5574,16 @@ included to prove the comparison detects divergence.
 > fixture). The corpus is at 142 711 lines a second, the generated program at
 > 44 829, still under the floor: its heavy statement reads a generic class that
 > settles slowly, so most of it is rightly typed again each round.
+> **Since (2026-12-11):** what a piece was typed from is told by numbers, each
+> state of a declaration or a class numbered as it is first met (`Memory::key`);
+> how a function uses a parameter is read once for a file (`KeptUses` in
+> `crates/sjs-infer/src/generics.rs`); the tables of the classes are written
+> where they are, copied once a typing at most and not once a round
+> (`set_down` in `crates/sjs-infer/src/classes.rs`); what each import is bound
+> to is found once for a program, a round is kept and not copied, and the
+> loader asks the file system once for each step of a path. The corpus is at
+> 190 015 lines a second, the generated program at 54 286, still under the
+> floor: what is left is how often a module is typed.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

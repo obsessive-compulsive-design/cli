@@ -16,9 +16,9 @@ use crate::functions::Site;
 use crate::typed_arrays::is_ambient;
 use sjs_bind::Bindings;
 use sjs_syntax::{Keyword, NodeRef, TokenKind};
-use sjs_types::{ClassId, Type, TypeId, Types};
+use sjs_types::{ClassId, Type, TypeId, Types, WordHash};
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -164,8 +164,9 @@ impl Layout {
     }
 }
 
-/// What is known of one declaration: all of it that a typing reads.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What is known of one declaration: all of it that a typing reads but what
+/// other files pass it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 struct Row {
     declared: Option<TypeId>,
     returns: Option<TypeId>,
@@ -176,12 +177,14 @@ struct Row {
 }
 
 /// What a round knows, laid out for the pieces of the round to be looked up by:
-/// each declaration's row, and what is known of each class looked at so far.
+/// what each declaration is known to be, what stands for the members of the
+/// classes of the file together, and each class looked at so far. Each is told
+/// by a number: the same number, the same knowledge, in every round.
 #[derive(Default)]
 struct Seen {
-    rows: Vec<Row>,
-    /// What is known of a class, and the classes its members are of.
-    classes: BTreeMap<ClassId, (ClassRow, Vec<ClassId>)>,
+    rows: Vec<usize>,
+    members: usize,
+    classes: BTreeMap<ClassId, usize>,
 }
 
 /// What is known of one class: its row in each of the tables of the classes.
@@ -194,24 +197,17 @@ type ClassRow = (
     Option<TypeId>,
 );
 
-/// What a typing that a class has a hand in reads beyond its declarations: what
-/// is known of each class it can come to, and what stands for the members of the
-/// classes of the file.
-#[derive(Clone, PartialEq)]
-struct Tables {
-    classes: Vec<(ClassId, ClassRow)>,
-    members: Vec<Row>,
-}
+/// What a class was known to be at some time, with the classes its members are of.
+type Shape = (ClassRow, Rc<Vec<ClassId>>);
 
-/// What a piece of typing could read, as it was when the piece was worked out.
+/// What a piece of typing could read, as it was when the piece was worked out:
+/// what else the piece says it was worked out from, what each declaration it
+/// reads was known to be, and, when a class has a hand in it, what stands for
+/// the members of the classes of the file and each class it can come to.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Key {
-    rows: Vec<(usize, Row)>,
-    /// What is passed from other files to the declarations it reads.
-    passed: Vec<(usize, Vec<Site>)>,
-    /// What else it was worked out from, which the piece says.
-    also: Vec<usize>,
-    tables: Option<Tables>,
+    words: Vec<usize>,
+    classes: Vec<(ClassId, usize)>,
 }
 
 /// What came of typing a function for a round: what it adds to the round.
@@ -283,6 +279,17 @@ pub struct Memory {
     counted: Cell<(usize, usize)>,
     /// What the round being typed knows.
     seen: Seen,
+    /// What a declaration was ever known to be, with what other files pass it:
+    /// each numbered as it is first met.
+    rows: HashMap<(Row, usize), usize, WordHash>,
+    /// The classes of the program in the types of each of those.
+    named: Vec<Rc<Vec<ClassId>>>,
+    /// What other files were ever found to pass a declaration.
+    passed: Vec<Option<Vec<Site>>>,
+    /// What the stand-ins for the members were ever known to be, together.
+    stood: HashMap<Vec<usize>, usize, WordHash>,
+    /// What each class was ever known to be, with the classes its members are of.
+    shapes: BTreeMap<ClassId, Vec<Shape>>,
     /// The declarations each piece reads: a declaration, a member, a function with
     /// the members that call it.
     reads: BTreeMap<(u8, usize, Vec<usize>), Rc<Vec<usize>>>,
@@ -388,8 +395,14 @@ impl Memory {
     }
 
     /// Looks at what a round knows, before the pieces of the round are typed
-    /// from it: `extent` is one past the last declaration and stand-in.
-    pub(crate) fn look(&mut self, known: &Facts, unknown: &BTreeSet<usize>, extent: usize) {
+    /// from it: `members` is where what stands for the members of the classes
+    /// begins among the declarations, and `extent` one past the last of them.
+    pub(crate) fn look(
+        &mut self,
+        types: &Types,
+        (known, unknown): (&Facts, &BTreeSet<usize>),
+        (members, extent): (usize, usize),
+    ) {
         let mut rows = vec![Row::default(); extent];
         let within = |at: &usize| (0..extent).contains(at);
         for (&at, &ty) in known.declarations.iter().filter(|(at, _)| within(at)) {
@@ -416,10 +429,63 @@ impl Memory {
                 rows[at].flags[flag] = true;
             }
         }
+        let rows = rows.into_iter().enumerate();
+        let rows: Vec<usize> = rows
+            .map(|(at, row)| self.row(types, row, known.external_sites.get(&at)))
+            .collect();
+        let stood = self.stood.len();
+        let members = *self.stood.entry(rows[members..].to_vec()).or_insert(stood);
         self.seen = Seen {
             rows,
+            members,
             classes: BTreeMap::new(),
         };
+    }
+
+    /// The number of what a declaration is known to be, with what other files
+    /// pass it.
+    fn row(&mut self, types: &Types, row: Row, sites: Option<&Vec<Site>>) -> usize {
+        let mut met = self.passed.iter();
+        let passed = met.position(|kept| kept.as_ref() == sites);
+        let fresh = self.passed.len();
+        let passed = passed.unwrap_or_else(|| {
+            self.passed.push(sites.cloned());
+            fresh
+        });
+        if let Some(found) = self.rows.get(&(row, passed)) {
+            return *found;
+        }
+        let types_of = [row.declared, row.returns, row.rest].into_iter().flatten();
+        let given = sites.into_iter().flatten().map(|site| site.ty);
+        let mut named = Vec::new();
+        for ty in types_of.chain(given) {
+            named.extend(classes_in(types, ty, &mut self.classed).iter());
+        }
+        let fresh = self.named.len();
+        self.named.push(Rc::new(named));
+        self.rows.insert((row, passed), fresh);
+        fresh
+    }
+
+    /// The number of what a class is known to be this round.
+    fn shape(&mut self, types: &Types, known: &Facts, class: ClassId) -> usize {
+        if let Some(found) = self.seen.classes.get(&class) {
+            return *found;
+        }
+        let (row, of) = class_row(known, class);
+        let shapes = self.shapes.entry(class).or_default();
+        let met = shapes.iter().position(|(kept, _)| *kept == row);
+        let fresh = shapes.len();
+        let found = met.unwrap_or_else(|| {
+            let mut reached: Vec<ClassId> = row.3.into_iter().collect();
+            for ty in of {
+                reached.extend(classes_in(types, ty, &mut self.classed).iter());
+            }
+            shapes.push((row, Rc::new(reached)));
+            fresh
+        });
+        self.seen.classes.insert(class, found);
+        found
     }
 
     /// The declarations a piece reads, found once: `kind` and `index` say which
@@ -437,34 +503,27 @@ impl Memory {
     }
 
     /// What a piece that reads the declarations `reads` could read, as the round
-    /// [`Memory::look`] looked at has it: `members` is where what stands for the
-    /// members of the classes begins among the declarations.
+    /// [`Memory::look`] looked at has it.
     pub(crate) fn key(
         &mut self,
         types: &Types,
         known: &Facts,
         reads: &[usize],
-        members: usize,
-        also: Vec<usize>,
+        also: &[usize],
     ) -> Key {
-        let mut rows = Vec::new();
-        let mut passed = Vec::new();
+        let mut words = Vec::with_capacity(also.len() + reads.len() + 2);
+        words.push(also.len());
+        words.extend(also);
         let mut pending: Vec<ClassId> = Vec::new();
         for &at in reads {
-            let row = self.seen.rows.get(at).cloned().unwrap_or_default();
-            let sites = known.external_sites.get(&at);
-            let types_of = [row.declared, row.returns, row.rest].into_iter().flatten();
-            let given = sites.into_iter().flatten().map(|site| site.ty);
-            for ty in types_of.chain(given) {
-                pending.extend(classes_in(types, ty, &mut self.classed).iter());
-            }
+            let row = self.seen.rows[at];
+            pending.extend(self.named[row].iter());
             pending.extend(known.class_of.get(&at));
-            passed.extend(sites.map(|sites| (at, sites.clone())));
-            rows.push((at, row));
+            words.push(row);
         }
         // The classes it can come to: those its declarations are of, each with its
         // static side, the class each extends, and the classes their members are of.
-        let mut classes: BTreeMap<ClassId, ClassRow> = BTreeMap::new();
+        let mut classes: BTreeMap<ClassId, usize> = BTreeMap::new();
         while let Some(class) = pending.pop() {
             // A class and its static side are one apart, the static side after:
             // both neighbours are taken, whichever of the two this is.
@@ -475,28 +534,17 @@ impl Memory {
                 if classes.contains_key(&side) {
                     continue;
                 }
-                if !self.seen.classes.contains_key(&side) {
-                    let (row, of) = class_row(known, side);
-                    let mut reached: Vec<ClassId> = row.3.into_iter().collect();
-                    for ty in of {
-                        reached.extend(classes_in(types, ty, &mut self.classed).iter());
-                    }
-                    self.seen.classes.insert(side, (row, reached));
-                }
-                let (row, reached) = &self.seen.classes[&side];
-                pending.extend(reached);
-                classes.insert(side, row.clone());
+                let shape = self.shape(types, known, side);
+                pending.extend(self.shapes[&side][shape].1.iter());
+                classes.insert(side, shape);
             }
         }
-        let tables = (!classes.is_empty()).then(|| Tables {
-            classes: classes.into_iter().collect(),
-            members: self.seen.rows.iter().skip(members).cloned().collect(),
-        });
+        if !classes.is_empty() {
+            words.push(self.seen.members);
+        }
         Key {
-            rows,
-            passed,
-            also,
-            tables,
+            words,
+            classes: classes.into_iter().collect(),
         }
     }
 
