@@ -1,9 +1,10 @@
 //! Types across modules (SPEC.md §3.2): a module's imports have the types of what
 //! they are bound to, so each module is inferred after the modules it imports.
 
-use crate::bindings::infer_bindings;
+use crate::bindings::infer_bindings_with;
 use crate::expressions::Facts;
 use crate::functions::Site;
+use crate::memory::Memory;
 use crate::mutation::{settled, uses_of};
 use sjs_bind::{bind, Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
 use sjs_diag::{Code, SourceFile};
@@ -182,6 +183,36 @@ pub fn infer_program(
     links: &Links,
     types: &mut Types,
 ) -> BTreeMap<PathBuf, ModuleTypes> {
+    infer_program_with(graph, links, types, Memory::default)
+}
+
+/// The classes of the program: each a class of its own, with its static side
+/// after it.
+fn classes_of(scanned: &[Scanned<'_>]) -> Vec<BTreeMap<usize, ClassId>> {
+    let mut free = 0;
+    let mut class_of = Vec::new();
+    for (.., bindings) in scanned {
+        let mut classes = BTreeMap::new();
+        for (index, declaration) in bindings.declarations.iter().enumerate() {
+            if declaration.kind == DeclKind::Class {
+                classes.insert(index, ClassId(free));
+                free += 2;
+            }
+        }
+        class_of.push(classes);
+    }
+    class_of
+}
+
+/// [`infer_program`], with the memory each module is typed with: one that
+/// remembers, as `infer_program` gives, or one that does not, to hold the two
+/// against each other.
+pub fn infer_program_with(
+    graph: &ModuleGraph,
+    links: &Links,
+    types: &mut Types,
+    remember: fn() -> Memory,
+) -> BTreeMap<PathBuf, ModuleTypes> {
     let mut program = Program {
         links,
         modules: BTreeMap::new(),
@@ -212,24 +243,13 @@ pub fn infer_program(
         found.unwrap_or((at, declaration))
     };
     let mutated = mutated_anywhere(&scanned, &canonical);
-    // The classes of the program: each a class of its own, with its static side
-    // after it.
-    let mut free = 0;
-    let mut class_of: Vec<BTreeMap<usize, ClassId>> = Vec::new();
-    for (.., bindings) in &scanned {
-        let mut classes = BTreeMap::new();
-        for (index, declaration) in bindings.declarations.iter().enumerate() {
-            if declaration.kind == DeclKind::Class {
-                classes.insert(index, ClassId(free));
-                free += 2;
-            }
-        }
-        class_of.push(classes);
-    }
+    let class_of = classes_of(&scanned);
     let mut shared = Facts::default();
     // A parameter is what every module passes for it, and what a module passes
     // depends on the others: the modules are inferred until nothing changes.
     let mut previous: BTreeMap<PathBuf, ModuleTypes> = BTreeMap::new();
+    // What the typing of each module remembers, from one round to the next.
+    let mut memories: Vec<Memory> = scanned.iter().map(|_| remember()).collect();
     for _ in 0..ROUNDS {
         let paths: Vec<&Path> = scanned
             .iter()
@@ -267,7 +287,8 @@ pub fn infer_program(
                     .extend(returns.map(|&returns| (index, returns)));
                 facts.arity.extend(arity.map(|&arity| (index, arity)));
             }
-            let facts = infer_bindings(source, tree, bindings, &facts, types);
+            let file = (*source, *tree, bindings);
+            let facts = infer_bindings_with(file, &facts, types, &mut memories[at]);
             share_classes(&facts, &mut shared);
             let inferred = ModuleTypes {
                 bindings: bindings.clone(),

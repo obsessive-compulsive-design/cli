@@ -296,6 +296,13 @@ impl<'a> Prepared<'a> {
     }
 }
 
+impl<'a> Prepared<'a> {
+    /// Where a method may be called or a setter assigned to, in the file.
+    pub(crate) fn member_sites(&self) -> &[MemberSite<'a>] {
+        &self.member_sites
+    }
+}
+
 impl<'a> Typer<'a> {
     /// A typer of the file `source`, whose names `bindings` resolved.
     pub fn new(

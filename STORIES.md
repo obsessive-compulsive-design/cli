@@ -5564,6 +5564,16 @@ included to prove the comparison detects divergence.
 > every round, and the ambient tables are shared, not copied. The corpus is at
 > 123 030 lines a second, over the floor; the generated program is at 34 175,
 > and still under it: what is left there is how often a module is typed.
+> **Since (2026-12-10):** a typing remembers (`Memory` in
+> `crates/sjs-infer/src/memory.rs`): a declaration, a function or a member call
+> is worked out again only when what it can read is not what it was read from
+> before, within a module's rounds and from one round of the program to the
+> next; and the types are interned by a hash of whole words (`WordHasher` in
+> `crates/sjs-types/src/hash.rs`). What is typed is the same to the last id
+> (`crates/sjs-infer/tests/memory.rs` holds a memory against none over every
+> fixture). The corpus is at 142 711 lines a second, the generated program at
+> 44 829, still under the floor: its heavy statement reads a generic class that
+> settles slowly, so most of it is rightly typed again each round.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

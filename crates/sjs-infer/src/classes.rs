@@ -393,11 +393,11 @@ pub(crate) fn classes_in<'t>(
 /// or a setter assigned to, whatever its receiver turns out to be.
 pub(crate) struct MemberSite<'t> {
     /// The member: `o.m` of `o.m(…)`, `o.k` of `o.k = v`.
-    target: NodeRef<'t>,
+    pub(crate) target: NodeRef<'t>,
     /// Whether it is assigned to, not called.
     assigns: bool,
     /// What is passed: the arguments of the call, or the value assigned.
-    passed: Vec<Element<'t>>,
+    pub(crate) passed: Vec<Element<'t>>,
 }
 
 /// The calls and the assignments of a file whose target is a member, in the order
@@ -430,7 +430,7 @@ pub(crate) fn member_sites(root: NodeRef<'_>) -> Vec<MemberSite<'_>> {
     sites
 }
 
-impl<'a> Typer<'a> {
+impl Typer<'_> {
     /// The class a class declaration declares.
     fn class_named(&self, class: NodeRef<'_>) -> Option<ClassId> {
         let name = class.children().find_map(|child| match child {
@@ -507,39 +507,35 @@ impl<'a> Typer<'a> {
         }
     }
 
-    /// The calls of the methods and the setters: `o.m(…)` and `o.k = v` where `o` is
-    /// an instance of a class that has `m` as a method, `k` as a setter. `keys` says
-    /// which is which.
-    pub(crate) fn member_calls(
+    /// What the member at one of the places a method may be called calls: for
+    /// `o.m(…)` and `o.k = v`, where `o` is an instance of a class that has `m` as a
+    /// method, `k` as a setter, what stands for each. `keys` says which is which.
+    pub(crate) fn member_call(
         &mut self,
+        index: usize,
         keys: &BTreeMap<(ClassId, String), usize>,
-    ) -> Vec<Call<'a>> {
-        let mut calls = Vec::new();
+    ) -> Vec<usize> {
+        let mut callees = Vec::new();
         let sites = Rc::clone(&self.member_sites);
-        for site in sites.iter() {
-            let (key, _) = self.key_of(site.target);
-            let Some((receiver, _)) = self.receiver(site.target, false) else {
+        let site = &sites[index];
+        let (key, _) = self.key_of(site.target);
+        let Some((receiver, _)) = self.receiver(site.target, false) else {
+            return callees;
+        };
+        for member in self.members_of(receiver) {
+            let Type::Class(class, arguments) = self.types.get(member).clone() else {
                 continue;
             };
-            for member in self.members_of(receiver) {
-                let Type::Class(class, arguments) = self.types.get(member).clone() else {
-                    continue;
-                };
-                let method = if site.assigns {
-                    format!("set {key}")
-                } else {
-                    key.clone()
-                };
-                if let Owner::At(owner, _) = self.owner(class, &arguments, &key) {
-                    let callee = keys.get(&(owner, method)).copied();
-                    calls.extend(callee.map(|callee| Call {
-                        callee,
-                        passed: site.passed.clone(),
-                    }));
-                }
+            let method = if site.assigns {
+                format!("set {key}")
+            } else {
+                key.clone()
+            };
+            if let Owner::At(owner, _) = self.owner(class, &arguments, &key) {
+                callees.extend(keys.get(&(owner, method)).copied());
             }
         }
-        calls
+        callees
     }
 
     /// Works out the classes for a round, from `known` and from the functions of

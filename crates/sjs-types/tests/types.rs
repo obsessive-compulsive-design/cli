@@ -742,3 +742,46 @@ fn an_interner_begins_with_another_when_it_holds_its_types_under_its_ids() {
     let copy = grown.clone();
     assert!(copy.begins_with(&grown) && grown.begins_with(&copy));
 }
+
+#[test]
+fn the_hash_of_the_interner_folds_each_word_into_the_ones_before() {
+    use std::hash::Hasher;
+    let hash = |feed: &dyn Fn(&mut sjs_types::WordHasher)| {
+        let mut hasher = sjs_types::WordHasher::default();
+        feed(&mut hasher);
+        hasher.finish()
+    };
+    assert_eq!(hash(&|_| {}), 0, "nothing is nothing");
+    assert_eq!(
+        hash(&|h| h.write_u64(1)),
+        0x517c_c1b7_2722_0a95,
+        "a word is multiplied"
+    );
+    assert_eq!(
+        hash(&|h| {
+            h.write_u64(1);
+            h.write_u64(2);
+        }),
+        0x6a4b_e67f_f98f_abc8,
+        "the next is folded into it: rotated, combined, multiplied"
+    );
+    for feed in [
+        &(|h: &mut sjs_types::WordHasher| h.write_u8(7)) as &dyn Fn(&mut sjs_types::WordHasher),
+        &|h| h.write_u32(7),
+        &|h| h.write_usize(7),
+        &|h| h.write_u64(7),
+    ] {
+        assert_eq!(
+            hash(feed),
+            0x3a69_4c02_11ee_4a13,
+            "a number is a word, whatever its width"
+        );
+    }
+    assert_eq!(
+        hash(&|h| h.write(b"abcdefghij")),
+        0x3e5d_29f7_6a94_81f9,
+        "bytes are words of eight, the last one filled with nothing"
+    );
+    assert_eq!(hash(&|h| h.write(b"")), 0, "no bytes are no word");
+    assert_ne!(hash(&|h| h.write(b"ab")), hash(&|h| h.write(b"ba")));
+}

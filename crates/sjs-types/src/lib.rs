@@ -9,10 +9,12 @@
 //! another is expected (SPEC.md §3.3, US-082).
 
 mod assign;
+mod hash;
 mod literal;
 mod printer;
 
 pub use assign::Assignability;
+pub use hash::{WordHash, WordHasher};
 pub use literal::{Integer, Literal, Number};
 pub use printer::Printer;
 use std::cmp::Ordering;
@@ -185,7 +187,7 @@ enum Atom<'a> {
 #[derive(Debug, Clone)]
 pub struct Types {
     types: Vec<Type>,
-    ids: HashMap<Type, TypeId>,
+    ids: HashMap<Type, TypeId, WordHash>,
 }
 
 impl Default for Types {
@@ -200,7 +202,7 @@ impl Types {
     pub fn new() -> Self {
         let mut types = Self {
             types: Vec::new(),
-            ids: HashMap::new(),
+            ids: HashMap::default(),
         };
         let primitives = [
             Type::Number,

@@ -6,6 +6,7 @@ use crate::classes::{classes_in, Class};
 use crate::expressions::{element_span_of, nodes, punct, Facts, Prepared, Typer};
 use crate::functions::{declared_in, Call, Declared, Passed, Site};
 use crate::generics::Says;
+use crate::memory::{Came, Layout, Memory, Outcome};
 use crate::mutation::{arguments, settled, uses_of, Fill};
 use crate::typed_arrays::{add_ambient_classes, AMBIENT_CLASSES};
 use sjs_bind::{Bindings, DeclKind};
@@ -674,6 +675,8 @@ fn typed_function(
 struct Inputs<'a, 't> {
     /// The file as its typers read it: read once for all the rounds.
     prepared: &'a Prepared<'t>,
+    /// Its statements, and what a typing of each may read.
+    layout: &'a Layout,
     bindings: &'a Bindings,
     facts: &'a Facts,
     given: &'a BTreeMap<usize, Vec<Given<'t>>>,
@@ -691,6 +694,149 @@ struct Inputs<'a, 't> {
     extent: usize,
 }
 
+/// What a pass types from: what the pass before knew, and what is given up on.
+type Before<'a> = (&'a Facts, &'a BTreeSet<usize>);
+
+/// The calls a pass knows of, and the member sites each function is called from.
+type Called<'t> = (Vec<Call<'t>>, BTreeMap<usize, BTreeSet<usize>>);
+
+/// Types the declarations a pass follows into `next`, each recalled when what it
+/// is typed from is what it was typed from before.
+fn declared_pass(
+    inputs: &Inputs<'_, '_>,
+    (known, unknown): Before<'_>,
+    round: usize,
+    judge: &mut Typer<'_>,
+    memory: &mut Memory,
+    next: &mut Facts,
+) {
+    let bindings = inputs.bindings;
+    let layout = inputs.layout;
+    // What stands for the members of the classes comes after the declarations.
+    let members = bindings.declarations.len();
+    for &at in inputs.followed.iter().filter(|at| !unknown.contains(at)) {
+        // A binding that is only ever what it is declared with is typed from
+        // its own statement; any other from the statements that name it too.
+        let plain = inputs.given[&at]
+            .iter()
+            .all(|given| matches!(given, Given::Declared(..)))
+            && !inputs.fills.contains_key(&at)
+            && !inputs.cleared.contains_key(&at);
+        let reads = memory.reads((0, at, Vec::new()), || {
+            let mut statements = layout.statements_of(at);
+            statements.retain(|statement| !plain || Some(*statement) == layout.home_of(at));
+            let mut reads = BTreeSet::new();
+            layout.read_from(&statements, &mut reads);
+            reads
+        });
+        let also = vec![usize::from(round > 0)];
+        let key = memory.key(judge.types(), known, &reads, members, also);
+        let Came(ty) = memory.declared(at, &key).unwrap_or_else(|| {
+            let holder = Holder {
+                constant: bindings.declarations[at].kind == DeclKind::Const,
+                mutated: inputs.mutated.contains(&at),
+                fills: inputs.fills.get(&at).map_or(&[][..], Vec::as_slice),
+            };
+            let own = known.declarations.get(&at).copied();
+            // In the first round a binding is what it is declared with.
+            let counted = inputs.given[&at]
+                .iter()
+                .filter(|given| round > 0 || matches!(given, Given::Declared(..)));
+            let parts: Option<Vec<TypeId>> = counted
+                .map(|given| contributed(judge, given, &holder, own))
+                .collect();
+            // A binding given something of no type yet has none yet either.
+            let ty = Came(parts.map(|parts| judge.types_mut().union(parts)));
+            memory.keep_declared(at, key, ty);
+            ty
+        });
+        next.declarations.extend(ty.map(|ty| (at, ty)));
+    }
+}
+
+/// The calls of the file with those of its methods, found by what their receivers
+/// are so far.
+fn member_pass<'t>(
+    inputs: &Inputs<'_, 't>,
+    known: &Facts,
+    judge: &mut Typer<'_>,
+    memory: &mut Memory,
+) -> Called<'t> {
+    let layout = inputs.layout;
+    let members = inputs.bindings.declarations.len();
+    let mut calls = inputs.calls.to_vec();
+    let mut called_from: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (index, site) in inputs.prepared.member_sites().iter().enumerate() {
+        let reads = memory.reads((1, index, Vec::new()), || {
+            let target = site.target.span();
+            let mut reads = BTreeSet::new();
+            layout.read_within((target.byte_start, target.byte_end), &mut reads);
+            reads
+        });
+        let key = memory.key(judge.types(), known, &reads, members, Vec::new());
+        let callees = memory.member(index, &key).unwrap_or_else(|| {
+            let callees = judge.member_call(index, inputs.keys);
+            memory.keep_member(index, key, callees.clone());
+            callees
+        });
+        for callee in callees {
+            called_from.entry(callee).or_default().insert(index);
+            calls.push(Call {
+                callee,
+                passed: site.passed.clone(),
+            });
+        }
+    }
+    (calls, called_from)
+}
+
+/// Types the functions of the file into `next`, each recalled when what it is
+/// typed from is what it was typed from before.
+fn function_pass(
+    inputs: &Inputs<'_, '_>,
+    (known, unknown): Before<'_>,
+    judge: &mut Typer<'_>,
+    memory: &mut Memory,
+    (calls, called_from): &Called<'_>,
+    (next, partial): (&mut Facts, &mut BTreeSet<usize>),
+) {
+    let layout = inputs.layout;
+    let members = inputs.bindings.declarations.len();
+    let mut scratch = Facts::default();
+    for (index, function) in inputs.functions.iter().enumerate() {
+        // What a function is typed from is its own statement and what it is
+        // passed wherever it is called, by its name or as a member.
+        let members_calling = called_from.get(&function.name);
+        let also: Vec<usize> = members_calling.into_iter().flatten().copied().collect();
+        let reads = memory.reads((2, index, also.clone()), || {
+            let own = layout.statement_of(function.node.span().byte_start);
+            let mut reads = BTreeSet::new();
+            layout.read_from(&BTreeSet::from([own]), &mut reads);
+            let passed = calls.iter().filter(|call| call.callee == function.name);
+            for argument in passed.flat_map(|call| &call.passed) {
+                let span = element_span_of(argument);
+                layout.read_within((span.byte_start, span.byte_end), &mut reads);
+            }
+            reads
+        });
+        let key = memory.key(judge.types(), known, &reads, members, also);
+        let outcome = memory.function(index, &key).unwrap_or_else(|| {
+            let mut own = BTreeSet::new();
+            typed_function(
+                judge,
+                function,
+                calls,
+                (known, unknown),
+                (&mut scratch, &mut own),
+            );
+            let outcome = Outcome::taken(&mut scratch, &mut own);
+            memory.keep_function(index, key, outcome.clone());
+            outcome
+        });
+        outcome.added(next, partial);
+    }
+}
+
 /// Types every declaration but the `unknown` ones, round after round until nothing
 /// changes: each from what the round before knew. Returns what is known, and the
 /// declarations to give up on: a parameter some call of which has no type, and what
@@ -699,6 +845,7 @@ fn rounds(
     inputs: &Inputs<'_, '_>,
     unknown: &BTreeSet<usize>,
     types: &mut Types,
+    memory: &mut Memory,
 ) -> (Facts, BTreeSet<usize>) {
     let bindings = inputs.bindings;
     // Enough rounds for a chain of declarations each known from the next.
@@ -728,36 +875,12 @@ fn rounds(
         next.superclass.clone_from(&known.superclass);
         let mut partial = BTreeSet::new();
         let mut judge = Typer::prepared(inputs.prepared, &known, types);
-        for &at in inputs.followed.iter().filter(|at| !unknown.contains(at)) {
-            let holder = Holder {
-                constant: bindings.declarations[at].kind == DeclKind::Const,
-                mutated: inputs.mutated.contains(&at),
-                fills: inputs.fills.get(&at).map_or(&[][..], Vec::as_slice),
-            };
-            let own = known.declarations.get(&at).copied();
-            // In the first round a binding is what it is declared with.
-            let counted = inputs.given[&at]
-                .iter()
-                .filter(|given| round > 0 || matches!(given, Given::Declared(..)));
-            let parts: Option<Vec<TypeId>> = counted
-                .map(|given| contributed(&mut judge, given, &holder, own))
-                .collect();
-            // A binding given something of no type yet has none yet either.
-            let ty = parts.map(|parts| judge.types_mut().union(parts));
-            next.declarations.extend(ty.map(|ty| (at, ty)));
-        }
-        // The calls of the methods are found by what their receivers are so far.
-        let mut calls = inputs.calls.to_vec();
-        calls.extend(judge.member_calls(inputs.keys));
-        for function in inputs.functions {
-            typed_function(
-                &mut judge,
-                function,
-                &calls,
-                (&known, unknown),
-                (&mut next, &mut partial),
-            );
-        }
+        memory.look(&known, unknown, inputs.extent);
+        let before = (&known, unknown);
+        declared_pass(inputs, before, round, &mut judge, memory, &mut next);
+        let called = member_pass(inputs, &known, &mut judge, memory);
+        let into = (&mut next, &mut partial);
+        function_pass(inputs, before, &mut judge, memory, &called, into);
         // A key that is assigned `undefined` holds it, or what it held (US-120).
         for (&at, keys) in inputs.cleared {
             let held = next.declarations.get(&at).copied();
@@ -832,6 +955,20 @@ pub fn infer_bindings(
     facts: &Facts,
     types: &mut Types,
 ) -> Facts {
+    let file = (source, tree, bindings);
+    infer_bindings_with(file, facts, types, &mut Memory::default())
+}
+
+/// [`infer_bindings`], with what an earlier typing of the same file remembers: a
+/// file typed again from facts that are mostly as they were is mostly not typed
+/// again. The memory is of one file, and of one interner of types.
+#[must_use]
+pub fn infer_bindings_with(
+    (source, tree, bindings): (&SourceFile, &SyntaxTree, &Bindings),
+    facts: &Facts,
+    types: &mut Types,
+    memory: &mut Memory,
+) -> Facts {
     let mut collector = collected(source, tree, bindings);
     // What the file mutates, with what `facts` says is mutated from elsewhere.
     let uses = uses_of(source, tree, bindings);
@@ -905,8 +1042,10 @@ pub fn infer_bindings(
         .collect();
     let facts = &facts;
     let prepared = Prepared::new(source, tree, bindings);
+    let layout = memory.layout(tree.root(), bindings);
     let inputs = Inputs {
         prepared: &prepared,
+        layout: &layout,
         bindings,
         facts,
         given: &collector.given,
@@ -923,7 +1062,7 @@ pub fn infer_bindings(
     // What cannot be settled is given up on, and the rest is settled again without
     // it, so that nothing is typed from a type that was dropped.
     let mut known = loop {
-        let (settled, dropped) = rounds(&inputs, &unknown, types);
+        let (settled, dropped) = rounds(&inputs, &unknown, types, memory);
         let before = unknown.len();
         unknown.extend(dropped);
         if unknown.len() == before {
