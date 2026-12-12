@@ -39,6 +39,7 @@ pub struct Passed {
 }
 
 /// A parameter of a function, as it is written.
+#[derive(Clone)]
 pub(crate) struct Parameter<'t> {
     /// Its declaration, when it is a plain name.
     pub declaration: Option<usize>,
@@ -47,6 +48,7 @@ pub(crate) struct Parameter<'t> {
 }
 
 /// A function declared by name: `function f() {}`, `const f = () => …`.
+#[derive(Clone)]
 pub(crate) struct Declared<'t> {
     /// The declaration of its name.
     pub name: usize,

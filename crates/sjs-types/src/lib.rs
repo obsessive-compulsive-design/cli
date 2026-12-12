@@ -305,8 +305,12 @@ impl Types {
     /// `true | false` is `boolean`; what is left is put in the order of
     /// [`Types::compare`]. No member is `never`, one member is itself.
     pub fn union(&mut self, members: impl IntoIterator<Item = TypeId>) -> TypeId {
-        let mut flat: Vec<TypeId> = Vec::new();
         let mut pending: Vec<TypeId> = members.into_iter().collect();
+        // One type alone is itself: a union among the types is as this makes it.
+        if let [one] = pending.as_slice() {
+            return *one;
+        }
+        let mut flat: Vec<TypeId> = Vec::new();
         pending.reverse();
         while let Some(member) = pending.pop() {
             match self.get(member) {

@@ -13,7 +13,9 @@ use sjs_bind::{Bindings, DeclKind};
 use sjs_diag::SourceFile;
 use sjs_syntax::{Element, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{Builtin, ClassId, Property, Type, TypeId, Types};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// How many times the types of the bindings are worked out anew from one another
 /// before a binding whose type still changes is given up on (`let x = 1; x = [x]`).
@@ -680,7 +682,7 @@ struct Inputs<'a, 't> {
     layout: &'a Layout,
     bindings: &'a Bindings,
     facts: &'a Facts,
-    given: &'a BTreeMap<usize, Vec<Given<'t>>>,
+    given: &'a BTreeMap<usize, &'a Vec<Given<'t>>>,
     followed: &'a [usize],
     mutated: &'a BTreeSet<usize>,
     fills: &'a BTreeMap<usize, Vec<Fill<'t>>>,
@@ -792,11 +794,11 @@ fn member_pass<'t>(
         });
         let key = memory.key(judge.types(), known, &reads, &[]);
         let callees = memory.member(index, &key).unwrap_or_else(|| {
-            let callees = judge.member_call(index, inputs.keys);
-            memory.keep_member(index, key, callees.clone());
+            let callees = Rc::new(judge.member_call(index, inputs.keys));
+            memory.keep_member(index, key, Rc::clone(&callees));
             callees
         });
-        for callee in callees {
+        for &callee in callees.iter() {
             called_from.entry(callee).or_default().insert(index);
             calls.push(Call {
                 callee,
@@ -845,8 +847,8 @@ fn function_pass(
                 (known, unknown),
                 (&mut scratch, &mut own),
             );
-            let outcome = Outcome::taken(&mut scratch, &mut own);
-            memory.keep_function(index, key, outcome.clone());
+            let outcome = Rc::new(Outcome::taken(&mut scratch, &mut own));
+            memory.keep_function(index, key, Rc::clone(&outcome));
             outcome
         });
         outcome.added(next, partial);
@@ -988,37 +990,100 @@ pub fn infer_bindings_with(
     types: &mut Types,
     memory: &mut Memory,
 ) -> Facts {
-    let mut collector = collected(source, tree, bindings);
+    let reading = Reading::new(source, tree, bindings);
+    infer_reading(&reading, facts, types, memory)
+}
+
+/// A file as every typing of it reads it, whatever is known when it is typed:
+/// what its bindings are given, what it does to them, its functions and its calls.
+/// A file of a program is typed once a round, and read once for them all.
+pub(crate) struct Reading<'a> {
+    source: &'a SourceFile,
+    tree: &'a SyntaxTree,
+    bindings: &'a Bindings,
+    prepared: Prepared<'a>,
+    given: BTreeMap<usize, Vec<Given<'a>>>,
+    /// The bindings that have no type for how they are written.
+    unknown: BTreeSet<usize>,
+    uses: crate::mutation::Uses<'a>,
+    functions: Vec<Declared<'a>>,
+    calls: Vec<Call<'a>>,
+    /// Its classes, with every function and call of the file: found when it is
+    /// first typed, by the classes its declarations are then said to name. Every
+    /// typing of one reading is to say the same of them.
+    classed: OnceCell<crate::classes::Collected<'a>>,
+}
+
+impl<'a> Reading<'a> {
+    /// Reads the file `source`, whose names `bindings` resolved.
+    pub(crate) fn new(
+        source: &'a SourceFile,
+        tree: &'a SyntaxTree,
+        bindings: &'a Bindings,
+    ) -> Self {
+        let collector = collected(source, tree, bindings);
+        // A binding written in a way that is not followed here has no type yet.
+        let unfollowed = bindings.references.iter().filter(|reference| {
+            reference.write && !collector.handled.contains(&reference.span.byte_start)
+        });
+        let mut unknown: BTreeSet<usize> = unfollowed
+            .filter_map(|reference| reference.declaration)
+            .collect();
+        // So has one that is assigned without a value it is declared with (a loop's).
+        let undeclared = collector.given.iter().filter(|(_, given)| {
+            !given
+                .iter()
+                .any(|given| matches!(given, Given::Declared(..)))
+        });
+        unknown.extend(undeclared.map(|(at, _)| *at));
+        let (functions, calls) = declared_in(source, tree, bindings);
+        Self {
+            source,
+            tree,
+            bindings,
+            prepared: Prepared::new(source, tree, bindings),
+            given: collector.given,
+            unknown,
+            uses: uses_of(source, tree, bindings),
+            functions,
+            calls,
+            classed: OnceCell::new(),
+        }
+    }
+}
+
+impl<'a> Reading<'a> {
+    /// What the file does to its bindings.
+    pub(crate) fn uses(&self) -> &crate::mutation::Uses<'a> {
+        &self.uses
+    }
+}
+
+/// [`infer_bindings_with`], of a file that was read already.
+pub(crate) fn infer_reading(
+    reading: &Reading<'_>,
+    facts: &Facts,
+    types: &mut Types,
+    memory: &mut Memory,
+) -> Facts {
+    let (source, tree, bindings) = (reading.source, reading.tree, reading.bindings);
+    let (uses, prepared) = (&reading.uses, &reading.prepared);
     // What the file mutates, with what `facts` says is mutated from elsewhere.
-    let uses = uses_of(source, tree, bindings);
     let outright: BTreeSet<usize> = uses.direct.union(&facts.mutated).copied().collect();
     let parameter = |callee: usize, place: usize| uses.taking(callee, place);
     let mutated = settled(outright, &uses.calls, &parameter);
-    // A binding written in a way that is not followed here has no type yet.
-    let unfollowed = bindings.references.iter().filter(|reference| {
-        reference.write && !collector.handled.contains(&reference.span.byte_start)
-    });
-    let mut unknown: BTreeSet<usize> = unfollowed
-        .filter_map(|reference| reference.declaration)
-        .collect();
-    // So has one that is assigned without a value it is declared with (a loop's).
-    let undeclared = collector.given.iter().filter(|(_, given)| {
-        !given
-            .iter()
-            .any(|given| matches!(given, Given::Declared(..)))
-    });
-    unknown.extend(undeclared.map(|(at, _)| *at));
+    let mut unknown = reading.unknown.clone();
     // What `facts` holds already is not worked out again.
-    collector
-        .given
-        .retain(|at, _| !facts.declarations.contains_key(at));
-    let followed: Vec<usize> = collector
-        .given
+    let given = reading.given.iter();
+    let given: BTreeMap<usize, &Vec<Given<'_>>> = given
+        .filter(|(at, _)| !facts.declarations.contains_key(at))
+        .map(|(at, given)| (*at, given))
+        .collect();
+    let followed: Vec<usize> = given
         .keys()
         .copied()
         .filter(|at| !unknown.contains(at))
         .collect();
-    let (mut functions, mut calls) = declared_in(source, tree, bindings);
     // The classes of the file: each a class of its own, with its static side after
     // it, past every class `facts` knows already.
     let mut facts = facts.clone();
@@ -1043,9 +1108,15 @@ pub fn infer_bindings_with(
             free += 2;
         }
     }
-    let collected = classes_in(source, tree, bindings, &facts.class_of);
-    functions.extend(collected.functions);
-    calls.extend(collected.calls);
+    let collected = reading.classed.get_or_init(|| {
+        let mut collected = classes_in(source, tree, bindings, &facts.class_of);
+        let of_classes = std::mem::replace(&mut collected.functions, reading.functions.clone());
+        collected.functions.extend(of_classes);
+        let of_classes = std::mem::replace(&mut collected.calls, reading.calls.clone());
+        collected.calls.extend(of_classes);
+        collected
+    });
+    let (functions, calls) = (&collected.functions, &collected.calls);
     // The parameters of the file's functions: for one passed on to another, and for
     // the other files of the program.
     let listed = |function: &Declared<'_>| -> Vec<Option<usize>> {
@@ -1060,20 +1131,19 @@ pub fn infer_bindings_with(
         .map(|function| (function.name, listed(function)))
         .collect();
     let facts = &facts;
-    let prepared = Prepared::new(source, tree, bindings);
     let layout = memory.layout(tree.root(), bindings);
     let inputs = Inputs {
-        prepared: &prepared,
+        prepared,
         layout: &layout,
         bindings,
         facts,
-        given: &collector.given,
+        given: &given,
         followed: &followed,
         mutated: &mutated,
         fills: &uses.fills,
         cleared: &uses.cleared,
-        functions: &functions,
-        calls: &calls,
+        functions,
+        calls,
         classes: &collected.classes,
         keys: &collected.keys,
         extent: collected.extent,
@@ -1088,7 +1158,7 @@ pub fn infer_bindings_with(
             break settled;
         }
     };
-    outgoing(source, (&prepared, bindings), &mut known, types, &calls);
+    outgoing(source, (prepared, bindings), &mut known, types, calls);
     for at in unknown {
         known.declarations.remove(&at);
     }

@@ -273,8 +273,8 @@ type Kept<T> = BTreeMap<usize, Vec<(Key, T)>>;
 pub struct Memory {
     layout: Option<Rc<Layout>>,
     declared: Kept<Came>,
-    functions: Kept<Outcome>,
-    members: Kept<Vec<usize>>,
+    functions: Kept<Rc<Outcome>>,
+    members: Kept<Rc<Vec<usize>>>,
     /// The classes of a program in each type, by type.
     classed: BTreeMap<TypeId, Rc<BTreeSet<ClassId>>>,
     /// Whether nothing is to be remembered: every piece is worked out every time.
@@ -578,20 +578,20 @@ impl Memory {
     }
 
     /// What came of typing a function from this.
-    pub(crate) fn function(&self, index: usize, key: &Key) -> Option<Outcome> {
+    pub(crate) fn function(&self, index: usize, key: &Key) -> Option<Rc<Outcome>> {
         self.recalled(&self.functions, index, key)
     }
 
-    pub(crate) fn keep_function(&mut self, index: usize, key: Key, came: Outcome) {
+    pub(crate) fn keep_function(&mut self, index: usize, key: Key, came: Rc<Outcome>) {
         self.functions.entry(index).or_default().push((key, came));
     }
 
     /// What a member was found to call from this.
-    pub(crate) fn member(&self, index: usize, key: &Key) -> Option<Vec<usize>> {
+    pub(crate) fn member(&self, index: usize, key: &Key) -> Option<Rc<Vec<usize>>> {
         self.recalled(&self.members, index, key)
     }
 
-    pub(crate) fn keep_member(&mut self, index: usize, key: Key, came: Vec<usize>) {
+    pub(crate) fn keep_member(&mut self, index: usize, key: Key, came: Rc<Vec<usize>>) {
         self.members.entry(index).or_default().push((key, came));
     }
 }

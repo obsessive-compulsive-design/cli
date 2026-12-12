@@ -181,6 +181,10 @@ pub struct Prepared<'a> {
     read: Rc<Read<'a>>,
 }
 
+/// What a member access reads from, by where the access begins and ends: its
+/// type and whether a `?.` before it may have found nothing, when it has a type.
+pub(crate) type Reached = ((usize, usize), Option<(TypeId, bool)>);
+
 /// Types the expressions of one file.
 pub struct Typer<'a> {
     pub(crate) source: &'a SourceFile,
@@ -197,6 +201,9 @@ pub struct Typer<'a> {
     json: Rc<BTreeSet<usize>>,
     /// The expressions already judged, by where each begins and ends.
     pub(crate) judged: BTreeSet<(usize, usize)>,
+    /// What the callee of each call being typed reads from, by where the callee
+    /// begins and ends: the innermost call last.
+    pub(crate) reached: Vec<Reached>,
     /// The types of the parameters of the arrows typed as values, by declaration.
     pub(crate) locals: BTreeMap<usize, TypeId>,
     /// Those of them that are a number, a bigint or a string for being ordered.
@@ -341,6 +348,7 @@ impl<'a> Typer<'a> {
             references: Rc::clone(&prepared.references),
             json: Rc::clone(&prepared.json),
             judged: BTreeSet::new(),
+            reached: Vec::new(),
             locals: BTreeMap::new(),
             loose: BTreeSet::new(),
             called: Rc::clone(&prepared.called),
@@ -396,7 +404,9 @@ impl<'a> Typer<'a> {
     pub(crate) fn widened(&mut self, id: TypeId) -> TypeId {
         let members: Vec<TypeId> = match self.types.get(id) {
             Type::Union(members) => members.clone(),
-            _ => vec![id],
+            // One type alone needs no union made of it.
+            Type::Literal(literal) => return literal.primitive(),
+            _ => return id,
         };
         let widened: Vec<TypeId> = members
             .iter()
@@ -591,23 +601,46 @@ impl<'a> Typer<'a> {
                 self.primitive_static(name, node, children)
             }
             _ => {
-                if let Some(helped) = self.helped(&children[0]) {
-                    return self.helper_call(&helped, children);
+                // A method is told apart by what it is a method of, which is
+                // asked for each kind of method there is: it is typed once.
+                let open = self.reached.len();
+                if let Element::Node(target) = children[0] {
+                    if matches!(target.kind(), NodeKind::MemberExpr) {
+                        let span = target.span();
+                        let reached = self.reach(target);
+                        self.reached
+                            .push(((span.byte_start, span.byte_end), reached));
+                    }
                 }
-                if let Some(spoken) = self.spoken(&children[0]) {
-                    return self.spoken_call(&spoken);
-                }
-                if let Some(keyed) = self.keyed(&children[0]) {
-                    return self.keyed_call(&keyed, node, children);
-                }
-                if let Some(found) = self.exec_call(&children[0]) {
-                    return Some(found);
-                }
-                match self.listed(&children[0]) {
-                    Some(listed) => self.array_call(&listed, node, children),
-                    None => self.call(node, children),
-                }
+                let ty = self.method_or_function(node, children);
+                self.reached.truncate(open);
+                ty
             }
+        }
+    }
+
+    /// The type of a call of a method of the language's own, or of any other
+    /// function.
+    fn method_or_function(
+        &mut self,
+        node: NodeRef<'_>,
+        children: &[Element<'_>],
+    ) -> Option<TypeId> {
+        if let Some(helped) = self.helped(&children[0]) {
+            return self.helper_call(&helped, children);
+        }
+        if let Some(spoken) = self.spoken(&children[0]) {
+            return self.spoken_call(&spoken);
+        }
+        if let Some(keyed) = self.keyed(&children[0]) {
+            return self.keyed_call(&keyed, node, children);
+        }
+        if let Some(found) = self.exec_call(&children[0]) {
+            return Some(found);
+        }
+        match self.listed(&children[0]) {
+            Some(listed) => self.array_call(&listed, node, children),
+            None => self.call(node, children),
         }
     }
 
@@ -914,7 +947,10 @@ impl<'a> Typer<'a> {
     pub(crate) fn loosened(&mut self, id: TypeId) -> TypeId {
         let members: Vec<TypeId> = match self.types.get(id) {
             Type::Union(members) => members.clone(),
-            _ => vec![id],
+            Type::Object(_) => vec![id],
+            // One type alone that holds nothing needs no union made of it.
+            Type::Literal(literal) => return literal.primitive(),
+            _ => return id,
         };
         let mut loosened = Vec::new();
         for member in members {

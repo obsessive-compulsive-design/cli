@@ -5621,6 +5621,24 @@ included to prove the comparison detects divergence.
 > is now typed throughout, with no findings, and is checked at 59 700 to 63 700
 > lines a second (the corpus at 192 800 to 206 800), still under the floor: every module is
 > still typed in each round of the program.
+> **Since (2026-12-11), found with a sampling profiler:** (1) what a method call
+> reads from was typed once for each kind of method it might be (an iterator
+> helper, a method of a string, of a keyed collection, of a regex, of an array,
+> then any other): six times a call, and again at every step of a chain. It is
+> typed once for the call (`reach`, and `Typer::reached` in
+> `crates/sjs-infer/src/expressions.rs`); (2) the union of one type is that type,
+> with nothing built, and so is one type widened or loosened; (3) a module of a
+> program is read once for all the rounds, not once a round (`Reading` in
+> `crates/sjs-infer/src/bindings.rs`: what its bindings are given, what it does
+> to them, its functions, calls and classes, with `Prepared`), the rounds hold
+> the names of a module where they are, and they are copied nowhere; (4) what is
+> recalled of a function or a member is shared, not copied. Run one after the
+> other on one machine, the program before these is checked at 58 300 to 59 200
+> lines a second and after them at 98 500 to 100 500: at the floor, and under
+> it as often as over. What is left is spread thin: a piece is typed 5.2 times
+> in the first round for being typed pass after pass from what the pass before
+> knew, the second round types again every function another module calls, and
+> two fifths of the time is in the allocator.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

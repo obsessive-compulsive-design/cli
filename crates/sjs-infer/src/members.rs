@@ -428,16 +428,15 @@ impl Typer<'_> {
     /// E121 for a `?.` on a receiver that is never nullish.
     pub(crate) fn receiver(&mut self, node: NodeRef<'_>, first: bool) -> Option<(TypeId, bool)> {
         let children: Vec<Element<'_>> = node.children().collect();
-        let first_child = children.first().copied();
-        let (receiver, short) = first_child.and_then(|child| match child {
-            Element::Node(inner) if is_member(inner) => self.chain(inner),
-            // A class by name: what its static members are members of.
-            other => {
-                let class = self.named_class(&other);
-                let side = class.map(|class| self.instance(statics_of(class)));
-                side.or_else(|| self.type_of(other)).map(|ty| (ty, false))
-            }
-        })?;
+        // What a call is being typed from reads from the same thing each time
+        // it is asked: it is typed once for the call.
+        let span = node.span();
+        let reached = self.reached.last();
+        let reached = reached.filter(|(at, _)| *at == (span.byte_start, span.byte_end));
+        let (receiver, short) = match reached {
+            Some((_, reached)) => *reached,
+            None => self.reach(node),
+        }?;
         if punct(children.get(1)) != Some(Punct::QuestionDot) {
             return Some((receiver, short));
         }
@@ -451,6 +450,20 @@ impl Typer<'_> {
         }
         // Only a receiver that may be absent ends the chain early.
         Some((present, short || present != receiver))
+    }
+
+    /// The type of what a member access reads from, as it is written: before its
+    /// `?.` is counted in.
+    pub(crate) fn reach(&mut self, node: NodeRef<'_>) -> Option<(TypeId, bool)> {
+        node.children().next().and_then(|child| match child {
+            Element::Node(inner) if is_member(inner) => self.chain(inner),
+            // A class by name: what its static members are members of.
+            other => {
+                let class = self.named_class(&other);
+                let side = class.map(|class| self.instance(statics_of(class)));
+                side.or_else(|| self.type_of(other)).map(|ty| (ty, false))
+            }
+        })
     }
 
     /// The key of `o.key`, and where it is written: a private name with its `#`.

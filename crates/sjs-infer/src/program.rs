@@ -1,11 +1,11 @@
 //! Types across modules (SPEC.md §3.2): a module's imports have the types of what
 //! they are bound to, so each module is inferred after the modules it imports.
 
-use crate::bindings::infer_bindings_with;
+use crate::bindings::{infer_reading, Reading};
 use crate::expressions::Facts;
 use crate::functions::Site;
 use crate::memory::Memory;
-use crate::mutation::{settled, uses_of};
+use crate::mutation::settled;
 use sjs_bind::{bind, Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
 use sjs_diag::{Code, SourceFile};
 use sjs_syntax::SyntaxTree;
@@ -25,9 +25,16 @@ pub struct ModuleTypes {
 /// How many times the modules are inferred from one another at most.
 const ROUNDS: usize = 8;
 
+/// A module as a round has it: its names where they are, and what the round
+/// found of them.
+struct Round<'a> {
+    bindings: &'a Bindings,
+    facts: Facts,
+}
+
 struct Program<'a> {
     links: &'a Links,
-    modules: BTreeMap<PathBuf, ModuleTypes>,
+    modules: BTreeMap<PathBuf, Round<'a>>,
     /// The namespaces being given a shape: one that holds itself has none.
     shaping: BTreeSet<PathBuf>,
 }
@@ -103,7 +110,7 @@ fn accepted(graph: &ModuleGraph) -> Vec<Scanned<'_>> {
 /// before found them: for the module at each place of `paths`, by parameter.
 fn sites_elsewhere(
     paths: &[&Path],
-    previous: &BTreeMap<PathBuf, ModuleTypes>,
+    previous: &BTreeMap<PathBuf, Round<'_>>,
     canonical: &dyn Fn(usize, usize) -> (usize, usize),
 ) -> Vec<BTreeMap<usize, Vec<Site>>> {
     let mut external: Vec<BTreeMap<usize, Vec<Site>>> = vec![BTreeMap::new(); paths.len()];
@@ -129,13 +136,10 @@ fn sites_elsewhere(
 /// What is mutated, program-wide: each as the module and declaration `canonical`
 /// gives for it, so that a binding is one binding wherever it is imported.
 fn mutated_anywhere(
-    scanned: &[Scanned<'_>],
+    readings: &[Reading<'_>],
     canonical: &dyn Fn(usize, usize) -> (usize, usize),
 ) -> BTreeSet<(usize, usize)> {
-    let uses: Vec<_> = scanned
-        .iter()
-        .map(|(_, source, tree, bindings)| uses_of(source, tree, bindings))
-        .collect();
+    let uses: Vec<_> = readings.iter().map(Reading::uses).collect();
     let mut outright = BTreeSet::new();
     let mut calls = Vec::new();
     for (at, used) in uses.iter().enumerate() {
@@ -188,9 +192,9 @@ pub fn infer_program(
 
 /// What a round is held against the round before by: the type of each declaration
 /// and what each function returns, module by module.
-fn told(
-    modules: &BTreeMap<PathBuf, ModuleTypes>,
-) -> impl Iterator<Item = (&BTreeMap<usize, TypeId>, &BTreeMap<usize, TypeId>)> {
+fn told<'a>(
+    modules: &'a BTreeMap<PathBuf, Round<'_>>,
+) -> impl Iterator<Item = (&'a BTreeMap<usize, TypeId>, &'a BTreeMap<usize, TypeId>)> {
     let facts = modules.values().map(|inferred| &inferred.facts);
     facts.map(|facts| (&facts.declarations, &facts.returns))
 }
@@ -277,12 +281,17 @@ pub fn infer_program_with(
     let bound = bound_of(&scanned, links);
     let homes = homes_of(&scanned, &bound);
     let canonical = |at: usize, declaration: usize| -> (usize, usize) { homes[at][declaration] };
-    let mutated = mutated_anywhere(&scanned, &canonical);
+    // Each module as its typings read it: read once for all the rounds.
+    let readings: Vec<Reading<'_>> = scanned
+        .iter()
+        .map(|(_, source, tree, bindings)| Reading::new(source, tree, bindings))
+        .collect();
+    let mutated = mutated_anywhere(&readings, &canonical);
     let class_of = classes_of(&scanned);
     let mut shared = Facts::default();
     // A parameter is what every module passes for it, and what a module passes
     // depends on the others: the modules are inferred until nothing changes.
-    let mut previous: BTreeMap<PathBuf, ModuleTypes> = BTreeMap::new();
+    let mut previous: BTreeMap<PathBuf, Round<'_>> = BTreeMap::new();
     // What the typing of each module remembers, from one round to the next.
     let mut memories: Vec<Memory> = scanned.iter().map(|_| remember()).collect();
     for _ in 0..ROUNDS {
@@ -291,7 +300,7 @@ pub fn infer_program_with(
             .map(|(module, ..)| module.path.as_path())
             .collect();
         let mut external = sites_elsewhere(&paths, &previous, &canonical);
-        for (at, (module, source, tree, bindings)) in scanned.iter().enumerate() {
+        for (at, (module, .., bindings)) in scanned.iter().enumerate() {
             let mut facts = Facts::default();
             let declarations = 0..bindings.declarations.len();
             facts.mutated = declarations
@@ -319,13 +328,9 @@ pub fn infer_program_with(
                     .extend(returns.map(|&returns| (index, returns)));
                 facts.arity.extend(arity.map(|&arity| (index, arity)));
             }
-            let file = (*source, *tree, bindings);
-            let facts = infer_bindings_with(file, &facts, types, &mut memories[at]);
+            let facts = infer_reading(&readings[at], &facts, types, &mut memories[at]);
             share_classes(&facts, &mut shared);
-            let inferred = ModuleTypes {
-                bindings: bindings.clone(),
-                facts,
-            };
+            let inferred = Round { bindings, facts };
             program.modules.insert(module.path.clone(), inferred);
         }
         let settled = told(&program.modules).eq(told(&previous));
@@ -335,5 +340,15 @@ pub fn infer_program_with(
             break;
         }
     }
-    previous
+    // The names of each module go with what the last round found of them.
+    let mut found: BTreeMap<PathBuf, Facts> = previous
+        .into_iter()
+        .map(|(path, round)| (path, round.facts))
+        .collect();
+    drop(readings);
+    let modules = scanned.into_iter().map(|(module, .., bindings)| {
+        let facts = found.remove(&module.path).unwrap_or_default();
+        (module.path.clone(), ModuleTypes { bindings, facts })
+    });
+    modules.collect()
 }
