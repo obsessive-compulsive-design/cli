@@ -342,3 +342,73 @@ fn what_cannot_be_told_is_not_reported() {
         "`import(…)` of a module is its namespace; a static import and a path that names none are not"
     );
 }
+
+#[test]
+fn a_program_linked_again_is_the_program_linked_from_nothing() {
+    // STORIES.md US-161: a module whose text and whose paths are as they were is
+    // not read again, and nothing of the result tells.
+    let dir = TempDir::new("us161-links").expect("a temporary directory");
+    let index =
+        "import { a } from \"./a.js\"\nimport * as b from \"./b.js\"\nexport const x = a + b.c\n";
+    for (name, text) in [
+        ("index.js", index),
+        ("a.js", "export const a = 1\n"),
+        ("b.js", "export const c = 2\n"),
+    ] {
+        dir.write(name, text).expect("a file");
+    }
+    let base = std::fs::canonicalize(dir.path()).expect("the directory");
+    let roots = [base.join("index.js")];
+    let mut graph = None;
+    let mut links = Links::default();
+    // Loads and links the program going on from the time before, which must give
+    // what linking it from nothing gives; returns what was found.
+    let mut again = || -> Vec<String> {
+        let loaded = match graph.take() {
+            Some(earlier) => ModuleGraph::reload(earlier, &Disk, &base, &roots),
+            None => ModuleGraph::load(&Disk, &base, &roots),
+        };
+        let (loaded, _) = loaded.expect("it loads");
+        let (linked, found) = loaded.link_again(std::mem::take(&mut links));
+        let (fresh, expected) = loaded.link();
+        assert_eq!(linked, fresh);
+        assert_eq!(format!("{found:?}"), format!("{expected:?}"));
+        let hash = linked.content(&base.join("a.js"));
+        assert!(hash.is_some(), "a module that is linked has a hash");
+        let names = linked.names(&base.join("a.js"));
+        let declared = names.map(|names| names.declarations.len());
+        let import = linked.import(&base.join("index.js"), "b");
+        graph = Some(loaded);
+        links = linked;
+        let codes = found.iter().map(|d| format!("{:?}", d.code));
+        codes
+            .chain([format!("{hash:?} {declared:?} {import:?}")])
+            .collect()
+    };
+    let first = again();
+    assert_eq!(first.len(), 1, "nothing is found: {first:?}");
+    assert!(first[0].contains("Some(1)") && first[0].contains("Namespace"));
+    assert_eq!(again(), first, "nothing changed");
+
+    // A module that exports another name: the import of the old one is E206, and
+    // its text is known by another hash.
+    dir.write("a.js", "export const other = 1\nconst kept = 2\n")
+        .expect("a file");
+    let second = again();
+    assert_eq!(second[0], "E206");
+    assert!(second[1].contains("Some(2)"), "{second:?}");
+    assert_ne!(second[1], first[0]);
+
+    // A module that is deleted: what imports it is as it was written, and names
+    // nothing by that path now.
+    std::fs::remove_file(base.join("b.js")).expect("a file to delete");
+    let third = again();
+    assert!(third[1].ends_with("None"), "{third:?}");
+
+    // As it was first, it is linked as it was first.
+    dir.write("a.js", "export const a = 1\n").expect("a file");
+    dir.write("b.js", "export const c = 2\n").expect("a file");
+    assert_eq!(again(), first);
+    assert_eq!(links.content(&base.join("nothing.js")), None);
+    assert!(links.names(&base.join("nothing.js")).is_none());
+}

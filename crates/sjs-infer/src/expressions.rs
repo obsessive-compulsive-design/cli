@@ -106,7 +106,7 @@ pub struct ClassFacts {
 
 /// What is known of a file's names before its expressions are typed. Later passes
 /// fill it in; an empty one knows nothing.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Facts {
     /// The type of a declaration, by its index in [`Bindings::declarations`].
     pub declarations: BTreeMap<usize, TypeId>,

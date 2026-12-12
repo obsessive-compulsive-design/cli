@@ -87,8 +87,35 @@ impl ModuleGraph {
         base: &Path,
         roots: &[PathBuf],
     ) -> Result<(Self, Diagnostics), LoadError> {
+        Self::load_again(host, base, roots, BTreeMap::new())
+    }
+
+    /// Loads the program again, after some of its files changed: as [`Self::load`],
+    /// but a file whose text is what it was when `self` was loaded is not parsed
+    /// again (STORIES.md US-161). Every file is read, and every path resolved, as
+    /// they are now.
+    ///
+    /// # Errors
+    ///
+    /// A root that does not exist or cannot be read.
+    pub fn reload(
+        self,
+        host: &dyn Host,
+        base: &Path,
+        roots: &[PathBuf],
+    ) -> Result<(Self, Diagnostics), LoadError> {
+        Self::load_again(host, base, roots, self.modules)
+    }
+
+    fn load_again(
+        host: &dyn Host,
+        base: &Path,
+        roots: &[PathBuf],
+        earlier: BTreeMap<PathBuf, Module>,
+    ) -> Result<(Self, Diagnostics), LoadError> {
         let mut loader = Loader {
             host,
+            earlier,
             base: host.canonical(base).unwrap_or(base.to_path_buf()),
             listings: BTreeMap::new(),
             steps: BTreeMap::new(),
@@ -180,6 +207,9 @@ struct Loader<'h> {
     fetched: BTreeMap<PathBuf, Result<(), String>>,
     /// The `.js` files read and not yet parsed.
     pending: Vec<(PathBuf, Vec<u8>)>,
+    /// The modules of an earlier load of the program: one whose text is as it was
+    /// is as it was parsed then.
+    earlier: BTreeMap<PathBuf, Module>,
     modules: BTreeMap<PathBuf, Module>,
     diagnostics: Diagnostics,
 }
@@ -193,10 +223,29 @@ impl Loader<'_> {
     fn script(&mut self, path: PathBuf, bytes: Vec<u8>) {
         let name = self.name(&path);
         let mut imports = Vec::new();
-        let content = match SourceFile::new(name.clone(), bytes) {
-            Err(diagnostic) => Content::Invalid(*diagnostic),
-            Ok(source) => {
+        // Parsed before, from this text under this name: the tree is the same.
+        let earlier = self.earlier.remove(&path).map(|module| module.content);
+        let parsed = earlier.and_then(|content| match content {
+            Content::Script {
+                source,
+                tree,
+                parsed,
+            } => {
+                let same = source.path() == name && source.text().as_bytes() == bytes;
+                same.then_some((source, tree, parsed))
+            }
+            Content::Invalid(_) | Content::Json => None,
+        });
+        let read = match parsed {
+            Some(parsed) => Ok(parsed),
+            None => SourceFile::new(name.clone(), bytes).map(|source| {
                 let (tree, parsed) = parse(&source);
+                (source, tree, parsed)
+            }),
+        };
+        let content = match read {
+            Err(diagnostic) => Content::Invalid(*diagnostic),
+            Ok((source, tree, parsed)) => {
                 named_paths(tree.root(), &mut imports);
                 let directory = path.parent().unwrap_or(&path).to_path_buf();
                 for import in &mut imports {

@@ -758,3 +758,66 @@ fn links_beneath_src_are_followed_once_to_what_they_name() {
         "each file once, under its own path; a link to a module or to nothing adds none"
     );
 }
+
+/// The program at `base` loaded going on from `earlier`, which must be the program
+/// loaded from nothing: its modules and what was found.
+fn reloaded(earlier: ModuleGraph, base: &Path) -> ModuleGraph {
+    let roots = [base.join("index.js")];
+    let (again, found) = earlier.reload(&Disk, base, &roots).expect("it loads again");
+    let (fresh, expected) = ModuleGraph::load(&Disk, base, &roots).expect("it loads");
+    assert_eq!(format!("{found:?}"), format!("{expected:?}"));
+    assert_eq!(again, fresh);
+    again
+}
+
+#[test]
+fn a_program_loaded_again_is_the_program_loaded_from_nothing() {
+    // STORIES.md US-161: a file whose text is as it was is not parsed again, and
+    // nothing of the result tells.
+    let (dir, base) = project(&[
+        ("index.js", "import { a } from \"./a.js\"\nimport { b } from \"./lib/b.js\"\nexport const c = a + b\n"),
+        ("a.js", "export const a = 1\n"),
+        ("lib/b.js", "export const b = 2\n"),
+    ]);
+    let roots = [base.join("index.js")];
+    let (graph, _) = ModuleGraph::load(&Disk, &base, &roots).expect("it loads");
+    let graph = reloaded(graph, &base);
+
+    // A file edited is the file as it is now.
+    dir.write("a.js", "export const a = \"one\"\n")
+        .expect("a file");
+    let graph = reloaded(graph, &base);
+    let Some(Content::Script { source, .. }) = graph.get(&base.join("a.js")).map(|m| &m.content)
+    else {
+        panic!("a script");
+    };
+    assert_eq!(source.text(), "export const a = \"one\"\n");
+
+    // One that is no text any more is E000, and text again once it is.
+    std::fs::write(base.join("a.js"), [0xFF, 0xFE]).expect("a file");
+    let graph = reloaded(graph, &base);
+    let invalid = graph.get(&base.join("a.js")).map(|module| &module.content);
+    assert!(matches!(invalid, Some(Content::Invalid(_))));
+    let graph = reloaded(graph, &base);
+    dir.write("a.js", "export const a = 1\n").expect("a file");
+    let graph = reloaded(graph, &base);
+
+    // One that is deleted is gone, and the path that named it names nothing.
+    std::fs::remove_file(base.join("lib/b.js")).expect("a file to delete");
+    let graph = reloaded(graph, &base);
+    assert_eq!(names(&graph), ["a.js", "index.js"]);
+    dir.write("lib/b.js", "export const b = 2\n")
+        .expect("a file");
+    let graph = reloaded(graph, &base);
+    assert_eq!(names(&graph), ["a.js", "index.js", "lib/b.js"]);
+
+    // Named from another directory, each file has another name: the text that is
+    // kept is kept by the name it has.
+    let roots = [base.join("lib/b.js")];
+    let (inside, _) = graph
+        .reload(&Disk, &base.join("lib"), &roots)
+        .expect("it loads again");
+    let (fresh, _) = ModuleGraph::load(&Disk, &base.join("lib"), &roots).expect("it loads");
+    assert_eq!(inside, fresh);
+    assert_eq!(names(&inside), ["b.js"]);
+}

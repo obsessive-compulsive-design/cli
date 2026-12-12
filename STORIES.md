@@ -5559,7 +5559,7 @@ included to prove the comparison detects divergence.
 ### Epic 10 · Performance, incremental inference, LSP and adoption
 
 #### US-160 Benchmarks and performance gate
-§11.3 · After: US-137 · Size: S · M5 · **Status: complete** (2026-12-10) · **the gate it adds fails: see below**
+§11.3 · After: US-137 · Size: S · M5 · **Status: complete** (2026-12-10) · **the gate it adds passes since 2026-12-11: see below**
 
 > **The gate fails today.** Measured here (Apple silicon, one core, release
 > build): 23 812 lines a second over the generated 50 000-line program and
@@ -5639,6 +5639,20 @@ included to prove the comparison detects divergence.
 > in the first round for being typed pass after pass from what the pass before
 > knew, the second round types again every function another module calls, and
 > two fifths of the time is in the allocator.
+> **Since (2026-12-11), the gate passes with room:** (1) the benchmark infers the
+> program once unmeasured before the clock runs: the first inference of a process
+> pays for memory every later one finds ready (measured: 515 to 545 ms for the
+> first three, about 500 after); (2) the names of a module are resolved once, to
+> link it, and inference takes them from the links (`Links::names`); (3) whether
+> it is the first round is no part of what a binding that is only ever what it is
+> declared with is recalled by; (4) the call sites of a parameter and the path of
+> their file are shared, not copied (`Arc<Vec<Site>>`, `Site::path` an
+> `Arc<str>`); (5) what a piece reads is looked up without building a key; (6) the
+> tables of the classes are kept in pages of 64 neighbouring classes (`ByClass`
+> in `crates/sjs-infer/src/tables.rs`): a module that writes its own classes
+> copies their page, not the table of every class of the program. The generated
+> program is checked at 111 700 to 113 400 lines a second, the corpus at about
+> 217 000.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,
@@ -5679,7 +5693,50 @@ included to prove the comparison detects divergence.
 only declarations.
 
 #### US-161 Incremental module summaries
-§11.1 · After: US-160 · Size: L · M5
+§11.1 · After: US-160 · Size: L · M5 · **Status: complete** (2026-12-11)
+
+> Delivered in `sjs-bind` (`ModuleGraph::reload`, `ModuleGraph::link_again`,
+> `Links::content`) and `sjs-infer` (`Session`, `infer_program_again` in
+> `program.rs`). A re-check is the program loaded, linked and inferred again,
+> each going on from the time before: a file whose text is as it was is not
+> parsed again; a module whose text (by its hash) and whose paths lead where they
+> did is not read again to be linked; and a module is typed again only when its
+> text changed or what it is typed from did. **Decisions:** (1) what is kept of a
+> module is kept under a hash of its text (`Links::content`): its mutations, what
+> the typing of its pieces remembers, and, for each round of the last inference,
+> what the module was typed from and what came of it. What a module is typed
+> from is the whole of what inference gives it: the types of what it imports,
+> what the other modules pass its parameters, what is mutated program-wide, and
+> the tables of the classes; what comes of it is the whole of what it tells the
+> others. The story's "summary" is these two together; (2) the inference is the
+> cold one, round for round, with a module's typing recalled when it is typed
+> from what it was typed from before: so the result is the cold result by
+> construction, and "until summaries stop changing" is the rounds settling as
+> they always did. The types must be one interner for the life of a session,
+> since what is kept is in its ids; (3) what an edit reaches is what is given
+> something else, which is more than what imports the file: a module that is
+> called by the edited one is typed again when the call sites moved or changed
+> type (they are part of what it is typed from, with where each is), so an edit
+> that changes the length of a file reaches the modules it calls, and an edit of
+> the same length inside a function reaches no other module; (4) a deleted file
+> is no module, and nothing is kept of it: back again, it is typed again; (5)
+> `Session::typed` says which modules the last inference typed. **Limits:** the
+> classes of a program are numbered in the order of its modules, so an edit that
+> adds or removes a class types every module after it again; the session is not
+> yet used by a command (`sjs lsp`, US-162, is to hold one); every file is still
+> read from disk at each re-check, to see whether it changed. **Measured**
+> (`cargo bench -p sjs-cli --bench incremental`, `benches/incremental.rs`): 1 000
+> random edits of the 50 000-line program (`sjs_testkit::edits`: a digit changed,
+> a line removed, a line added first or last, a number made a text, a file
+> deleted, a file as it was), each inferred going on from the one before and held
+> byte for byte against a cold inference of everything inference found; then a
+> one-file edit inside a function, re-checked in 45 ms by the median of 21 (the gate is 100 ms)
+> with only that file typed. Tests in `crates/sjs-infer/tests/session.rs` (150
+> random edits of a small program against cold; an edit that changes an export's
+> type reaches every transitive importer; one inside a body stops at the module;
+> deleting a file and putting it back; a session whose memory forgets),
+> `crates/sjs-bind/tests/graph.rs` and `links.rs` (loaded and linked again is
+> loaded and linked from nothing), `crates/sjs-testkit/src/edits.rs`.
 
 **Done when**
 - Each module's summary (exports' inferred types, globals touched, mutations performed)

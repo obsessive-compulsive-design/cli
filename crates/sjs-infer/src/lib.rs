@@ -84,6 +84,6 @@ pub use expressions::{check_expressions, ClassFacts, Facts, Others, Shared, Type
 pub use frozen::freeze_candidates;
 pub use functions::{Passed, Site};
 pub use memory::Memory;
-pub use program::{infer_program, infer_program_with, ModuleTypes};
+pub use program::{infer_program, infer_program_again, infer_program_with, ModuleTypes, Session};
 pub use removed::{removed_members, Removed, Use};
 pub use tables::ByClass;

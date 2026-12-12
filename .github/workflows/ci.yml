@@ -139,6 +139,9 @@ jobs:
       # US-160, SPEC.md §11.3: inference over a generated 50 000-line program and over the
       # self-hosted corpus. The job fails when a throughput is below 100 000 lines a second
       # on one core, or more than a tenth below `benches/baseline.txt`.
+      # US-161: then 1 000 random edits of the generated program, each inferred going on from
+      # the one before and held against a cold inference, and the re-check of a one-file
+      # edit, which fails at 100 ms or more.
       - run: cargo bench -p sjs-cli
 
   portability:

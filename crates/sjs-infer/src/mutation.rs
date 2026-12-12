@@ -41,24 +41,47 @@ pub(crate) enum Fill<'t> {
 /// What one file does to its bindings, by declaration index.
 #[derive(Default)]
 pub(crate) struct Uses<'t> {
-    /// The declarations mutated where they are named.
-    pub direct: BTreeSet<usize>,
+    /// What it mutates, and what it passes where it may be mutated.
+    pub mutations: Mutations,
     /// What is put into each declaration's collection.
     pub fills: BTreeMap<usize, Vec<Fill<'t>>>,
+    /// The keys of what each declaration holds that are assigned `undefined` by
+    /// name: `name.key = undefined`, which is how a key is emptied (SPEC.md §12).
+    pub cleared: BTreeMap<usize, BTreeSet<String>>,
+}
+
+impl std::ops::Deref for Uses<'_> {
+    type Target = Mutations;
+
+    fn deref(&self) -> &Mutations {
+        &self.mutations
+    }
+}
+
+impl std::ops::DerefMut for Uses<'_> {
+    fn deref_mut(&mut self) -> &mut Mutations {
+        &mut self.mutations
+    }
+}
+
+/// The mutations one file performs, by declaration index: what of a file says
+/// what is mutated program-wide. It is of the text alone, and holds none of it.
+#[derive(Clone, Default)]
+pub(crate) struct Mutations {
+    /// The declarations mutated where they are named.
+    pub direct: BTreeSet<usize>,
     /// The parameters of each function declared by name, in order; `None` for one
     /// that is no plain name.
     pub functions: BTreeMap<usize, Vec<Option<usize>>>,
     /// A binding passed by name: the argument, the function called, the place.
     pub calls: Vec<(usize, usize, usize)>,
-    /// The keys of what each declaration holds that are assigned `undefined` by
-    /// name: `name.key = undefined`, which is how a key is emptied (SPEC.md §12).
-    pub cleared: BTreeMap<usize, BTreeSet<String>>,
     /// A function passed to a function: the function called, the place, and the
     /// parameters of what is passed there, an arrow's or those of a function by name.
     pub handed: Vec<(usize, usize, Handed)>,
 }
 
 /// A function passed as an argument.
+#[derive(Clone)]
 pub(crate) enum Handed {
     /// An arrow written there, with its parameters.
     Arrow(Vec<Option<usize>>),
@@ -66,7 +89,7 @@ pub(crate) enum Handed {
     Named(usize),
 }
 
-impl Uses<'_> {
+impl Mutations {
     /// The parameters that may take what is passed at `place` of a call of
     /// `callee`: that of the function it names; and, when it is a parameter that is
     /// itself called, that of each function passed for it.

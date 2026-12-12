@@ -6,6 +6,7 @@
 //! - [`fuzz`]: a time-budgeted fuzz loop with saved regressions (`SJS_FUZZ_SECONDS`).
 //! - [`bench`]: median timing for `harness = false` benches.
 //! - [`process`]: run a program and capture what it did.
+//! - [`edits`]: random edits of a program's files.
 //! - [`fs`]: a throwaway directory.
 //! - [`html`]: whether a page of HTML is well formed.
 //! - [`conformance`]: the fixture format of STORIES.md §0.3.
@@ -14,6 +15,7 @@
 pub mod bench;
 pub mod conformance;
 pub mod corpus;
+pub mod edits;
 pub mod fs;
 pub mod fuzz;
 pub mod html;

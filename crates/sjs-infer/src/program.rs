@@ -5,11 +5,12 @@ use crate::bindings::{infer_reading, Reading};
 use crate::expressions::Facts;
 use crate::functions::Site;
 use crate::memory::Memory;
-use crate::mutation::settled;
+use crate::mutation::{settled, Mutations};
 use sjs_bind::{Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
 use sjs_diag::SourceFile;
 use sjs_syntax::SyntaxTree;
 use sjs_types::{ClassId, Property, Type, TypeId, Types};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -127,10 +128,9 @@ fn sites_elsewhere(
 /// What is mutated, program-wide: each as the module and declaration `canonical`
 /// gives for it, so that a binding is one binding wherever it is imported.
 fn mutated_anywhere(
-    readings: &[Reading<'_>],
+    uses: &[&Mutations],
     canonical: &dyn Fn(usize, usize) -> (usize, usize),
 ) -> BTreeSet<(usize, usize)> {
-    let uses: Vec<_> = readings.iter().map(Reading::uses).collect();
     let mut outright = BTreeSet::new();
     let mut calls = Vec::new();
     for (at, used) in uses.iter().enumerate() {
@@ -262,6 +262,111 @@ pub fn infer_program_with(
     types: &mut Types,
     remember: fn() -> Memory,
 ) -> BTreeMap<PathBuf, ModuleTypes> {
+    infer_program_again(graph, links, types, &mut Session::with(remember))
+}
+
+/// A typing of a module in a round: what it was typed from, and what came of it.
+struct Step {
+    given: Facts,
+    found: Facts,
+    /// Whether the inference under way came by it.
+    met: bool,
+}
+
+/// What is kept of a module from one inference of its program to the next: its
+/// summary, by the text it is of.
+struct Kept {
+    /// The hash of the text all of this is of.
+    hash: u64,
+    /// What the typing of its pieces remembers.
+    memory: Memory,
+    /// The mutations it performs, once they were read.
+    mutations: Option<Mutations>,
+    /// Its typings in the rounds of the last inference.
+    steps: Vec<Step>,
+}
+
+/// What an inference of a program keeps for the next one of it (SPEC.md §11.1,
+/// STORIES.md US-161): for each module, by a hash of its text, what it was typed
+/// from in each round and what came of it. A module is typed again only when its
+/// text changed or what it is typed from did: what it imports, what the other
+/// modules pass it, what is mutated, the classes. So after an edit of one file,
+/// that file is typed again, and then each module that is given something else
+/// for it, until none is.
+pub struct Session {
+    remember: fn() -> Memory,
+    modules: BTreeMap<PathBuf, Kept>,
+    typed: Vec<PathBuf>,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self::with(Memory::default)
+    }
+}
+
+impl Session {
+    /// A session whose modules are typed with the memory `remember` gives.
+    #[must_use]
+    pub fn with(remember: fn() -> Memory) -> Self {
+        Self {
+            remember,
+            modules: BTreeMap::new(),
+            typed: Vec::new(),
+        }
+    }
+
+    /// What is kept of each of the modules, when it is of the text the module has
+    /// now, for an inference to go on from: nothing is typed yet.
+    fn taken(&mut self, scanned: &[Scanned<'_>], links: &Links) -> Vec<Kept> {
+        let mut kept: Vec<Kept> = Vec::new();
+        for (module, ..) in scanned {
+            let hash = links.content(&module.path).unwrap_or_default();
+            let earlier = self.modules.remove(&module.path);
+            let earlier = earlier.filter(|earlier| earlier.hash == hash);
+            let mut earlier = earlier.unwrap_or_else(|| Kept {
+                hash,
+                memory: (self.remember)(),
+                mutations: None,
+                steps: Vec::new(),
+            });
+            for step in &mut earlier.steps {
+                step.met = false;
+            }
+            kept.push(earlier);
+        }
+        self.typed.clear();
+        kept
+    }
+
+    /// Keeps what the next inference goes on from: the typings the last one came
+    /// by, of the modules the program has now.
+    fn keep(&mut self, scanned: &[Scanned<'_>], mut kept: Vec<Kept>) {
+        for kept in &mut kept {
+            kept.steps.retain(|step| step.met);
+        }
+        let paths = scanned.iter().map(|(module, ..)| module.path.clone());
+        self.modules = paths.zip(kept).collect();
+    }
+
+    /// The modules the last inference typed, each once for each round it was typed
+    /// in, in the order they were typed: the others were as they were kept.
+    #[must_use]
+    pub fn typed(&self) -> &[PathBuf] {
+        &self.typed
+    }
+}
+
+/// [`infer_program`], going on from what `session` keeps of an earlier inference
+/// of the program: the result is that of `infer_program`, and only the modules
+/// that are typed from something else than they were are typed. The types must be
+/// those every inference of the session was given.
+pub fn infer_program_again(
+    graph: &ModuleGraph,
+    links: &Links,
+    types: &mut Types,
+    session: &mut Session,
+) -> BTreeMap<PathBuf, ModuleTypes> {
     let mut program = Program {
         links,
         modules: BTreeMap::new(),
@@ -272,19 +377,29 @@ pub fn infer_program_with(
     let bound = bound_of(&scanned, links);
     let homes = homes_of(&scanned, &bound);
     let canonical = |at: usize, declaration: usize| -> (usize, usize) { homes[at][declaration] };
-    // Each module as its typings read it: read once for all the rounds.
-    let readings: Vec<Reading<'_>> = scanned
+    let mut kept = session.taken(&scanned, links);
+    // Each module as its typings read it: read when it is first typed, and once
+    // for all the rounds.
+    let readings: Vec<OnceCell<Reading<'_>>> = scanned.iter().map(|_| OnceCell::new()).collect();
+    let read = |at: usize| -> &Reading<'_> {
+        let (_, source, tree, bindings) = scanned[at];
+        readings[at].get_or_init(|| Reading::new(source, tree, bindings))
+    };
+    for (at, kept) in kept.iter_mut().enumerate() {
+        let mutations = &mut kept.mutations;
+        mutations.get_or_insert_with(|| read(at).uses().mutations.clone());
+    }
+    let none = Mutations::default();
+    let uses: Vec<&Mutations> = kept
         .iter()
-        .map(|&(_, source, tree, bindings)| Reading::new(source, tree, bindings))
+        .map(|kept| kept.mutations.as_ref().unwrap_or(&none))
         .collect();
-    let mutated = mutated_anywhere(&readings, &canonical);
+    let mutated = mutated_anywhere(&uses, &canonical);
     let class_of = classes_of(&scanned);
     let mut shared = Facts::default();
     // A parameter is what every module passes for it, and what a module passes
     // depends on the others: the modules are inferred until nothing changes.
     let mut previous: BTreeMap<PathBuf, Round<'_>> = BTreeMap::new();
-    // What the typing of each module remembers, from one round to the next.
-    let mut memories: Vec<Memory> = scanned.iter().map(|_| remember()).collect();
     for _ in 0..ROUNDS {
         let paths: Vec<&Path> = scanned
             .iter()
@@ -319,7 +434,23 @@ pub fn infer_program_with(
                     .extend(returns.map(|&returns| (index, returns)));
                 facts.arity.extend(arity.map(|&arity| (index, arity)));
             }
-            let facts = infer_reading(&readings[at], &facts, types, &mut memories[at]);
+            // Typed from this before: what came of it then comes of it now.
+            let kept = &mut kept[at];
+            let met = kept.steps.iter_mut().find(|step| step.given == facts);
+            let facts = if let Some(step) = met {
+                step.met = true;
+                step.given = facts;
+                step.found.clone()
+            } else {
+                let found = infer_reading(read(at), &facts, types, &mut kept.memory);
+                session.typed.push(module.path.clone());
+                kept.steps.push(Step {
+                    given: facts,
+                    found: found.clone(),
+                    met: true,
+                });
+                found
+            };
             share_classes(&facts, &mut shared);
             let inferred = Round { bindings, facts };
             program.modules.insert(module.path.clone(), inferred);
@@ -336,10 +467,12 @@ pub fn infer_program_with(
         .into_iter()
         .map(|(path, round)| (path, round.facts))
         .collect();
-    let modules = scanned.into_iter().map(|(module, .., bindings)| {
+    let modules = scanned.iter().map(|(module, .., bindings)| {
         let facts = found.remove(&module.path).unwrap_or_default();
-        let bindings = bindings.clone();
+        let bindings = (*bindings).clone();
         (module.path.clone(), ModuleTypes { bindings, facts })
     });
-    modules.collect()
+    let modules = modules.collect();
+    session.keep(&scanned, kept);
+    modules
 }

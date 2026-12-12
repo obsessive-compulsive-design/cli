@@ -6,7 +6,9 @@ use crate::graph::{Content, Import, Module, ModuleGraph};
 use crate::scopes::{bind, Bindings, DeclKind};
 use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
 use sjs_syntax::{Element, NodeKind, NodeRef, SyntaxTree, TokenKind};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 /// What a name is bound to, once followed to where it comes from.
@@ -47,6 +49,12 @@ struct Linked {
     exports: BTreeMap<String, Source>,
     /// Its scopes, its declarations and what every name refers to.
     names: Bindings,
+    /// The names it asks other modules for.
+    uses: Vec<Use>,
+    /// What it was linked from: its text, by a hash of it, and the paths it names
+    /// with the module each led to.
+    hash: u64,
+    paths: Vec<Import>,
 }
 
 /// What the imports and exports of a program are bound to.
@@ -72,6 +80,13 @@ impl Links {
         linked.map_or(Vec::new(), |linked| {
             linked.exports.keys().map(String::as_str).collect()
         })
+    }
+
+    /// A hash of the text the module at `module` was linked from: what is known of
+    /// a module from its text alone is known by this.
+    #[must_use]
+    pub fn content(&self, module: &Path) -> Option<u64> {
+        self.modules.get(module).map(|linked| linked.hash)
     }
 
     /// The names of the module at `module`, as they were resolved to link it: none
@@ -131,8 +146,15 @@ impl ModuleGraph {
     /// left out: its names are a guess, and nothing is said of what it exports.
     #[must_use]
     pub fn link(&self) -> (Links, Diagnostics) {
+        self.link_again(Links::default())
+    }
+
+    /// Links the program again, after some of its files changed: as [`Self::link`],
+    /// but a module whose text and whose paths are what `earlier` linked it from
+    /// is not read again (STORIES.md US-161).
+    #[must_use]
+    pub fn link_again(&self, mut earlier: Links) -> (Links, Diagnostics) {
         let mut links = Links::default();
-        let mut uses = Vec::new();
         for module in self.modules() {
             let Content::Script {
                 source,
@@ -146,22 +168,33 @@ impl ModuleGraph {
                 .iter()
                 .any(|d| matches!(d.code, Code::E000 | Code::E001 | Code::E002));
             if !rejected {
-                let mut reader = Reader {
-                    graph: self,
-                    module,
-                    source,
-                    linked: Linked::default(),
-                    uses: Vec::new(),
-                };
-                reader.read(tree);
-                links.modules.insert(module.path.clone(), reader.linked);
-                uses.push((module, reader.uses));
+                let mut hasher = DefaultHasher::new();
+                source.text().hash(&mut hasher);
+                let hash = hasher.finish();
+                let linked = earlier.modules.remove(&module.path);
+                let linked =
+                    linked.filter(|linked| linked.hash == hash && linked.paths == module.imports);
+                let linked = linked.unwrap_or_else(|| {
+                    let mut reader = Reader {
+                        graph: self,
+                        module,
+                        source,
+                        linked: Linked::default(),
+                    };
+                    reader.read(tree);
+                    reader.linked.hash = hash;
+                    reader.linked.paths.clone_from(&module.imports);
+                    reader.linked
+                });
+                links.modules.insert(module.path.clone(), linked);
             }
         }
         let mut diagnostics = Diagnostics::new();
-        for (module, uses) in uses {
-            for used in uses {
-                let (target, name, span) = match used {
+        let linked = self.modules();
+        let linked = linked.filter_map(|module| Some((module, links.modules.get(&module.path)?)));
+        for (module, linked) in linked {
+            for used in &linked.uses {
+                let (target, name, span) = match used.clone() {
                     Use::Export(target, name, span) => (target, name, span),
                     Use::Key(local, key, span) => {
                         let Some(Bound::Namespace(target)) = links.import(&module.path, &local)
@@ -198,6 +231,7 @@ impl ModuleGraph {
 }
 
 /// A name a module asks another for.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Use {
     /// The export of this name by the module at this path: a named import, a re-export.
     Export(PathBuf, String, Span),
@@ -225,7 +259,6 @@ struct Reader<'a> {
     module: &'a Module,
     source: &'a SourceFile,
     linked: Linked,
-    uses: Vec<Use>,
 }
 
 impl<'a> Reader<'a> {
@@ -286,7 +319,7 @@ impl<'a> Reader<'a> {
                 let source = match &target {
                     Some(target) => {
                         let asked = Use::Export(target.clone(), name.clone(), span);
-                        self.uses.push(asked);
+                        self.linked.uses.push(asked);
                         Source::Named(target.clone(), name.clone())
                     }
                     None if from => Source::Unknown,
@@ -312,7 +345,7 @@ impl<'a> Reader<'a> {
             if let (Some(declared), Some((key, span))) = (declared, &reference.member) {
                 if declared.kind == DeclKind::Import {
                     let read = Use::Key(reference.name.clone(), key.clone(), *span);
-                    self.uses.push(read);
+                    self.linked.uses.push(read);
                 }
             }
         }
@@ -329,7 +362,7 @@ impl<'a> Reader<'a> {
                     for (name, span, local) in self.specifiers(clause) {
                         let source = target.map_or(Source::Unknown, |target| {
                             let asked = Use::Export(target.path.clone(), name.clone(), span);
-                            self.uses.push(asked);
+                            self.linked.uses.push(asked);
                             Source::Named(target.path.clone(), name)
                         });
                         self.linked.imports.insert(local, source);

@@ -28,6 +28,11 @@ name = "throughput"
 path = "../../benches/throughput.rs"
 harness = false
 
+[[bench]]
+name = "incremental"
+path = "../../benches/incremental.rs"
+harness = false
+
 [dev-dependencies]
 sjs-testkit = { path = "../sjs-testkit" }
 
