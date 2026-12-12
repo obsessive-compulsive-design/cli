@@ -101,7 +101,7 @@ fn what_is_caught_may_be_anything() {
     assert_eq!(c.found, NONE);
     assert_eq!(
         [c.of("whole"), c.of("told"), c.of("f")],
-        ["unknown", "Error", "(a: (): int32): string"],
+        ["unknown", "Error", "<T>(a: (): T): string"],
         "thrown on as it was caught; an `Error` once it is told to be one"
     );
 }

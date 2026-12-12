@@ -18,4 +18,4 @@ export const total = async () => {
 }
 
 /** The first. */
-export const first = await total()
+export const FIRST = await total()

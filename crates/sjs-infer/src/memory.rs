@@ -172,8 +172,9 @@ struct Row {
     returns: Option<TypeId>,
     rest: Option<TypeId>,
     arity: Option<(usize, Option<usize>)>,
-    /// Whether it is ordered, pinned, mutated, filled, and given up on.
-    flags: [bool; 5],
+    /// Whether it is ordered, pinned, only called, mutated, filled, and given up
+    /// on.
+    flags: [bool; 6],
 }
 
 /// What a round knows, laid out for the pieces of the round to be looked up by:
@@ -217,6 +218,7 @@ pub(crate) struct Outcome {
     pub(crate) unconstrained: BTreeSet<usize>,
     pub(crate) ordered: BTreeSet<usize>,
     pub(crate) pinned: BTreeSet<usize>,
+    pub(crate) called: BTreeSet<usize>,
     pub(crate) rest: BTreeMap<usize, TypeId>,
     pub(crate) declarations: BTreeMap<usize, TypeId>,
     pub(crate) arity: BTreeMap<usize, (usize, Option<usize>)>,
@@ -232,6 +234,7 @@ impl Outcome {
             unconstrained: std::mem::take(&mut scratch.unconstrained),
             ordered: std::mem::take(&mut scratch.ordered),
             pinned: std::mem::take(&mut scratch.pinned),
+            called: std::mem::take(&mut scratch.called),
             rest: std::mem::take(&mut scratch.rest),
             declarations: std::mem::take(&mut scratch.declarations),
             arity: std::mem::take(&mut scratch.arity),
@@ -248,6 +251,7 @@ impl Outcome {
         next.unconstrained.extend(&self.unconstrained);
         next.ordered.extend(&self.ordered);
         next.pinned.extend(&self.pinned);
+        next.called.extend(&self.called);
         next.rest.extend(&self.rest);
         next.declarations.extend(&self.declarations);
         next.arity.extend(&self.arity);
@@ -420,6 +424,7 @@ impl Memory {
         let flagged = [
             &known.ordered,
             &known.pinned,
+            &known.called,
             &known.mutated,
             &known.filled,
             unknown,

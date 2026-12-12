@@ -3262,6 +3262,26 @@ constrains by its parameter type.
 > `E136/callback-too-many.js`, `E136/near-miss-callback-fewer.js`. Verified: fmt,
 > both clippy passes, audit, tests, doc tests, 100% line and region coverage,
 > `cargo mutants --in-diff` 44 caught, 0 missed, 12 unviable, no timeout.
+> **Since (2026-12-11), SPEC §3.2:** a parameter the body only calls, and whose
+> results it only passes on or returns, no longer takes what it gives from its
+> call sites: it gives a type parameter of the function's own, so each call says
+> what its callback gives (`run<T>(f: (a: int32): T): T`,
+> `apply<U, T>(f: (a: U): T, x: U): T`, and a method: `new Box(1).map((v) => v + 1)`
+> with `Box` still generic). What it takes is still what its calls pass.
+> **Decisions:** (1) the callback is typed by its call sites as before when it is
+> used in any other way (indexed, ordered, in arithmetic, stored, passed on as
+> well, made with `new`), when a result of it is given a name or goes to what
+> takes a type, when it is called from a function nested in the body, fed its
+> own result (`twice`), called with differing counts of arguments, or with a
+> spread; (2) a function passed for such a parameter that needs more arguments
+> than the callback is given is E136 at the argument, not at its parameter;
+> (3) a parameter passed on to a function that is generic in its callback takes
+> that function's type (`via<U, T>(g: (a: U): T, y: U): T`), and an arrow passed
+> for a callee's type parameters is typed once the other arguments bind them.
+> **Limits:** the arity rule does not reach methods called with a callback; a
+> type parameter list can read `<U, T>`; a field's initialiser still counts
+> towards its type (``new Box(1).map((v) => `${v}`).open()`` is `int32 | string`).
+> Tests in `crates/sjs-infer/tests/context.rs`.
 
 **Done when**
 - Arrows passed as arguments, stored in typed slots, or returned where a function type is
@@ -5584,6 +5604,23 @@ included to prove the comparison detects divergence.
 > loader asks the file system once for each step of a path. The corpus is at
 > 190 015 lines a second, the generated program at 54 286, still under the
 > floor: what is left is how often a module is typed.
+> **Since (2026-12-11), a fix found by the benchmark:** a `let` that is combined
+> (`+=`, `++`) with what has no type in the first round had none ever after, and
+> so neither had the function it is returned from: `let total = 0` summed in a
+> `for…of`, in the generated program and in
+> `tests/conformance/04-functions/E118/near-miss-awaits.js`, whose `first` is now
+> a number and so named `FIRST`. Such a binding begins again from what it is
+> declared with (`declared_pass` in `crates/sjs-infer/src/bindings.rs`). The
+> generated program is where it was, at 53 700 to 55 500 lines a second from
+> run to run. Its `made` was still without a type: an arrow passed to a method
+> (`new Box(1).map((value) => value + 1)`) had none.
+> **Since (2026-12-11), callbacks generic in what they give (SPEC §3.2):** a
+> parameter the body only calls, and whose results it only passes on or returns,
+> is a function with a type parameter of its own for what it gives
+> (`run<T>(f: (a: int32): T): T`; see the note on US-091). The generated program
+> is now typed throughout, with no findings, and is checked at 59 700 to 63 700
+> lines a second (the corpus at 192 800 to 206 800), still under the floor: every module is
+> still typed in each round of the program.
 > Delivered in `benches/throughput.rs` (a bench of `sjs-cli`, `harness = false`),
 > `benches/baseline.txt`, `crates/sjs-testkit/src/corpus.rs` (`generated(lines)`,
 > the program) and `crates/sjs-testkit/src/bench.rs` (`throughput`,

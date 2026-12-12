@@ -169,13 +169,13 @@ const INC: &str = "const inc = (n) => n + 1\nexport const one = inc(1)\n";
 #[test]
 fn a_callback_is_given_what_its_function_calls_it_with() {
     let run = "const run = (f) => f(1)\nexport const r = run((n) => n * 2)\n";
-    assert_eq!(clean(run, "run"), "run(f: (a: int32): number): number");
+    assert_eq!(clean(run, "run"), "run<T>(f: (a: int32): T): T");
     assert_eq!(clean(run, "r"), "number");
     let apply = "const apply = (f, x) => f(x)\nexport const r = apply((n) => n + 1, 1)\n";
     assert_eq!(
         clean(apply, "apply"),
-        "apply(f: (a: int32): number, x: int32): number",
-        "what is passed on to it is what this call passes"
+        "apply<U, T>(f: (a: U): T, x: U): T",
+        "what is passed on to it is what any call passes"
     );
     let twice = "const twice = (f, x) => f(f(x))\nexport const r = twice((n) => n / 2, 1)\n";
     assert_eq!(
@@ -237,10 +237,7 @@ fn a_use_the_expectation_cannot_support_names_where_it_comes_from() {
 #[test]
 fn a_callback_may_take_less_than_it_is_given_and_no_more() {
     let fewer = "const run = (f) => f(1, 2)\nexport const r = run((a) => a + 1)\nexport const s = run(() => 1)\n";
-    assert_eq!(
-        clean(fewer, "run"),
-        "run(f: ((): int32) | ((a: int32): number)): number"
-    );
+    assert_eq!(clean(fewer, "run"), "run<T>(f: (a: int32, b: int32): T): T");
     let more = "const run = (f) => f(1)\nexport const r = run((a, b) => a)\n";
     assert_eq!(found(more), ["E136 @2:26 b"]);
     assert_eq!(
@@ -248,12 +245,12 @@ fn a_callback_may_take_less_than_it_is_given_and_no_more() {
         ["nothing is ever passed for `b`: this function is given 1 argument(s) (SPEC.md §4.4)"]
     );
     assert_eq!(related(more), [["1:22 passed a `int32` here"]]);
-    assert_eq!(checked(more).of("run"), "?", "the arrow has no type");
+    assert_eq!(checked(more).of("r"), "?", "the arrow has no type");
     let named = "const add = (a, b) => a + b\nexport const three = add(1, 2)\nconst run = (f) => f(1)\nexport const r = run(add)\n";
     assert_eq!(
         found(named),
-        ["E136 @3:20 f(1)"],
-        "a function that needs more than it is given is still a finding"
+        ["E136 @4:22 add"],
+        "a function that needs more than it is given is still a finding: where it is passed"
     );
     let alone = "const one = (a) => a + 1\nexport const r = one(1, 2)\n";
     assert_eq!(
@@ -271,10 +268,10 @@ fn a_callback_passed_on_is_what_the_function_it_reaches_takes() {
         "{INC}const run = (f) => f(1)\nexport const a = run(inc)\nconst via = (g) => run(g)\n"
     );
     let passed = format!("{via}export const b = via((n) => n * 3)\n");
-    assert_eq!(clean(&passed, "via"), "via(g: (a: int32): number): number");
+    assert_eq!(clean(&passed, "via"), "via<T>(g: (a: int32): T): T");
     assert_eq!(
         clean(&passed, "run"),
-        "run(f: (a: int32): number): number",
+        "run<T>(f: (a: int32): T): T",
         "the parameter passed on is no call site of what it is passed to"
     );
     let wrong = format!(
@@ -297,13 +294,13 @@ fn a_callback_passed_on_is_what_the_function_it_reaches_takes() {
 fn a_generic_callback() {
     let id =
         "export const id = (x) => x\nconst apply = (f, x) => f(x)\nexport const r = apply(id, 1)\n";
-    assert_eq!(clean(id, "apply"), "apply<T>(f: <T>(a: T): T, x: T): T");
+    assert_eq!(clean(id, "apply"), "apply<U, T>(f: (a: U): T, x: U): T");
     assert_eq!(clean(id, "r"), "int32");
     let arrow = "const apply = (f, x) => f(x)\nexport const r = apply((v) => v, \"s\")\n";
     assert_eq!(
         clean(arrow, "apply"),
-        "apply(f: (a: string): string, x: string): string",
-        "an arrow that could be generic is what it is expected to be"
+        "apply<U, T>(f: (a: U): T, x: U): T",
+        "whatever is passed for it"
     );
     let slot =
         "export const id = (x) => x\nconst o = { f: id }\no.f = (m) => m * 2\nexport const p = o\n";
@@ -329,14 +326,8 @@ fn nested_callbacks() {
         format!("{outer}{inner}{nested}"),
         format!("{inner}{outer}{nested}"),
     ] {
-        assert_eq!(
-            clean(&text, "outer"),
-            "outer(f: (a: int32): number): number"
-        );
-        assert_eq!(
-            clean(&text, "inner"),
-            "inner(g: (a: string): number): number"
-        );
+        assert_eq!(clean(&text, "outer"), "outer<T>(f: (a: int32): T): T");
+        assert_eq!(clean(&text, "inner"), "inner<T>(g: (a: string): T): T");
     }
     // Not through a binding: whichever function is typed first asks for its arrow.
     let bare = "outer((a) => inner((b) => a + b.length))\n";
@@ -344,14 +335,8 @@ fn nested_callbacks() {
         format!("{outer}{inner}{bare}"),
         format!("{inner}{outer}{bare}"),
     ] {
-        assert_eq!(
-            clean(&text, "outer"),
-            "outer(f: (a: int32): number): number"
-        );
-        assert_eq!(
-            clean(&text, "inner"),
-            "inner(g: (a: string): number): number"
-        );
+        assert_eq!(clean(&text, "outer"), "outer<T>(f: (a: int32): T): T");
+        assert_eq!(clean(&text, "inner"), "inner<T>(g: (a: string): T): T");
     }
     let block = format!(
         "{outer}{inner}export const r = outer((a) => {{\n  inner((b) => a - b)\n  return a\n}})\n"
@@ -376,7 +361,7 @@ fn a_callback_inside_what_it_is_given_has_no_type_while_it_is_typed() {
     let walk = "const walk = (f, n) => (n === 0 ? f(0) : f(walk((m) => m + 1, n - 1)))\nexport const w = walk((k) => k * 2, 3)\n";
     assert_eq!(
         clean(walk, "walk"),
-        "walk(f: (a: number): number, n: number): number"
+        "walk<T>(f: (a: number): T, n: number): T"
     );
 }
 
@@ -462,4 +447,119 @@ fn an_arrow_returned_beside_other_functions() {
     );
     let alone = "export const make = () => {\n  return (n) => n + 1\n}\n";
     assert_eq!(found(alone), NONE, "beside nothing, nothing is expected");
+}
+
+#[test]
+fn a_parameter_that_is_only_called_gives_a_type_parameter_of_its_own() {
+    let twice = "const run = (f) => f(1)\nexport const r = run((n) => n * 2)\nexport const s = run((n) => `${n}`)\n";
+    let typed = checked(twice);
+    assert_eq!(typed.found, NONE);
+    assert_eq!(
+        [typed.of("run"), typed.of("r"), typed.of("s")],
+        ["run<T>(f: (a: int32): T): T", "number", "string"],
+        "each call says what its callback gives"
+    );
+    let pair = "const pair = (f, g) => [f(1), g(\"a\")]\nexport const r = pair((n) => n * 2, (s) => s.length)\n";
+    assert_eq!(
+        clean(pair, "pair"),
+        "pair<T, U>(f: (a: int32): T, g: (a: string): U): readonly (T | U)[]"
+    );
+    assert_eq!(clean(pair, "r"), "readonly number[]");
+    let dropped = "const run = (f) => {\n  f(1)\n}\nexport const r = run((n) => n * 2)\n";
+    assert_eq!(
+        clean(dropped, "run"),
+        "run<T>(f: (a: int32): T): undefined",
+        "what it gives may be left"
+    );
+    // A method: its class's type parameters are what they are for the receiver.
+    let class = "class Box {\n  value = 0\n\n  constructor(value) {\n    this.value = value\n  }\n\n  map(change) {\n    return new Box(change(this.value))\n  }\n\n  open() {\n    return this.value\n  }\n}\nexport const r = new Box(1).map((v) => `${v}`).open()\nexport const b = new Box(1).map((v) => v + 1)\n";
+    let typed = checked(class);
+    assert_eq!(typed.found, NONE);
+    assert_eq!(
+        [typed.of("Box"), typed.of("b"), typed.of("r")],
+        [
+            "Box<T>(value: T): Config<T>",
+            "Config<number>",
+            "int32 | string"
+        ],
+        "the class stays generic, and what is mapped is what the callback gives"
+    );
+    // Passed on with what it is called with, to a function generic in both.
+    let via = "const apply = (f, x) => f(x)\nconst via = (g, y) => apply(g, y)\nexport const r = via((n) => n + 1, 1)\n";
+    let typed = checked(via);
+    assert_eq!(typed.found, NONE);
+    assert_eq!(
+        [typed.of("via"), typed.of("r")],
+        ["via<U, T>(g: (a: U): T, y: U): T", "number"]
+    );
+}
+
+#[test]
+fn a_callback_that_is_more_than_called_is_what_its_call_sites_say() {
+    let named = "const run = (f) => {\n  const got = f(1)\n  return got + 1\n}\nexport const r = run((n) => n * 2)\n";
+    assert_eq!(
+        clean(named, "run"),
+        "run(f: (a: int32): number): number",
+        "what it gives is given a name, whose uses are not followed"
+    );
+    let counts = "const run = (f) => [f(1), f(1, 2)]\nexport const r = run((n) => n * 2)\n";
+    assert_eq!(
+        clean(counts, "run"),
+        "run(f: (a: int32): number): readonly number[]",
+        "its calls do not pass as many"
+    );
+    let taken = "const half = (n) => n / 2\nexport const h = half(1)\nconst run = (f) => half(f(1))\nexport const r = run((n) => n)\n";
+    assert_eq!(
+        clean(taken, "run"),
+        "run(f: (a: int32): int32): number",
+        "what it gives is passed to what takes a number"
+    );
+    let made = "class C {}\nconst run = (f) => new f()\nexport const r = run(C)\n";
+    assert_eq!(
+        found(made),
+        NONE,
+        "made with `new`, it is no function called"
+    );
+}
+
+#[test]
+fn a_callback_used_in_any_other_way_is_not_generic_in_what_it_gives() {
+    for (how, text) in [
+        (
+            "used in arithmetic",
+            "export const run = (f) => {\n  f + 1\n  return f(1)\n}\n",
+        ),
+        (
+            "indexed",
+            "export const run = (f) => {\n  f[0]\n  return f(1)\n}\n",
+        ),
+        (
+            "ordered",
+            "export const run = (f) => {\n  f < 1\n  return f(1)\n}\n",
+        ),
+        (
+            "passed on as well",
+            "const keep = (g) => g\nexport const run = (f) => {\n  keep(f)\n  return f(1)\n}\n",
+        ),
+        (
+            "kept in what it is given",
+            "export const run = (f, o) => {\n  o.f = f\n  return f(1)\n}\n",
+        ),
+        (
+            "read through an index",
+            "export const run = (f) => {\n  f[0] + 1\n  return f(1)\n}\n",
+        ),
+        (
+            "made with `new` as well",
+            "export const run = (f) => {\n  new f()\n  return f(1)\n}\n",
+        ),
+    ] {
+        let typed = checked(text);
+        assert_eq!(typed.found, NONE, "{how}");
+        assert_eq!(
+            typed.of("run"),
+            "?",
+            "{how}: its call sites say, and none does"
+        );
+    }
 }

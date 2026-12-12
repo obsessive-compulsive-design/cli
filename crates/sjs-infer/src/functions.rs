@@ -8,7 +8,7 @@
 
 use crate::conditions::leaves;
 use crate::expressions::{element_span_of, nodes, punct, Facts, Typer};
-use crate::generics::{uses_in, Says};
+use crate::generics::{uses_in, Called, Says};
 use crate::mutation::arguments;
 use sjs_bind::{Bindings, DeclKind};
 use sjs_diag::{Code, SourceFile, Span};
@@ -515,7 +515,11 @@ impl Typer<'_> {
                 return (None, false, Says::Typed);
             };
             return match (pins.is_empty(), uncalled && !function.exported) {
-                (false, _) => (Some(self.types.union(pins)), true, Says::Pinned),
+                (false, _) => {
+                    let pinned = self.types.union(pins);
+                    let (ty, says) = self.passed_on(pinned, variable);
+                    (Some(ty), true, says)
+                }
                 (true, true) => (None, true, Says::Nothing),
                 (true, false) if function.generalizes => {
                     let variable = self.types.intern(Type::Var(variable));
@@ -523,6 +527,16 @@ impl Typer<'_> {
                 }
                 (true, false) => calls,
             };
+        }
+        // Only called, and what it gives only passed on: a function that may give
+        // anything, which each call of this one says.
+        if let Some(given) = uses.only_called().filter(|_| function.generalizes) {
+            let of = (function.node, declaration);
+            match self.called_as(of, (&uses.called, given), variable) {
+                Called::As(ty) => return (Some(ty), true, Says::Called),
+                Called::NotYet => return (None, false, Says::Typed),
+                Called::Otherwise => {}
+            }
         }
         if function.generalizes && uses.indexed && !uses.is_ordered() && !uses.constrained {
             let element = self.types.intern(Type::Var(variable));
@@ -538,6 +552,26 @@ impl Typer<'_> {
             return (Some(ty), true, says);
         }
         calls
+    }
+
+    /// What a parameter is that is what the functions it is passed to take, `pinned`:
+    /// that, or, when that is a function that may give anything, such a function
+    /// of this one, which gives the type variable `variable`.
+    fn passed_on(&mut self, pinned: TypeId, variable: VarId) -> (TypeId, Says) {
+        let mut variables = Vec::new();
+        self.variables(pinned, &mut variables);
+        let says = if variables.is_empty() {
+            Says::Pinned
+        } else {
+            Says::Called
+        };
+        // Its one type variable is this function's own; with more, they stay as
+        // the function it is passed to names them.
+        let own = self.types.intern(Type::Var(variable));
+        let alone = variables.len() == 1;
+        let renamed = variables.into_iter().filter(|_| alone);
+        let bound: BTreeMap<VarId, TypeId> = renamed.map(|only| (only, own)).collect();
+        (self.substituted(pinned, &bound), says)
     }
 
     /// The type of a function whose parameters and return are known, and how many
@@ -604,6 +638,42 @@ impl Typer<'_> {
                 }))
             });
         (ty, arity)
+    }
+
+    /// A function passed where `function` takes one it calls is to take no more
+    /// than it is given there (E136): it may take less, as any callback may.
+    fn called_rule(
+        &mut self,
+        first: bool,
+        declaration: Option<usize>,
+        function: &Function,
+        passed: &[Element<'_>],
+    ) {
+        let parameters =
+            declaration.and_then(|declaration| self.facts.parameters.get(&declaration));
+        let parameters = parameters.cloned().unwrap_or_default();
+        let each = parameters.iter().zip(&function.params).zip(passed);
+        for ((parameter, param), argument) in each {
+            let called = parameter.is_some_and(|parameter| self.facts.called.contains(&parameter));
+            let taken = self.types.function(param.ty).filter(|_| called);
+            let taken = taken.map(|taken| taken.params.len());
+            let given = self.type_of(*argument);
+            let needed = given
+                .and_then(|given| self.types.function(given))
+                .map(|given| {
+                    let required = given.params.iter().take_while(|param| !param.optional);
+                    required.count()
+                });
+            let short = taken.zip(needed).filter(|(taken, needed)| needed > taken);
+            if let Some((taken, needed)) = short {
+                let name = self.source.slice(&element_span_of(argument));
+                let message = format!(
+                    "`{}` takes {needed} argument(s) and is passed {taken} (SPEC.md §4.4)",
+                    name.unwrap_or_default()
+                );
+                self.report(first, Code::E136, element_span_of(argument), message);
+            }
+        }
     }
 
     /// What is passed for a parameter that is what another function takes is to be
@@ -753,6 +823,7 @@ impl Typer<'_> {
         if let [function] = functions.as_slice() {
             if !spread {
                 self.taken_rule(first, &callee, function, &passed);
+                self.called_rule(first, declaration, function, &passed);
             }
         }
         // A generic function gives what it returns for what this call passes.

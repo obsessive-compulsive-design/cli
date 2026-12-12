@@ -406,3 +406,28 @@ fn a_pattern_takes_from_a_tuple_or_an_array_by_place() {
         ["?", "?"]
     );
 }
+
+#[test]
+fn a_binding_combined_with_what_is_typed_a_round_late_begins_again_from_its_declaration() {
+    // What it is combined with has no type in the first round: the binding had
+    // none either from then on, and so neither had what it is returned from.
+    let summed =
+        "const ws = () => [\"a\"]\nlet x = 0\nfor (const w of ws()) {\n  x += w.length\n}\n";
+    assert_eq!(one(summed), "number");
+    // Nor has what it is declared with.
+    assert_eq!(one("const y = () => 1\nlet x = y()\nx += 1\n"), "number");
+    assert_eq!(one("const y = () => 1\nlet x = y()\nx++\n"), "number");
+    assert_eq!(
+        one("const y = () => \"a\"\nlet x = \"\"\nx += y()\n"),
+        "string"
+    );
+    // In a function, what it returns is typed with it.
+    let function = "const x = (words) => {\n  let total = 0\n  for (const word of words) {\n    total += word.length\n  }\n  return total\n}\nx([\"a\"])\n";
+    assert_eq!(one(function), "(a: readonly string[]): number");
+    // What cannot be combined still has no type, nor what is declared with nothing.
+    assert_eq!(
+        one("const y = () => 1\nlet x = 0\nx += {}\nx += y()\n"),
+        "?"
+    );
+    assert_eq!(one("let x\nx = 1\nx += 1\n"), "?");
+}

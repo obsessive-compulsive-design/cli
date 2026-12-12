@@ -169,8 +169,17 @@ impl Typer<'_> {
                 let function = self.type_of(callee)?;
                 let mut taken = Vec::new();
                 for member in self.members_of(function) {
-                    if let Type::Function(function) = self.types.get(member) {
-                        taken.extend(function.params.get(place).map(|param| param.ty));
+                    if let Type::Function(function) = self.types.get(member).clone() {
+                        // What the other arguments say its type parameters are: the
+                        // arrow itself, being typed, has no type to give.
+                        let mut pairs = Vec::new();
+                        for (param, argument) in function.params.iter().zip(&passed) {
+                            let given = self.type_of(*argument);
+                            pairs.extend(given.map(|given| (param.ty, given)));
+                        }
+                        let bound = self.bound(&pairs);
+                        let slot = function.params.get(place).map(|param| param.ty);
+                        taken.extend(slot.map(|slot| self.substituted(slot, &bound)));
                     }
                 }
                 let taken = self.types.union(taken);
@@ -223,7 +232,12 @@ impl Typer<'_> {
                 if places.len() <= place {
                     places.push(Place::default());
                 }
-                places[place].types.push(param.ty);
+                // A type parameter nothing says anything of says nothing here.
+                let mut free = Vec::new();
+                self.variables(param.ty, &mut free);
+                places[place]
+                    .types
+                    .extend(free.is_empty().then_some(param.ty));
             }
         }
         for place in &mut places {

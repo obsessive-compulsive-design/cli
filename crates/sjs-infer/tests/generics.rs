@@ -193,7 +193,6 @@ fn a_parameter_the_body_treats_opaquely_is_a_type_parameter() {
     );
     for constrained in [
         "export const f = (x) => x.size\n",
-        "export const f = (x) => x()\n",
         "export const f = (x) => new x()\n",
         "export const f = (x) => (x ? 1 : 2)\n",
         "export const f = (x) => -x\n",
@@ -396,7 +395,7 @@ fn compose_is_what_it_is_passed() {
     );
     assert_eq!(
         clean("export const apply = (f, x) => f(x)\n", "x"),
-        "T",
+        "U",
         "passed to what has no type, it is opaque"
     );
 }
@@ -616,8 +615,8 @@ fn what_holds_a_type_parameter_keeps_it_from_the_arrows_inside() {
     }
     assert_eq!(
         clean("export const f = (x) => {\n  const g = (a, k) => [a.length, k()]\n  return g([x], () => x)\n}\n", "g"),
-        "g<T>(a: readonly T[], k: (): T): readonly (int32 | T)[]",
-        "a type parameter met twice is one"
+        "g<T, U>(a: readonly T[], k: (): U): readonly (int32 | U)[]",
+        "a parameter that is only called gives a type parameter of its own"
     );
     for untold in [
         "const x = [(a) => [a[0], a.size]]\n",

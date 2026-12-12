@@ -72,7 +72,7 @@ fn quiet_prints_the_count_alone() {
 
 #[test]
 fn each_export_has_its_signature_over_the_statement_that_declares_it() {
-    let text = "/** A. */\nexport const A = 1\nconst hidden = 2\nfunction f(a) {\n  return a\n}\nclass C {}\nconst made = new C()\nlet count = hidden\ncount += 1\nexport { f, made as m, count }\nexport const g = (a = 1) => a + f(a)\n";
+    let text = "/** A. */\nexport const A = 1\nconst hidden = 2\nfunction f(a) {\n  return a\n}\nclass C {}\nconst made = new C()\nlet count = hidden\ncount += {}\nexport { f, made as m, count }\nexport const g = (a = 1) => a + f(a)\n";
     let files = [
         file("a.js", text),
         InputFile {
@@ -91,7 +91,7 @@ fn each_export_has_its_signature_over_the_statement_that_declares_it() {
             "a.js 10..28 A: 1",
             "a.js 46..74 f<T>(a: T): T",
             "a.js 86..106 made: C",
-            "a.js 168..204 g(a: int32): number",
+            "a.js 169..205 g(a: int32): number",
             "b.js 0..20 B: \"b\""
         ],
         "by the name it is declared with; what has no type and what is not exported have none"

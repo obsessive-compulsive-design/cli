@@ -6,7 +6,8 @@
 //! is not generic there, what that function takes.
 
 use crate::classes::{is_constructor, this_key, within};
-use crate::expressions::{punct, Typer};
+use crate::expressions::{element_span_of, punct, Typer};
+use crate::functions::{is_function, is_spread};
 use crate::mutation::arguments;
 use sjs_diag::Span;
 use sjs_syntax::{Element, NodeId, NodeKind, NodeRef, Punct, SyntaxTree, TokenId};
@@ -32,6 +33,24 @@ pub(crate) struct Uses<'t> {
     pub into: Vec<usize>,
     /// Stored in a field of the instance, `this.key = it`: the keys.
     pub fields: Vec<Span>,
+    /// Called, `it(…)`: each call.
+    pub called: Vec<NodeRef<'t>>,
+    /// Used in a way that says what it is other than by a call of it.
+    pub other: bool,
+    /// How what those calls give is used, as a parameter's uses are told.
+    pub given: Option<Box<Uses<'t>>>,
+    /// Given a name, `const name = it`, whose uses are not followed: where.
+    pub named: Vec<usize>,
+}
+
+/// What a parameter that is only called is.
+pub(crate) enum Called {
+    /// A function of this type.
+    As(TypeId),
+    /// Not known yet: what it is passed has no type so far.
+    NotYet,
+    /// What its call sites say: its uses do not say it alone.
+    Otherwise,
 }
 
 /// What is known of a parameter's type by how the body uses it.
@@ -45,6 +64,8 @@ pub(crate) enum Says {
     AnyOrder,
     /// What the functions it is passed to take.
     Pinned,
+    /// A function, for being only called: it takes what it is passed.
+    Called,
 }
 
 impl Uses<'_> {
@@ -56,6 +77,22 @@ impl Uses<'_> {
     /// Whether every use is opaque: the parameter may be anything.
     pub fn opaque(&self) -> bool {
         !(self.indexed || self.is_ordered() || self.constrained)
+    }
+
+    /// Whether it is only ever passed on, returned or held: nothing reads it,
+    /// calls it or keeps it where it outlives the call.
+    fn passed_on(&self) -> bool {
+        self.opaque() && self.into.is_empty() && self.fields.is_empty() && self.named.is_empty()
+    }
+
+    /// How what it gives is used, when every use of it is a call of it and what
+    /// the calls give is only passed on: it is then a function that may give
+    /// anything.
+    pub fn only_called(&self) -> Option<&Uses<'_>> {
+        let called = !(self.other || self.indexed || self.is_ordered());
+        let kept = self.passed.is_empty() && self.into.is_empty() && self.fields.is_empty();
+        let given = self.given.as_deref().filter(|_| called && kept);
+        given.filter(|given| given.passed_on())
     }
 }
 
@@ -91,6 +128,10 @@ pub(crate) struct Kept {
     constrained: bool,
     into: Vec<usize>,
     fields: Vec<Span>,
+    called: Vec<NodeId>,
+    other: bool,
+    given: Option<Box<Kept>>,
+    named: Vec<usize>,
 }
 
 /// How the functions of a file use their parameters, by function and parameter:
@@ -107,6 +148,10 @@ impl Kept {
             constrained: uses.constrained,
             into: uses.into.clone(),
             fields: uses.fields.clone(),
+            called: uses.called.iter().map(|call| call.id()).collect(),
+            other: uses.other,
+            given: uses.given.as_deref().map(|given| Box::new(Self::of(given))),
+            named: uses.named.clone(),
         }
     }
 
@@ -121,6 +166,13 @@ impl Kept {
             constrained: self.constrained,
             into: self.into.clone(),
             fields: self.fields.clone(),
+            called: self.called.iter().map(|call| tree.node(*call)).collect(),
+            other: self.other,
+            given: self
+                .given
+                .as_deref()
+                .map(|given| Box::new(given.uses(tree))),
+            named: self.named.clone(),
         }
     }
 }
@@ -193,9 +245,9 @@ fn used<'t>(uses: &mut Uses<'t>, node: NodeRef<'t>, at: usize) {
         NodeKind::ReturnStmt
         | NodeKind::ArrayLit
         | NodeKind::Property
-        | NodeKind::Initializer
         | NodeKind::ExprStmt
         | NodeKind::ArrowFunction => {}
+        NodeKind::Initializer => uses.named.push(node.span().byte_start),
         NodeKind::ParenExpr => through(uses),
         NodeKind::CondExpr if at > 0 => through(uses),
         NodeKind::AssignExpr if operator == Some(Punct::Eq) => match this_key(&children[0]) {
@@ -209,7 +261,10 @@ fn used<'t>(uses: &mut Uses<'t>, node: NodeRef<'t>, at: usize) {
                 let other = if at == 0 { children.len() - 1 } else { 0 };
                 uses.ordered.push(children[other]);
             }
-            _ => uses.constrained = true,
+            _ => {
+                uses.constrained = true;
+                uses.other = true;
+            }
         },
         NodeKind::IndexExpr if at == 0 => {
             // What is read is used too: as the parameter may be, or it says more.
@@ -218,25 +273,36 @@ fn used<'t>(uses: &mut Uses<'t>, node: NodeRef<'t>, at: usize) {
             let plain = element.opaque() && element.passed.is_empty() && element.into.is_empty();
             uses.indexed |= plain;
             uses.constrained |= !plain;
+            uses.other |= !plain;
         }
         NodeKind::CallExpr | NodeKind::NewExpr => {
             let passed = arguments(&children);
             let me = children[at];
             let place = passed.iter().position(|argument| *argument == me);
-            match place {
-                Some(place) => {
-                    // What is called comes first, or after `new`.
-                    let callee = children[usize::from(node.kind() == NodeKind::NewExpr)];
-                    uses.passed.push((callee, place));
-                    // To a method: what it is a method of may keep it.
-                    let method = matches!(callee, Element::Node(callee) if callee.kind() == NodeKind::MemberExpr);
-                    uses.into.extend(method.then_some(node.span().byte_start));
-                }
+            if let Some(place) = place {
+                // What is called comes first, or after `new`.
+                let callee = children[usize::from(node.kind() == NodeKind::NewExpr)];
+                uses.passed.push((callee, place));
+                // To a method: what it is a method of may keep it.
+                let method = matches!(callee, Element::Node(callee) if callee.kind() == NodeKind::MemberExpr);
+                uses.into.extend(method.then_some(node.span().byte_start));
+            } else {
                 // Called, or made with `new`.
-                None => uses.constrained = true,
+                uses.constrained = true;
+                uses.other |= node.kind() == NodeKind::NewExpr;
+                if node.kind() == NodeKind::CallExpr {
+                    // What the call gives is used as a parameter is.
+                    let mut given = uses.given.take().unwrap_or_default();
+                    through(&mut given);
+                    uses.given = Some(given);
+                    uses.called.push(node);
+                }
             }
         }
-        _ => uses.constrained = true,
+        _ => {
+            uses.constrained = true;
+            uses.other = true;
+        }
     }
 }
 
@@ -355,6 +421,36 @@ impl Typer<'_> {
             let given = self.loosened(given);
             self.bind(pattern, given, &mut found);
         }
+        let mut bound = self.unioned(found.clone());
+        // A function that gives a type variable gives what the one passed for it
+        // does, when that is passed what the others say this one takes.
+        for &(pattern, given) in pairs {
+            let functions = self.types.function(pattern).zip(self.types.function(given));
+            let Some((pattern, given)) = functions.map(|(a, b)| (a.clone(), b.clone())) else {
+                continue;
+            };
+            let mut taken = Vec::new();
+            for param in &pattern.params {
+                taken.push(Some(self.substituted(param.ty, &bound)));
+            }
+            let result = if given.type_params.is_empty() {
+                Some(given.returns)
+            } else {
+                self.instantiated(&given, &taken)
+            };
+            // One that gives nothing known yet says nothing.
+            let told = result.map(|result| (pattern.returns, result));
+            for (pattern, result) in told.iter().copied() {
+                self.bind(pattern, result, &mut found);
+            }
+        }
+        bound = self.unioned(found);
+        bound
+    }
+
+    /// What each type variable is, of all that was found passed for it: their
+    /// union, without their literals.
+    fn unioned(&mut self, found: BTreeMap<VarId, Vec<TypeId>>) -> BTreeMap<VarId, TypeId> {
         let mut bound = BTreeMap::new();
         for (var, types) in found {
             // A type parameter is no literal: what a tuple holds is widened.
@@ -423,6 +519,79 @@ impl Typer<'_> {
         } else {
             None
         }
+    }
+
+    /// The type of a parameter that is only called, when what its calls give is
+    /// only passed on to what takes anything: a function that takes what the calls
+    /// pass it, and gives the type variable `variable`. Its calls are those of the
+    /// body of `function` itself: called from a function inside it, it is passed
+    /// what only that function knows, and is what its call sites say.
+    pub(crate) fn called_as(
+        &mut self,
+        (function, me): (NodeRef<'_>, usize),
+        (calls, given): (&[NodeRef<'_>], &Uses<'_>),
+        variable: VarId,
+    ) -> Called {
+        // Passed what it gives itself, it gives what it takes: its call sites say.
+        let fed = given.passed.iter().any(|(callee, _)| {
+            let reference = self.references.get(&element_span_of(callee).byte_start);
+            let named = reference.and_then(|&at| self.bindings.references[at].declaration);
+            named == Some(me)
+        });
+        if fed {
+            return Called::Otherwise;
+        }
+        let mut places: Vec<Vec<TypeId>> = Vec::new();
+        for call in calls {
+            let around = std::iter::successors(call.parent(), |inner| inner.parent());
+            let mut inside = around.take_while(|around| around.id() != function.id());
+            if inside.any(is_function) {
+                return Called::Otherwise;
+            }
+            let children: Vec<Element<'_>> = call.children().collect();
+            let passed = arguments(&children);
+            if passed.iter().any(is_spread) {
+                return Called::Otherwise;
+            }
+            for (place, argument) in passed.iter().enumerate() {
+                let Some(ty) = self.type_of(*argument) else {
+                    return Called::NotYet;
+                };
+                if places.len() <= place {
+                    places.push(Vec::new());
+                }
+                let ty = self.loosened(ty);
+                places[place].push(ty);
+            }
+        }
+        // What its result is passed to says what it gives, unless it takes anything.
+        match self.pinned(me, given) {
+            None => return Called::NotYet,
+            Some(pins) if !pins.is_empty() => return Called::Otherwise,
+            Some(_) => {}
+        }
+        // Every call passes as many: else which it takes is not told.
+        let counts = calls.iter().map(|call| {
+            let children: Vec<Element<'_>> = call.children().collect();
+            arguments(&children).len()
+        });
+        if counts.into_iter().any(|count| count != places.len()) {
+            return Called::Otherwise;
+        }
+        let mut params = Vec::new();
+        for place in places {
+            params.push(Param {
+                ty: self.types.union(place),
+                optional: false,
+            });
+        }
+        let returns = self.types.intern(Type::Var(variable));
+        Called::As(self.types.intern(Type::Function(Function {
+            type_params: Vec::new(),
+            params,
+            rest: None,
+            returns,
+        })))
     }
 
     /// A type variable for a parameter of the function `node` that is none of
@@ -586,7 +755,14 @@ impl Typer<'_> {
                 }
                 taken
             } else {
-                let callee = self.called_type(callee);
+                // A parameter that is only called takes what it is passed: it
+                // says nothing of what that is.
+                let start = element_span_of(callee).byte_start;
+                let reference = self.references.get(&start);
+                let named = reference.and_then(|&at| self.bindings.references[at].declaration);
+                let says = !named.is_some_and(|named| self.facts.called.contains(&named));
+                let callee = says.then_some(callee);
+                let callee = callee.and_then(|callee| self.called_type(callee));
                 let function = callee.and_then(|callee| self.types.function(callee));
                 function.and_then(|function| function.params.get(*place).map(|param| param.ty))
             };
@@ -594,7 +770,10 @@ impl Typer<'_> {
             if let Some(taken) = taken {
                 self.variables(taken, &mut variables);
             }
-            pins.extend(taken.filter(|_| variables.is_empty()));
+            // A function that gives a type variable is one that may give anything:
+            // that is said, where a type variable alone says nothing.
+            let function = taken.is_some_and(|taken| self.types.function(taken).is_some());
+            pins.extend(taken.filter(|_| variables.is_empty() || function));
         }
         Some(pins)
     }

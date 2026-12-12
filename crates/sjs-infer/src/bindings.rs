@@ -628,6 +628,7 @@ fn typed_function(
             Says::Nothing => next.unconstrained.extend([parameter]),
             Says::AnyOrder => next.ordered.extend([parameter]),
             Says::Pinned => next.pinned.extend([parameter]),
+            Says::Called => next.called.extend([parameter]),
             Says::Typed => {}
         }
         // From the calls that have a type so far: one that has none yet may be a
@@ -740,9 +741,28 @@ fn declared_pass(
             let counted = inputs.given[&at]
                 .iter()
                 .filter(|given| round > 0 || matches!(given, Given::Declared(..)));
-            let parts: Option<Vec<TypeId>> = counted
+            let (declared, written): (Vec<&Given<'_>>, Vec<&Given<'_>>) =
+                counted.partition(|given| matches!(given, Given::Declared(..)));
+            let begun: Option<Vec<TypeId>> = declared
+                .into_iter()
                 .map(|given| contributed(judge, given, &holder, own))
                 .collect();
+            let parts = begun.and_then(|mut parts| {
+                // A binding that had no type the round before, for what it is
+                // combined with having none yet, begins again from what it is
+                // declared with: else it would never have one.
+                let again = Some(&parts).filter(|parts| !parts.is_empty());
+                let again = again.map(|parts| judge.types_mut().union(parts.clone()));
+                let own = own.or(again);
+                let rest: Option<Vec<TypeId>> = written
+                    .into_iter()
+                    .map(|given| contributed(judge, given, &holder, own))
+                    .collect();
+                rest.map(|rest| {
+                    parts.extend(rest);
+                    parts
+                })
+            });
             // A binding given something of no type yet has none yet either.
             let ty = Came(parts.map(|parts| judge.types_mut().union(parts)));
             memory.keep_declared(at, key, ty);

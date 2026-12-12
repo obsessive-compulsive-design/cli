@@ -150,6 +150,9 @@ pub struct Facts {
     pub ordered: BTreeSet<usize>,
     /// The parameters that are what the functions they are passed to take.
     pub pinned: BTreeSet<usize>,
+    /// The parameters that are functions for being only called: what each takes is
+    /// what it is passed, and says nothing of that.
+    pub called: BTreeSet<usize>,
     /// The names of the classes, for findings.
     pub class_names: Shared<BTreeMap<ClassId, String>>,
     /// The class each declaration names: a class, or an import of one. The class
