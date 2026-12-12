@@ -214,7 +214,7 @@ pub(crate) struct Key {
 /// What came of typing a function for a round: what it adds to the round.
 #[derive(Clone, Default)]
 pub(crate) struct Outcome {
-    pub(crate) sites: BTreeMap<usize, Vec<Site>>,
+    pub(crate) sites: BTreeMap<usize, Arc<Vec<Site>>>,
     pub(crate) unconstrained: BTreeSet<usize>,
     pub(crate) ordered: BTreeSet<usize>,
     pub(crate) pinned: BTreeSet<usize>,
@@ -247,7 +247,7 @@ impl Outcome {
     pub(crate) fn added(&self, next: &mut Facts, partial: &mut BTreeSet<usize>) {
         let sites = self.sites.iter();
         next.sites
-            .extend(sites.map(|(at, sites)| (*at, sites.clone())));
+            .extend(sites.map(|(at, sites)| (*at, Arc::clone(sites))));
         next.unconstrained.extend(&self.unconstrained);
         next.ordered.extend(&self.ordered);
         next.pinned.extend(&self.pinned);
@@ -263,6 +263,9 @@ impl Outcome {
 /// What came of typing a declaration: its type, when it has one yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Came(pub(crate) Option<TypeId>);
+
+/// What a piece reads, with what else its reads depend on.
+type Reads = (Vec<usize>, Rc<Vec<usize>>);
 
 /// What was worked out of one kind of piece, by which piece and from what.
 type Kept<T> = BTreeMap<usize, Vec<(Key, T)>>;
@@ -296,7 +299,7 @@ pub struct Memory {
     shapes: BTreeMap<ClassId, Vec<Shape>>,
     /// The declarations each piece reads: a declaration, a member, a function with
     /// the members that call it.
-    reads: BTreeMap<(u8, usize, Vec<usize>), Rc<Vec<usize>>>,
+    reads: BTreeMap<(u8, usize), Vec<Reads>>,
 }
 
 /// The classes of a program that are anywhere in a type: one of the ambient library
@@ -497,14 +500,18 @@ impl Memory {
     /// piece, and `also` what else its reads depend on.
     pub(crate) fn reads(
         &mut self,
-        piece: (u8, usize, Vec<usize>),
+        piece: (u8, usize),
+        also: &[usize],
         find: impl FnOnce() -> BTreeSet<usize>,
     ) -> Rc<Vec<usize>> {
-        let found = self
-            .reads
-            .entry(piece)
-            .or_insert_with(|| Rc::new(find().into_iter().collect()));
-        Rc::clone(found)
+        let kept = self.reads.entry(piece).or_default();
+        let met = kept.iter().find(|(with, _)| with.as_slice().eq(also));
+        if let Some((_, found)) = met {
+            return Rc::clone(found);
+        }
+        let found: Rc<Vec<usize>> = Rc::new(find().into_iter().collect());
+        kept.push((also.to_vec(), Rc::clone(&found)));
+        found
     }
 
     /// What a piece that reads the declarations `reads` could read, as the round

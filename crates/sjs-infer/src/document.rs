@@ -42,7 +42,7 @@ pub const KINDS: [&str; 22] = [
 /// Writes types as trees.
 struct Tree<'a> {
     types: &'a mut Types,
-    names: &'a BTreeMap<ClassId, String>,
+    names: &'a crate::tables::ByClass<String>,
 }
 
 impl Tree<'_> {

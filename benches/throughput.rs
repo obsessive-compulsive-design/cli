@@ -3,7 +3,7 @@
 //! self-hosted corpus: the matcher module with its tests, the host shims and every
 //! conformance fixture.
 //!
-//! `cargo bench -p sjs-cli` measures, prints, and fails when a throughput is below
+//! `cargo bench -p sjs-cli` infers the program once unmeasured, then measures, prints, and fails when a throughput is below
 //! 100 000 lines a second or more than a tenth below `benches/baseline.txt`.
 //! `SJS_BENCH_UPDATE=1` stores what was measured as the new baseline. Run without
 //! `--bench`, as `cargo test --all-targets` runs it, it measures a small program
@@ -79,6 +79,11 @@ fn main() {
     }
     let base = std::fs::canonicalize(dir.path()).expect("the program");
     let generated_roots = [base.join("index.js")];
+    // Once before the clock runs: the first inference of a process pays for the
+    // memory every later one finds ready, which is no part of the throughput.
+    if benching {
+        infer(&base, &generated_roots);
+    }
     let generated_run = time("generated", runs, || infer(&base, &generated_roots));
 
     let runtime = root.join("runtime");

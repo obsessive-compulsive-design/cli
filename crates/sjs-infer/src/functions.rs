@@ -15,12 +15,13 @@ use sjs_diag::{Code, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Function, Param, Type, TypeId, VarId};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// One call site of a parameter: where the argument is, and its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
-    /// The file of the call.
-    pub path: String,
+    /// The file of the call: one name for every site of a file.
+    pub path: Arc<str>,
     /// The argument.
     pub span: Span,
     /// Its type.
@@ -448,7 +449,7 @@ impl Typer<'_> {
                     let ty = self.type_of(*argument).map(|ty| self.loosened(ty));
                     all_known &= ty.is_some();
                     sites.extend(ty.map(|ty| Site {
-                        path: self.source.path().to_owned(),
+                        path: Arc::clone(&self.path),
                         span: element_span_of(argument),
                         ty,
                     }));

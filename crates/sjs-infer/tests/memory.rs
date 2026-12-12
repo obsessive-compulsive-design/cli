@@ -183,11 +183,12 @@ fn retyped(
 ) -> ([Option<TypeId>; 2], String) {
     let first = infer_bindings_with(file, given, types, memory);
     let mut changed = given.clone();
-    let own = changed.fields.iter_mut().filter(|(class, _)| class.0 == 0);
-    for (_, fields) in own {
+    let own = sjs_types::ClassId(0);
+    let strings = given.fields.get(&own).map(|fields| {
         let strings = fields.keys().map(|key| (key.clone(), TypeId::STRING));
-        *fields = Arc::new(strings.collect());
-    }
+        Arc::new(strings.collect())
+    });
+    changed.fields.extend(strings.map(|strings| (own, strings)));
     let second = infer_bindings_with(file, &changed, types, memory);
     let got = |facts: &Facts| facts.declarations.get(&2).copied();
     (

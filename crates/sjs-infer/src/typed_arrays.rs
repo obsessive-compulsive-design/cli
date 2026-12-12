@@ -139,14 +139,14 @@ struct Shape<'a> {
 impl Shape<'_> {
     fn field(&mut self, name: &str, ty: TypeId) {
         self.known.declared.insert(name.to_owned());
-        let fields = self.facts.fields.entry(self.class).or_default();
+        let fields = self.facts.fields.or_default(self.class);
         Arc::make_mut(fields).insert(name.to_owned(), ty);
     }
 
     fn method(&mut self, name: &str, signature: TypeId) {
         self.known.declared.insert(name.to_owned());
         self.known.signatures.insert(name.to_owned(), signature);
-        let methods = self.facts.methods.entry(self.class).or_default();
+        let methods = self.facts.methods.or_default(self.class);
         Arc::make_mut(methods).insert(name.to_owned());
     }
 

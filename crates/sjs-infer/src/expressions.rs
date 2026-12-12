@@ -6,6 +6,7 @@ use crate::generics::KeptUses;
 use crate::narrowing::{Narrowing, Read};
 use crate::primitives::is_primitive_static;
 use crate::promises::consumes;
+use crate::tables::ByClass;
 use crate::typed_arrays::ambient_class;
 use sjs_bind::Bindings;
 use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
@@ -112,12 +113,12 @@ pub struct Facts {
     /// What the `toString()` of a class returns, for the classes that have one.
     pub to_string: Shared<BTreeMap<ClassId, TypeId>>,
     /// The types of the public fields of a class, by name.
-    pub fields: Shared<BTreeMap<ClassId, Arc<BTreeMap<String, TypeId>>>>,
+    pub fields: ByClass<Arc<BTreeMap<String, TypeId>>>,
     /// The names of the methods and accessors' functions of a class: members that are
     /// called, not read.
-    pub methods: Shared<BTreeMap<ClassId, Arc<BTreeSet<String>>>>,
+    pub methods: ByClass<Arc<BTreeSet<String>>>,
     /// The class a class extends.
-    pub superclass: Shared<BTreeMap<ClassId, ClassId>>,
+    pub superclass: ByClass<ClassId>,
     /// The declarations whose value the program mutates. Given to
     /// [`crate::infer_bindings`], the ones mutated from other files; returned by it,
     /// all of them.
@@ -136,7 +137,7 @@ pub struct Facts {
     pub rest: BTreeMap<usize, TypeId>,
     /// The call sites of each parameter, by its declaration: those of this file and
     /// those of [`Facts::external_sites`].
-    pub sites: BTreeMap<usize, Vec<Site>>,
+    pub sites: BTreeMap<usize, Arc<Vec<Site>>>,
     /// Given to [`crate::infer_bindings`]: the call sites of this file's parameters
     /// in other files.
     pub external_sites: BTreeMap<usize, Vec<Site>>,
@@ -154,12 +155,12 @@ pub struct Facts {
     /// what it is passed, and says nothing of that.
     pub called: BTreeSet<usize>,
     /// The names of the classes, for findings.
-    pub class_names: Shared<BTreeMap<ClassId, String>>,
+    pub class_names: ByClass<String>,
     /// The class each declaration names: a class, or an import of one. The class
     /// after it is its static side, which holds its static members.
     pub class_of: BTreeMap<usize, ClassId>,
     /// What is known of each class beyond its fields and the names of its methods.
-    pub classes: Shared<BTreeMap<ClassId, Arc<ClassFacts>>>,
+    pub classes: ByClass<Arc<ClassFacts>>,
     /// The types of the globals of the ambient library that are no class: its
     /// functions and its namespaces, by name.
     pub globals: Shared<BTreeMap<String, TypeId>>,
@@ -170,6 +171,7 @@ pub struct Facts {
 /// and a file that is typed many times over is read once.
 pub struct Prepared<'a> {
     source: &'a SourceFile,
+    path: Arc<str>,
     tree: &'a SyntaxTree,
     uses: KeptUses,
     bindings: &'a Bindings,
@@ -188,6 +190,8 @@ pub(crate) type Reached = ((usize, usize), Option<(TypeId, bool)>);
 /// Types the expressions of one file.
 pub struct Typer<'a> {
     pub(crate) source: &'a SourceFile,
+    /// The path of the file, as each call site in it is told by.
+    pub(crate) path: Arc<str>,
     /// The tree of the file.
     pub(crate) tree: &'a SyntaxTree,
     /// How the functions of the file use their parameters, as far as was asked.
@@ -298,6 +302,7 @@ impl<'a> Prepared<'a> {
         let read = Read::new(source, tree, bindings, &references);
         Self {
             source,
+            path: Arc::from(source.path()),
             tree,
             uses: Rc::new(RefCell::new(BTreeMap::new())),
             bindings,
@@ -340,6 +345,7 @@ impl<'a> Typer<'a> {
     pub fn prepared(prepared: &Prepared<'a>, facts: &'a Facts, types: &'a mut Types) -> Self {
         Self {
             source: prepared.source,
+            path: Arc::clone(&prepared.path),
             tree: prepared.tree,
             uses: Rc::clone(&prepared.uses),
             bindings: prepared.bindings,
@@ -759,13 +765,13 @@ impl<'a> Typer<'a> {
             let reference = self.references.get(&start);
             let declaration = reference.and_then(|&at| self.bindings.references[at].declaration);
             let sites = declaration.and_then(|declaration| self.facts.sites.get(&declaration));
-            for site in sites.into_iter().flatten() {
+            for site in sites.into_iter().flat_map(|sites| sites.iter()) {
                 let name = |class: ClassId| self.class_name(class);
                 let note = format!(
                     "passed a `{}` here",
                     Printer::new(self.types, &name).print(site.ty)
                 );
-                found = found.with_related(site.path.clone(), site.span, note);
+                found = found.with_related(&*site.path, site.span, note);
             }
             let origins = declaration.and_then(|declaration| self.origins.get(&declaration));
             for (span, note) in origins.into_iter().flatten() {

@@ -25,7 +25,7 @@ fn told_with(body: &str, elsewhere: &[TypeId]) -> Vec<String> {
     let mut declared = bindings.declarations.iter().enumerate();
     let shown = declared.rfind(|(_, declared)| declared.name == "value");
     let sites = elsewhere.iter().map(|&ty| Site {
-        path: "other.js".to_owned(),
+        path: "other.js".into(),
         span: source.span(0, 1).expect("a span"),
         ty,
     });

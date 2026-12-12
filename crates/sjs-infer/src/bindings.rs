@@ -16,6 +16,7 @@ use sjs_types::{Builtin, ClassId, Property, Type, TypeId, Types};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// How many times the types of the bindings are worked out anew from one another
 /// before a binding whose type still changes is given up on (`let x = 1; x = [x]`).
@@ -622,7 +623,7 @@ fn typed_function(
 ) {
     for typed in judge.parameter_types(function, calls, known) {
         let parameter = typed.declaration;
-        next.sites.insert(parameter, typed.sites);
+        next.sites.insert(parameter, Arc::new(typed.sites));
         if unknown.contains(&parameter) {
             continue;
         }
@@ -718,19 +719,21 @@ fn declared_pass(
     for &at in inputs.followed.iter().filter(|at| !unknown.contains(at)) {
         // A binding that is only ever what it is declared with is typed from
         // its own statement; any other from the statements that name it too.
-        let plain = inputs.given[&at]
+        let steady = inputs.given[&at]
             .iter()
-            .all(|given| matches!(given, Given::Declared(..)))
-            && !inputs.fills.contains_key(&at)
-            && !inputs.cleared.contains_key(&at);
-        let reads = memory.reads((0, at, Vec::new()), || {
+            .all(|given| matches!(given, Given::Declared(..)));
+        let plain = steady && !inputs.fills.contains_key(&at) && !inputs.cleared.contains_key(&at);
+        let reads = memory.reads((0, at), &[], || {
             let mut statements = layout.statements_of(at);
             statements.retain(|statement| !plain || Some(*statement) == layout.home_of(at));
             let mut reads = BTreeSet::new();
             layout.read_from(&statements, &mut reads);
             reads
         });
-        let also = vec![usize::from(round > 0)];
+        // Whether it is the first round says nothing of a binding that is only
+        // ever what it is declared with: that is what it is in every round.
+        let late = if steady { 0 } else { round.min(1) };
+        let also = vec![late];
         let key = memory.key(judge.types(), known, &reads, &also);
         let Came(ty) = memory.declared(at, &key).unwrap_or_else(|| {
             let holder = Holder {
@@ -786,7 +789,7 @@ fn member_pass<'t>(
     let mut calls = inputs.calls.to_vec();
     let mut called_from: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
     for (index, site) in inputs.prepared.member_sites().iter().enumerate() {
-        let reads = memory.reads((1, index, Vec::new()), || {
+        let reads = memory.reads((1, index), &[], || {
             let target = site.target.span();
             let mut reads = BTreeSet::new();
             layout.read_within((target.byte_start, target.byte_end), &mut reads);
@@ -826,7 +829,7 @@ fn function_pass(
         // passed wherever it is called, by its name or as a member.
         let members_calling = called_from.get(&function.name);
         let also: Vec<usize> = members_calling.into_iter().flatten().copied().collect();
-        let reads = memory.reads((2, index, also.clone()), || {
+        let reads = memory.reads((2, index), &also, || {
             let own = layout.statement_of(function.node.span().byte_start);
             let mut reads = BTreeSet::new();
             layout.read_from(&BTreeSet::from([own]), &mut reads);
@@ -936,7 +939,6 @@ fn rounds(
 /// Records in `known` what the file passes to the functions it imports, for the
 /// other files of the program.
 fn outgoing(
-    source: &SourceFile,
     (prepared, bindings): (&Prepared<'_>, &Bindings),
     known: &mut Facts,
     types: &mut Types,
@@ -955,7 +957,7 @@ fn outgoing(
                 callee: call.callee,
                 position,
                 site: Site {
-                    path: source.path().to_owned(),
+                    path: Arc::clone(&judge.path),
                     span: element_span_of(argument),
                     ty,
                 },
@@ -1158,7 +1160,7 @@ pub(crate) fn infer_reading(
             break settled;
         }
     };
-    outgoing(source, (prepared, bindings), &mut known, types, calls);
+    outgoing((prepared, bindings), &mut known, types, calls);
     for at in unknown {
         known.declarations.remove(&at);
     }

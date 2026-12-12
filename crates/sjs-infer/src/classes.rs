@@ -625,7 +625,7 @@ impl Typer<'_> {
         partial: &mut BTreeSet<usize>,
     ) {
         let name = member.name.clone();
-        let shape = Arc::make_mut(tables.classes.entry(member.side).or_default());
+        let shape = Arc::make_mut(tables.classes.or_default(member.side));
         shape.declared.insert(name.clone());
         match &member.what {
             What::Field(value) => {
@@ -650,7 +650,7 @@ impl Typer<'_> {
                 if !parts.is_empty() && !unknown.contains(&member.key) {
                     let ty = self.types.union(parts);
                     next.declarations.insert(member.key, ty);
-                    let fields = tables.fields.entry(member.side).or_default();
+                    let fields = tables.fields.or_default(member.side);
                     Arc::make_mut(fields).insert(name, ty);
                 }
             }
@@ -668,13 +668,13 @@ impl Typer<'_> {
                     };
                     given.extend(ty);
                 }
-                let shape = Arc::make_mut(tables.classes.entry(member.side).or_default());
+                let shape = Arc::make_mut(tables.classes.or_default(member.side));
                 shape.resolves = (!given.is_empty()).then(|| self.types.union(given));
                 let signature = next.declarations.get(&member.key).copied();
                 shape
                     .signatures
                     .extend(signature.map(|signature| (name.clone(), signature)));
-                let methods = tables.methods.entry(member.side).or_default();
+                let methods = tables.methods.or_default(member.side);
                 Arc::make_mut(methods).insert(name);
             }
             What::Getter => {
@@ -751,7 +751,7 @@ impl Typer<'_> {
             Some(base) => self.base_arguments(class, base, known),
             None => Some(Vec::new()),
         };
-        let shape = Arc::make_mut(tables.classes.entry(class.id).or_default());
+        let shape = Arc::make_mut(tables.classes.or_default(class.id));
         shape.base_arguments.clone_from(&base_arguments);
         let Some(function) = function else {
             return;

@@ -6,8 +6,8 @@ use crate::expressions::Facts;
 use crate::functions::Site;
 use crate::memory::Memory;
 use crate::mutation::settled;
-use sjs_bind::{bind, Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
-use sjs_diag::{Code, SourceFile};
+use sjs_bind::{Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
+use sjs_diag::SourceFile;
 use sjs_syntax::SyntaxTree;
 use sjs_types::{ClassId, Property, Type, TypeId, Types};
 use std::collections::{BTreeMap, BTreeSet};
@@ -81,27 +81,18 @@ impl Program<'_> {
 }
 
 /// A module the grammar accepts, with its text, its tree and its names.
-type Scanned<'a> = (&'a Module, &'a SourceFile, &'a SyntaxTree, Bindings);
+type Scanned<'a> = (&'a Module, &'a SourceFile, &'a SyntaxTree, &'a Bindings);
 
-/// The modules the grammar accepts, in the order they are inferred in.
-fn accepted(graph: &ModuleGraph) -> Vec<Scanned<'_>> {
+/// The modules that are linked, which are those the grammar accepts, in the order
+/// they are inferred in: each with its names as they were resolved to link it.
+fn accepted<'a>(graph: &'a ModuleGraph, links: &'a Links) -> Vec<Scanned<'a>> {
     let mut scanned = Vec::new();
     for module in graph.evaluation_order() {
-        let Content::Script {
-            source,
-            tree,
-            parsed,
-        } = &module.content
-        else {
+        let Content::Script { source, tree, .. } = &module.content else {
             continue;
         };
-        let rejected = parsed
-            .iter()
-            .any(|d| matches!(d.code, Code::E000 | Code::E001 | Code::E002));
-        if !rejected {
-            let (bindings, _) = bind(source, tree);
-            scanned.push((module, source, tree, bindings));
-        }
+        let names = links.names(&module.path);
+        scanned.extend(names.map(|bindings| (module, source, tree, bindings)));
     }
     scanned
 }
@@ -276,7 +267,7 @@ pub fn infer_program_with(
         modules: BTreeMap::new(),
         shaping: BTreeSet::new(),
     };
-    let scanned = accepted(graph);
+    let scanned = accepted(graph, links);
     // What is mutated, program-wide: a binding is one binding wherever it is imported.
     let bound = bound_of(&scanned, links);
     let homes = homes_of(&scanned, &bound);
@@ -284,7 +275,7 @@ pub fn infer_program_with(
     // Each module as its typings read it: read once for all the rounds.
     let readings: Vec<Reading<'_>> = scanned
         .iter()
-        .map(|(_, source, tree, bindings)| Reading::new(source, tree, bindings))
+        .map(|&(_, source, tree, bindings)| Reading::new(source, tree, bindings))
         .collect();
     let mutated = mutated_anywhere(&readings, &canonical);
     let class_of = classes_of(&scanned);
@@ -345,9 +336,9 @@ pub fn infer_program_with(
         .into_iter()
         .map(|(path, round)| (path, round.facts))
         .collect();
-    drop(readings);
     let modules = scanned.into_iter().map(|(module, .., bindings)| {
         let facts = found.remove(&module.path).unwrap_or_default();
+        let bindings = bindings.clone();
         (module.path.clone(), ModuleTypes { bindings, facts })
     });
     modules.collect()

@@ -3,7 +3,7 @@
 //! export and E137 for a namespace read by a key that is no string literal.
 
 use crate::graph::{Content, Import, Module, ModuleGraph};
-use crate::scopes::{bind, DeclKind};
+use crate::scopes::{bind, Bindings, DeclKind};
 use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
 use sjs_syntax::{Element, NodeKind, NodeRef, SyntaxTree, TokenKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +45,8 @@ struct Linked {
     imports: BTreeMap<String, Source>,
     /// What each exported name comes from.
     exports: BTreeMap<String, Source>,
+    /// Its scopes, its declarations and what every name refers to.
+    names: Bindings,
 }
 
 /// What the imports and exports of a program are bound to.
@@ -70,6 +72,13 @@ impl Links {
         linked.map_or(Vec::new(), |linked| {
             linked.exports.keys().map(String::as_str).collect()
         })
+    }
+
+    /// The names of the module at `module`, as they were resolved to link it: none
+    /// for a module that is not linked (one the grammar rejects, or no script).
+    #[must_use]
+    pub fn names(&self, module: &Path) -> Option<&Bindings> {
+        self.modules.get(module).map(|linked| &linked.names)
     }
 
     /// What the name `local`, bound by an `import` of the module at `module`, is bound
@@ -307,6 +316,7 @@ impl<'a> Reader<'a> {
                 }
             }
         }
+        self.linked.names = bindings;
     }
 
     /// What the names of an `import` declaration come from.
