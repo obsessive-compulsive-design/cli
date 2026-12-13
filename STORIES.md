@@ -5750,7 +5750,58 @@ type cascades to every transitive importer; an edit inside a function body that 
 not change the summary stops at that module; deleting a file.
 
 #### US-162 `sjs lsp`: transport, diagnostics and code actions
-§13.9 · After: US-161 · Size: M · M5
+§13.9 · After: US-161 · Size: M · M5 · **Status: complete** (2026-12-12)
+
+> Delivered in `sjs-lsp` (`wire.rs`: the `Content-Length` framing and `Piped`, an
+> inbox read on a thread of its own; `uri.rs`; `text.rs`; `server.rs`: the
+> server, over a `Workspace` it is given) and `sjs-cli` (`lsp.rs`: the command
+> and `Program`, the workspace; `report.rs`: `checked_again`, the passes of
+> `sjs lint` going on from the check before with US-161's session). `sjs-lsp`
+> depends on `sjs-diag` alone: what the findings of a program are is the
+> pipeline's, which is `sjs-cli`'s, so the server is handed it. **Decisions:**
+> (1) the program is the default root (`src/index.js` under `rootUri`, else
+> `rootPath`, else the first workspace folder, else the working directory) when
+> there is one, and every open `.js` document: a file is checked while it is
+> open, whatever reaches it. An open document is read as the editor has it and
+> every other file as it is on disk; a document that is saved nowhere yet is
+> checked too; (2) documents are synchronised whole (`change: 1`): the last
+> whole text of a change is the text, and a change of a part is ignored;
+> (3) what is published is what `sjs lint` finds (tested against it), file by
+> file and only when it is not what was last published of the file; a file that
+> has no findings any more is published empty once. An E-code is an error (1),
+> an S-code a warning (2); `code` is the code, `source` is `sjs`, related
+> locations are `relatedInformation`, and the version of an open document goes
+> with its findings. Places are lines from 0 and UTF-16 units; (4) a code action
+> is offered for each S-finding with a replacement in or touching the range
+> asked, but for S020, S021 and S030: one action a finding, one edit an action,
+> which replaces what the finding marks. The server answers with edits and
+> applies nothing: it writes to its client and nowhere else; (5) coalescing: a
+> message that only tells of a document is taken in as soon as it has arrived,
+> so many changes are one check; when a change arrives while the program is
+> checked, what was found is of a text that is no more, is not published, and
+> the program is checked once more for all that arrived. A request, and `exit`,
+> wait for the program to be checked with what was told before them: a code
+> action is answered of the text it was asked of; (6) life: before `initialize`
+> a request is refused (-32002) and a notification ignored; after `shutdown` a
+> request is refused (-32600); an unknown request is -32601; what is no JSON is
+> -32700; `exit` after `shutdown` is exit 0; `exit` without it, or a client that
+> is gone, is exit 70 with a line on stderr; a stream that is no framed message
+> is the internal failure it is (70); (7) a program that cannot be loaded is
+> shown to the editor (`window/showMessage`) and what was published stays.
+> **Limits:** every file is run through every pass at each check: only loading,
+> linking and inference go on from the check before; a number in a message must
+> be whole (the JSON of `sjs-diag` reads no other); only `\n` ends a line when
+> places are counted; E207 is not reported of a file while it is open, since it
+> is then a root; hover, definition, references, symbols and signature help are
+> US-163 and US-164. **Older tests changed:** `sjs lsp` was the one command left
+> unimplemented, and the tests of that (in `lib.rs` and `tests/binary.rs`) are
+> now of a client that is gone at once. Tests: `crates/sjs-lsp/tests/wire.rs`
+> and `server.rs` (a scripted client over a stand-in program: life, publishing,
+> code actions at the edges of a range, coalescing), `crates/sjs-cli/tests/lsp.rs`
+> (the real program: every finding as `sjs lint` has it; an open document over
+> the disk; a code action applied by the client; a document with E000 beside
+> the findings of the other files; a tree that cannot be written, as it was
+> after a whole session; the command and the binary on a stream).
 
 **Done when**
 - LSP over stdin/stdout with in-house JSON-RPC framing and the `sjs-diag` JSON

@@ -32,6 +32,7 @@ dependencies = [
  "sjs-format",
  "sjs-infer",
  "sjs-lint",
+ "sjs-lsp",
  "sjs-map",
  "sjs-syntax",
  "sjs-test",
@@ -89,6 +90,10 @@ dependencies = [
 [[package]]
 name = "sjs-lsp"
 version = "0.1.0"
+dependencies = [
+ "sjs-diag",
+ "sjs-testkit",
+]
 
 [[package]]
 name = "sjs-map"

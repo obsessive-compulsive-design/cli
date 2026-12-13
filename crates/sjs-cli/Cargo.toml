@@ -14,6 +14,7 @@ sjs-format = { path = "../sjs-format" }
 sjs-infer = { path = "../sjs-infer" }
 sjs-docs = { path = "../sjs-docs" }
 sjs-lint = { path = "../sjs-lint" }
+sjs-lsp = { path = "../sjs-lsp" }
 sjs-map = { path = "../sjs-map" }
 sjs-test = { path = "../sjs-test" }
 sjs-syntax = { path = "../sjs-syntax" }

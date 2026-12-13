@@ -14,6 +14,7 @@ mod examples;
 mod exit;
 mod format;
 mod lint;
+pub mod lsp;
 mod map;
 mod options;
 pub mod pipeline;
@@ -21,7 +22,7 @@ pub mod report;
 mod test;
 
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 pub use args::{parse, Invocation, UsageError};
@@ -48,7 +49,8 @@ pub fn run(args: Vec<OsString>, stdout: &mut dyn Write, stderr: &mut dyn Write) 
     // An empty working directory means "relative to the process", which is what every
     // path here is anyway; there is no failure to report.
     let cwd = std::env::current_dir().unwrap_or_default();
-    run_in(args, &cwd, stdout, stderr)
+    let input = Box::new(io::stdin());
+    run_on(args, &cwd, &examples::environment(), input, stdout, stderr)
 }
 
 /// [`run`] with an explicit working directory, against which the default root, entries
@@ -71,7 +73,20 @@ pub fn run_in_env(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    match try_run(args, (cwd, vars), stdout, stderr) {
+    run_on(args, cwd, vars, Box::new(io::empty()), stdout, stderr)
+}
+
+/// [`run_in_env`] with what is on standard input: the client of `sjs lsp`, which
+/// is the one command that reads it.
+pub fn run_on(
+    args: Vec<OsString>,
+    cwd: &Path,
+    vars: &[(String, String)],
+    input: Box<dyn Read + Send>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    match try_run(args, (cwd, vars), input, stdout, stderr) {
         Ok(outcome) => exit_code(outcome),
         Err(error) => report_internal(stderr, &error),
     }
@@ -80,6 +95,7 @@ pub fn run_in_env(
 fn try_run(
     args: Vec<OsString>,
     (cwd, vars): (&Path, &[(String, String)]),
+    input: Box<dyn Read + Send>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> io::Result<Outcome> {
@@ -117,13 +133,14 @@ fn try_run(
             return Ok(Outcome::Internal);
         }
     };
-    dispatch(&invocation, &options, (cwd, vars), stdout, stderr)
+    dispatch(&invocation, &options, (cwd, vars), input, stdout, stderr)
 }
 
 fn dispatch(
     invocation: &Invocation,
     options: &Options,
     (cwd, vars): (&Path, &[(String, String)]),
+    input: Box<dyn Read + Send>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> io::Result<Outcome> {
@@ -135,7 +152,7 @@ fn dispatch(
         Command::Test => test::run(options, cwd, vars, stdout, stderr),
         Command::Map => map::run(options, cwd, stdout),
         Command::Docs => docs::run(options, cwd, vars, stdout),
-        Command::Lsp => not_implemented(stderr, Command::Lsp, "US-162"),
+        Command::Lsp => lsp::run(cwd, input, stdout, stderr),
     }
 }
 
@@ -162,15 +179,6 @@ fn run_help(
             &UsageError::UnknownFlag(Command::Help, extra.clone()),
         ),
     }
-}
-
-/// The only stub this plan permits: a command whose story has not landed exits 70.
-fn not_implemented(stderr: &mut dyn Write, command: Command, story: &str) -> io::Result<Outcome> {
-    writeln!(
-        stderr,
-        "sjs {command}: not implemented yet (STORIES.md {story})"
-    )?;
-    Ok(Outcome::Internal)
 }
 
 fn report_usage(stderr: &mut dyn Write, error: &UsageError) -> io::Result<Outcome> {
@@ -364,21 +372,22 @@ mod tests {
     }
 
     #[test]
-    fn unimplemented_commands_exit_seventy_naming_their_story() {
-        let (command, story) = (Command::Lsp, "US-162");
+    fn the_language_server_without_a_client_exits_seventy_saying_so() {
+        // Nothing is on standard input here: the client is gone before it came.
+        let command = Command::Lsp;
         let (code, out, err) = sjs(&[command.name()]);
         assert_eq!(code, EXIT_INTERNAL, "{command}");
         assert_eq!(out, "", "{command}");
         assert_eq!(
             err,
-            format!("sjs {command}: not implemented yet (STORIES.md {story})\n")
+            "sjs lsp: the client left without `shutdown` and `exit`\n"
         );
         let dir = project();
         dir.write("--weird.js", "").expect("write");
         let (code, _, err) = sjs_in(&dir, &["lsp", "--", "--weird.js"]);
         assert_eq!(
             code, EXIT_INTERNAL,
-            "an entry named --weird.js is accepted; the stub exits 70: {err}"
+            "an entry named --weird.js is accepted, and no client is there: {err}"
         );
         let (code, _, err) = sjs_in(&dir, &["docs", "--format", "md", "--", "--weird.js"]);
         assert_ne!(code, EXIT_INTERNAL, "{err}");

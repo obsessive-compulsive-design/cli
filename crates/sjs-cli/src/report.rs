@@ -110,6 +110,137 @@ pub fn checked_program(
     built_program(host, base, roots, ci).map(|built| (built.document, built.files))
 }
 
+/// What a check of a program keeps for the next check of it (STORIES.md US-162):
+/// the program as it was loaded and linked, and what its inference keeps
+/// (US-161), for the program and for the program with its tests.
+#[derive(Default)]
+pub struct Kept {
+    types: sjs_types::Types,
+    program: Going,
+    tested: Going,
+}
+
+/// A program as it was last loaded, linked and inferred.
+#[derive(Default)]
+struct Going {
+    graph: Option<ModuleGraph>,
+    links: sjs_bind::Links,
+    session: sjs_infer::Session,
+}
+
+/// The types of the modules of a program, by where each is.
+type Inferred = BTreeMap<PathBuf, sjs_infer::ModuleTypes>;
+
+impl Going {
+    /// Loads, links and infers the program at `roots` again, going on from the
+    /// time before: the program, what loading and linking it found, and its types.
+    fn again(
+        &mut self,
+        host: &dyn Host,
+        base: &Path,
+        roots: &[PathBuf],
+        types: &mut sjs_types::Types,
+    ) -> Result<(&ModuleGraph, Diagnostics, Inferred), LoadError> {
+        let loaded = match self.graph.take() {
+            Some(earlier) => earlier.reload(host, base, roots),
+            None => ModuleGraph::load(host, base, roots),
+        };
+        let (graph, mut diagnostics) = loaded?;
+        let (links, linked) = graph.link_again(std::mem::take(&mut self.links));
+        diagnostics.extend(linked.iter().cloned());
+        let inferred = sjs_infer::infer_program_again(&graph, &links, types, &mut self.session);
+        self.links = links;
+        Ok((self.graph.insert(graph), diagnostics, inferred))
+    }
+}
+
+/// A file of a program that was checked: its name in the findings, where it is,
+/// and its text when it is text.
+pub type CheckedFile = (String, PathBuf, Option<String>);
+
+/// What [`checked_program`] finds of the program at `roots`, a local run's, going
+/// on from what `kept` holds of the check before: a file that is as it was is not
+/// parsed, linked or inferred again. With the findings, every file of the program.
+///
+/// # Errors
+///
+/// A root that cannot be loaded.
+pub fn checked_again(
+    host: &dyn Host,
+    base: &Path,
+    roots: &[PathBuf],
+    kept: &mut Kept,
+) -> Result<(Diagnostics, Vec<CheckedFile>), LoadError> {
+    let Kept {
+        types,
+        program,
+        tested,
+    } = kept;
+    let (graph, mut diagnostics, inferred) = program.again(host, base, roots, types)?;
+    diagnostics.extend(graph.import_cycles().iter().cloned());
+    diagnostics.extend(graph.unreachable(host).iter().cloned());
+    // A file that is no text is no script: what is wrong with it is its finding.
+    let invalid = graph.modules().filter_map(|module| match &module.content {
+        Content::Invalid(found) => Some(found.clone()),
+        _ => None,
+    });
+    diagnostics.extend(invalid);
+    let text_of = |module: &sjs_bind::Module| match &module.content {
+        Content::Script { source, .. } => Some(source.text().to_owned()),
+        _ => None,
+    };
+    let scripts = graph.modules().filter_map(|module| {
+        let text = text_of(module)?;
+        Some((module, text))
+    });
+    let scripts: Vec<_> = scripts.collect();
+    let files: Vec<InputFile> = scripts
+        .iter()
+        .map(|(module, text)| InputFile {
+            path: module.name.clone(),
+            bytes: text.as_bytes().to_vec(),
+        })
+        .collect();
+    let facts = scripts.iter().filter_map(|(module, _)| {
+        let known = inferred.get(&module.path)?;
+        Some((module.name.clone(), known.facts.clone()))
+    });
+    let facts: BTreeMap<String, sjs_infer::Facts> = facts.collect();
+    diagnostics.extend(check_files_typed(&files, false, &facts, types));
+    let listed =
+        |module: &sjs_bind::Module| (module.name.clone(), module.path.clone(), text_of(module));
+    let mut files: BTreeMap<PathBuf, CheckedFile> = graph
+        .modules()
+        .map(|module| (module.path.clone(), listed(module)))
+        .collect();
+    // S021, of the program with its tests, whose calls count like any other.
+    let entries: Vec<PathBuf> = roots
+        .iter()
+        .cloned()
+        .chain(graph.test_files(host))
+        .collect();
+    // The roots loaded once already: with the tests beside them they load again.
+    let with_tests = tested.again(host, base, &entries, types);
+    let with_tests: Vec<_> = with_tests.into_iter().collect();
+    for (graph, _, inferred) in with_tests {
+        for module in graph.modules() {
+            let known = inferred.get(&module.path);
+            if let (Content::Script { source, .. }, Some(known)) = (&module.content, known) {
+                diagnostics.extend(sjs_lint::check_signatures(
+                    source,
+                    &known.bindings,
+                    &known.facts,
+                    types,
+                ));
+            }
+            files
+                .entry(module.path.clone())
+                .or_insert_with(|| listed(module));
+        }
+    }
+    Ok((diagnostics, files.into_values().collect()))
+}
+
 /// A program that was checked, with what a build writes of it.
 #[derive(Debug, Clone)]
 pub struct Built {

@@ -2,7 +2,7 @@
 //! codes of SPEC.md §13.1 are observed from outside the process.
 
 use sjs_testkit::fs::TempDir;
-use sjs_testkit::process::run;
+use sjs_testkit::process::{run, run_with_stdin};
 
 const SJS: &str = env!("CARGO_BIN_EXE_sjs");
 
@@ -48,18 +48,16 @@ fn a_usage_error_exits_two_with_help_on_stderr() {
 }
 
 #[test]
-fn an_unimplemented_command_exits_seventy_once_its_root_exists() {
+fn the_language_server_exits_seventy_when_its_client_is_gone_at_once() {
     let dir = TempDir::new("binary").expect("temp dir");
-    dir.write(
-        "src/index.js",
-        "export const A = 1
-",
-    )
-    .expect("write");
-    let out = run(SJS, &["lsp"], Some(dir.path())).expect("sjs can be spawned");
+    let out = run_with_stdin(SJS, &["lsp"], Some(dir.path()), Some(b"")).expect("sjs runs");
     assert_eq!(out.status, Some(i32::from(sjs_cli::EXIT_INTERNAL)));
     assert_eq!(out.stdout, "");
-    assert!(out.stderr.contains("not implemented yet"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("left without `shutdown`"),
+        "{}",
+        out.stderr
+    );
 }
 
 #[test]
