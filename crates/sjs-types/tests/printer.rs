@@ -109,6 +109,20 @@ fn the_examples_of_the_spec_print_exactly() {
         printer.signature("sum", &["first"], sum),
         "sum(first: number, ...rest: number[]): number"
     );
+    // Its parameters alone, each as the signature writes it.
+    assert_eq!(
+        printer.parameters(&["name", "opts"], greet),
+        ["name: string", "opts: { loud: boolean }"]
+    );
+    assert_eq!(
+        printer.parameters(&["first"], sum),
+        ["first: number", "...rest: number[]"]
+    );
+    assert_eq!(
+        printer.parameters(&[], sum),
+        ["a: number", "...rest: number[]"]
+    );
+    assert_eq!(printer.parameters(&["unused"], TypeId::INT32), [""; 0]);
     assert_eq!(
         printer.signature("result", &["unused"], result),
         format!("result: {}", printer.print(result))

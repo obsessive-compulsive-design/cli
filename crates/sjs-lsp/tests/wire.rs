@@ -3,7 +3,7 @@
 //! them.
 
 use sjs_diag::Json;
-use sjs_lsp::text::position;
+use sjs_lsp::text::{offset, position};
 use sjs_lsp::uri::{path_of, uri_of};
 use sjs_lsp::{read_message, write_message, Inbox, Piped};
 use std::io::{self, Cursor, Read};
@@ -226,4 +226,32 @@ fn a_message_that_cannot_be_written_is_the_error_of_the_output() {
     }
     let failed = write_message(&mut Closed, &Json::Null).expect_err("closed");
     assert_eq!(failed.to_string(), "closed");
+}
+
+#[test]
+fn a_line_and_a_character_are_a_byte_of_the_text() {
+    let text = "ab\ncé𝄞d\n\nlast";
+    for at in [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 15, text.len()] {
+        assert_eq!(offset(text, position(text, at)), at, "{at}");
+    }
+    assert_eq!(
+        offset(text, (0, 99)),
+        2,
+        "past the end of a line is its end"
+    );
+    assert_eq!(
+        offset(text, (1, 3)),
+        10,
+        "inside a pair of units is after the pair"
+    );
+    assert_eq!(offset(text, (2, 5)), 12, "an empty line");
+    assert_eq!(offset(text, (3, 99)), text.len());
+    assert_eq!(
+        offset(text, (4, 0)),
+        text.len(),
+        "past the last line is the end"
+    );
+    assert_eq!(offset(text, (99, 1)), text.len());
+    assert_eq!(offset("", (0, 0)), 0);
+    assert_eq!(offset("a\n", (1, 0)), 2);
 }

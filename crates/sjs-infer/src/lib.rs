@@ -45,6 +45,7 @@
 //! E303).
 
 mod ambient;
+mod at;
 mod bindings;
 mod boundary;
 mod builtins;
@@ -78,6 +79,7 @@ mod tables;
 mod testing;
 mod typed_arrays;
 
+pub use at::{call_at, hover_at, Elsewhere, Hovered, Signed};
 pub use bindings::{infer_bindings, infer_bindings_with};
 pub use document::{types_document, types_json, KINDS};
 pub use expressions::{check_expressions, ClassFacts, Facts, Others, Shared, Typer};

@@ -5814,7 +5814,47 @@ coalesced; a document with E000 still gets diagnostics for other files; the serv
 writes to disk (asserted with a read-only tree).
 
 #### US-163 `sjs lsp`: hover and signature help
-§13.9 · After: US-162 · Size: S · M5
+§13.9 · After: US-162 · Size: S · M5 · **Status: complete** (2026-12-12)
+
+> Delivered in `sjs-infer` (`at.rs`: `hover_at`, `call_at`), `sjs-types`
+> (`Printer::parameters`), `sjs-lsp` (`textDocument/hover` and
+> `textDocument/signatureHelp` in `server.rs`, `text::offset`, and the two
+> questions a `Workspace` answers) and `sjs-cli` (`lsp.rs`: the answers, from the
+> program as it was last checked, with the doc comments; `report.rs` keeps what
+> the last check inferred). **Decisions:** (1) hover is of the identifier the
+> place is in or just after: a name that is read is typed where it is read, so a
+> narrowed binding has its narrowed type there and all it may be where it is
+> declared; the key of a member access is shown as the member; a name with no
+> type shows nothing; (2) a name that is called is shown as that call has it:
+> each type parameter is what the call passes for it (`same(value: int32):
+> int32` in `same(1)`, `same<T>(value: T): T` where it is declared or only
+> named); so are `new Box(1)` and a method (`map(a: (a: int32): number):
+> Box<number>`); (3) what is shown is a fenced block of the §13.7 notation
+> (`Printer::signature`: `name(a: T): R`, `name: T`) and, after it, the summary
+> of the doc comment of the declaration: read where it is declared, which for an
+> import is the module it comes from, whose names for the parameters are used
+> too. The range is the name's; (4) signature help is of the innermost call
+> whose parentheses the place is between: the callee as it is declared (a
+> generic one generic: the arguments are still being written), each parameter
+> as the label has it with what `@param` says of it, the summary of the comment,
+> and the active parameter, which is the commas of the call before the place,
+> held at the rest parameter once past it. It is asked for after `(` and `,`;
+> (5) both are answered from the last check, after it took in what the editor
+> told before the question (US-162), and of an open document only. **Limits:**
+> a parameter of an arrow that is passed as an argument shows nothing outside
+> its call (its type is known only while the call is typed); a rest parameter
+> is labelled `rest`; a method of the language's own types (`[1].map(`) has no
+> signature; a call that is not closed yet is no call to the parser, so help
+> comes once the `)` is there (editors write it); a member of a namespace or of
+> an object has no doc comment that is looked up, and its parameters are named
+> by their place. Tests: `crates/sjs-infer/tests/at.rs` (narrowing, the
+> instantiation at each call, members, calls and their active argument),
+> `crates/sjs-lsp/tests/server.rs` and `wire.rs` (the two requests over a
+> stand-in program; places to bytes and back), `crates/sjs-cli/tests/lsp.rs`
+> (the real program: hover on a narrowed binding, on a generic at each call, on
+> an import with the comment of its module, on a namespace and a JSON module;
+> signature help with `@param` prose; what is not checked, no script, or
+> rejected shows nothing).
 
 **Done when**
 - Hover shows the inferred type in the §13.7 notation plus the doc summary; signature

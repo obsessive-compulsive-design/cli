@@ -586,10 +586,23 @@ fn a_root_that_cannot_be_read_is_shown_to_the_editor_and_served_once_it_can() {
         allow(0o644);
         return;
     }
-    let said = [initialize(&base), notice("initialized", Json::Null)];
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/helper.js", HELPER),
+        // Nothing is known of a program that could not be loaded.
+        asked(
+            2,
+            "textDocument/hover",
+            &base,
+            "src/helper.js",
+            HELPER,
+            "export const hel",
+        ),
+    ];
     let (_, sent) = session(&base, &said);
     allow(0o644);
     assert_eq!(published(&sent), BTreeMap::new());
+    assert_eq!(result(&sent, 2), Json::Null);
     let shown = sent.iter().find(|message| {
         message.get("method").and_then(Json::as_text) == Some("window/showMessage")
     });
@@ -602,7 +615,7 @@ fn a_root_that_cannot_be_read_is_shown_to_the_editor_and_served_once_it_can() {
 
     // The next check starts over, and finds what there is.
     let mut said = said.to_vec();
-    said.push(did_open(&base, "src/helper.js", HELPER));
+    said.push(did_change(&base, "src/helper.js", HELPER));
     let (_, sent) = session(&base, &said);
     assert_eq!(published(&sent), linted(&base));
 }
@@ -626,4 +639,307 @@ fn a_client_that_is_gone_is_exit_seventy_even_when_that_cannot_be_said() {
     let code = sjs_cli::run_on(args, &base, &[], input, &mut out, &mut Closed);
     assert_eq!(code, sjs_cli::EXIT_INTERNAL);
     assert_eq!(out, b"");
+}
+
+const SIZES: &str = "import * as all from \"./helper.js\"\nimport data from \"./data.json\" with { type: \"json\" }\nimport { helper } from \"./helper.js\"\n\n/**\n * The size of a thing.\n *\n * Longer prose that is no summary.\n *\n * @param held A number, or a text.\n * @param more What to add.\n * @returns Its size.\n */\nexport const size = (held, more) => {\n  if (typeof held === \"number\") {\n    return helper(held) + more\n  }\n  return held.length + more\n}\n\nconst same = (value) => value\n\n/** The sizes. */\nexport const SIZES = [size(1, 2), size(\"ab\", 3), all.helper(2), data, same(1), same(\"a\")]\n";
+
+/// A request about the place in a text where `before` ends: the line and the
+/// character of it, each from 0.
+fn asked(id: i64, method: &str, base: &Path, name: &str, text: &str, before: &str) -> String {
+    let at = text.find(before).expect("the place") + before.len();
+    let line = text[..at].matches('\n').count();
+    let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+    let place = Json::map(vec![
+        ("line", Json::Int(i64::try_from(line).expect("a line"))),
+        (
+            "character",
+            Json::Int(i64::try_from(at - start).expect("a column")),
+        ),
+    ]);
+    let document = Json::map(vec![("uri", Json::text(&uri(base, name)))]);
+    let params = vec![("textDocument", document), ("position", place)];
+    request(id, method, Json::map(params))
+}
+
+/// What the request `id` was answered with.
+fn result(sent: &[Json], id: i64) -> Json {
+    let answered = sent
+        .iter()
+        .find(|message| message.get("id") == Some(&Json::Int(id)));
+    answered
+        .and_then(|answered| answered.get("result"))
+        .expect("an answer")
+        .clone()
+}
+
+/// What a hover showed: its text.
+fn hovered(sent: &[Json], id: i64) -> Option<String> {
+    let shown = result(sent, id);
+    let value = shown
+        .get("contents")
+        .and_then(|contents| contents.get("value"));
+    value.and_then(Json::as_text).map(str::to_owned)
+}
+
+/// A program whose index has a function that narrows, a generic one, and imports
+/// of every kind.
+fn sized() -> (TempDir, PathBuf) {
+    let (dir, base) = project();
+    dir.write("src/index.js", SIZES).expect("a file");
+    dir.write("src/data.json", "{ \"depth\": 1 }\n")
+        .expect("a file");
+    (dir, base)
+}
+
+#[test]
+fn hover_shows_the_type_of_a_name_where_it_is_and_the_summary_of_its_comment() {
+    let (_dir, base) = sized();
+    let hover = |id: i64, before: &str| {
+        asked(
+            id,
+            "textDocument/hover",
+            &base,
+            "src/index.js",
+            SIZES,
+            before,
+        )
+    };
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", SIZES),
+        // Narrowed: a number inside the test, a text after it.
+        hover(2, "return helper(he"),
+        hover(3, "}\n  return he"),
+        hover(4, "(he"),
+        // Generic: as each call has it, and as it is declared.
+        hover(5, "data, sa"),
+        hover(6, "same(1), sa"),
+        hover(7, "const sa"),
+        // Documented: here, and where it is imported from.
+        hover(8, "[si"),
+        hover(9, "return hel"),
+        hover(10, "export const SIZ"),
+        // A namespace, a member of it, and a JSON module.
+        hover(11, "3), al"),
+        hover(12, "all.hel"),
+        hover(13, "2), da"),
+        // No name; and a document that is not open.
+        hover(14, "export const size ="),
+        asked(
+            15,
+            "textDocument/hover",
+            &base,
+            "src/helper.js",
+            HELPER,
+            "export const hel",
+        ),
+    ];
+    let (_, sent) = session(&base, &said);
+    let shown = |id: i64| hovered(&sent, id).unwrap_or_else(|| "-".to_owned());
+    assert_eq!(shown(2), "```\nheld: int32\n```");
+    assert_eq!(shown(3), "```\nheld: string\n```");
+    assert_eq!(shown(4), "```\nheld: int32 | string\n```");
+    assert_eq!(shown(5), "```\nsame(value: int32): int32\n```");
+    assert_eq!(shown(6), "```\nsame(value: string): string\n```");
+    assert_eq!(shown(7), "```\nsame<T>(value: T): T\n```");
+    assert_eq!(
+        shown(8),
+        "```\nsize(held: int32 | string, more: int32): number\n```\n\nThe size of a thing.",
+        "the first paragraph of its comment, and no more"
+    );
+    assert_eq!(
+        shown(9),
+        "```\nhelper(value: int32): number\n```\n\nOne more.",
+        "the comment and the names of the module it is imported from"
+    );
+    assert_eq!(
+        shown(10),
+        "```\nSIZES: [number, number, number, unknown, int32, string]\n```\n\nThe sizes."
+    );
+    assert!(
+        shown(11).starts_with("```\nall: { helper: "),
+        "{}",
+        shown(11)
+    );
+    assert_eq!(shown(12), "```\nhelper(a: int32): number\n```");
+    assert_eq!(shown(13), "```\ndata: unknown\n```");
+    assert_eq!(shown(14), "-");
+    assert_eq!(shown(15), "-");
+    // The range is the name's.
+    let range = result(&sent, 2);
+    let range = range.get("range").expect("a range");
+    let at = |end: &str, part: &str| int(range.get(end).and_then(|end| end.get(part)));
+    assert_eq!(
+        (
+            at("start", "line"),
+            at("start", "character"),
+            at("end", "character")
+        ),
+        (15, 18, 22)
+    );
+}
+
+#[test]
+fn signature_help_shows_what_a_call_takes_and_which_argument_is_being_written() {
+    let (_dir, base) = sized();
+    let help = |id: i64, before: &str| {
+        asked(
+            id,
+            "textDocument/signatureHelp",
+            &base,
+            "src/index.js",
+            SIZES,
+            before,
+        )
+    };
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", SIZES),
+        help(2, "[size("),
+        help(3, "[size(1,"),
+        help(4, "return helper("),
+        help(5, "all.helper("),
+        help(6, "export const SIZES"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let shown = |id: i64| {
+        let help = result(&sent, id);
+        let signature = &help
+            .get("signatures")
+            .and_then(Json::as_list)
+            .expect("signatures")[0];
+        let prose = |of: &Json| {
+            let said = of.get("documentation").and_then(|said| said.get("value"));
+            said.and_then(Json::as_text).expect("prose").to_owned()
+        };
+        let label = signature
+            .get("label")
+            .and_then(Json::as_text)
+            .expect("a label");
+        let parameters = signature
+            .get("parameters")
+            .and_then(Json::as_list)
+            .expect("parameters");
+        let parameters = parameters.iter().map(|parameter| {
+            let label = parameter
+                .get("label")
+                .and_then(Json::as_text)
+                .expect("a label");
+            format!("{label} -- {}", prose(parameter))
+        });
+        (
+            format!("{label} -- {}", prose(signature)),
+            parameters.collect::<Vec<_>>(),
+            int(help.get("activeParameter")),
+        )
+    };
+    let size = "size(held: int32 | string, more: int32): number -- The size of a thing.";
+    let takes = [
+        "held: int32 | string -- A number, or a text.",
+        "more: int32 -- What to add.",
+    ];
+    assert_eq!(
+        shown(2),
+        (size.to_owned(), takes.map(str::to_owned).to_vec(), 0)
+    );
+    assert_eq!(shown(3).2, 1, "after the comma");
+    assert_eq!(
+        shown(4),
+        (
+            "helper(value: int32): number -- One more.".to_owned(),
+            vec!["value: int32 -- A number.".to_owned()],
+            0
+        ),
+        "an import is as the module that declares it has it"
+    );
+    assert_eq!(
+        shown(5),
+        (
+            "helper(a: int32): number -- ".to_owned(),
+            vec!["a: int32 -- ".to_owned()],
+            0
+        ),
+        "a member has no comment that is known"
+    );
+    assert_eq!(result(&sent, 6), Json::Null, "outside every call");
+}
+
+#[test]
+fn nothing_is_shown_of_what_is_not_checked_is_no_script_or_has_no_types() {
+    let (_dir, base) = sized();
+    let broken = "export const = (value) => ;\nexport const one = 1\n";
+    let said = [
+        initialize(&base),
+        // Asked before the program was ever checked.
+        asked(
+            2,
+            "textDocument/hover",
+            &base,
+            "src/index.js",
+            SIZES,
+            "const sa",
+        ),
+        did_open(&base, "src/index.js", SIZES),
+        did_open(&base, "src/data.json", "{ \"depth\": 1 }\n"),
+        did_open(&base, "notes.txt", "same"),
+        did_open(&base, "src/helper.js", broken),
+        asked(
+            3,
+            "textDocument/hover",
+            &base,
+            "src/data.json",
+            "{ \"depth\": 1 }\n",
+            "dep",
+        ),
+        asked(4, "textDocument/hover", &base, "notes.txt", "same", "sa"),
+        asked(
+            5,
+            "textDocument/hover",
+            &base,
+            "src/helper.js",
+            broken,
+            "export const on",
+        ),
+        asked(
+            6,
+            "textDocument/signatureHelp",
+            &base,
+            "src/helper.js",
+            broken,
+            "(value",
+        ),
+        asked(
+            7,
+            "textDocument/signatureHelp",
+            &base,
+            "notes.txt",
+            "same",
+            "sa",
+        ),
+        // What is imported from a module the grammar rejects has no type.
+        asked(
+            8,
+            "textDocument/hover",
+            &base,
+            "src/index.js",
+            SIZES,
+            "return hel",
+        ),
+        asked(
+            9,
+            "textDocument/hover",
+            &base,
+            "src/index.js",
+            SIZES,
+            "const sa",
+        ),
+    ];
+    let (_, sent) = session(&base, &said);
+    for id in 2..=8 {
+        assert_eq!(result(&sent, id), Json::Null, "{id}");
+    }
+    assert_eq!(
+        hovered(&sent, 9).as_deref(),
+        Some("```\nsame<T>(value: T): T\n```")
+    );
 }

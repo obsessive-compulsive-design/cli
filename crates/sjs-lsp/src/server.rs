@@ -11,7 +11,7 @@
 //! finding marks and nothing else. Nothing is ever applied here, and nothing is
 //! written anywhere but to the client.
 
-use crate::text::position;
+use crate::text::{offset, position};
 use crate::uri::{path_of, uri_of};
 use crate::wire::{write_message, Inbox};
 use sjs_diag::{Diagnostic, Json, Severity};
@@ -46,6 +46,38 @@ pub trait Workspace {
         root: Option<&Path>,
         open: &BTreeMap<PathBuf, String>,
     ) -> Result<Vec<Checked>, String>;
+
+    /// The name at a byte of a file, or just before it, as the last check had the
+    /// file: `None` where there is none to show.
+    fn hover(&mut self, path: &Path, at: usize) -> Option<Hover>;
+
+    /// The call a byte of a file is between the parentheses of, as the last check
+    /// had the file: `None` outside every call that is known.
+    fn signature(&mut self, path: &Path, at: usize) -> Option<Signature>;
+}
+
+/// What is shown of a name (STORIES.md US-163).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hover {
+    /// The bytes of the name in its file: from, and to.
+    pub span: (usize, usize),
+    /// The name with its inferred type, in the notation of SPEC.md §13.7.
+    pub notation: String,
+    /// The summary of its doc comment: nothing, when it has none.
+    pub summary: String,
+}
+
+/// What is shown of a call while its arguments are written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signature {
+    /// What is called, with its inferred type.
+    pub label: String,
+    /// The summary of its doc comment: nothing, when it has none.
+    pub summary: String,
+    /// Each parameter as the label has it, with what its doc comment says of it.
+    pub parameters: Vec<(String, String)>,
+    /// Which parameter is being written, from 0.
+    pub active: usize,
 }
 
 /// A range of a document: where it starts and where it ends, each a line and a
@@ -237,6 +269,14 @@ impl Server<'_> {
             (Life::Serving, "textDocument/codeAction") => {
                 Self::answer(out, id, Json::List(self.actions(params)))
             }
+            (Life::Serving, "textDocument/hover") => {
+                let shown = self.hovered(params).unwrap_or(Json::Null);
+                Self::answer(out, id, shown)
+            }
+            (Life::Serving, "textDocument/signatureHelp") => {
+                let shown = self.signed(params).unwrap_or(Json::Null);
+                Self::answer(out, id, shown)
+            }
             (Life::Serving, _) => {
                 let said = format!("`{method}` is not served");
                 Self::refuse(out, id, -32601, &said)
@@ -279,6 +319,65 @@ impl Server<'_> {
             }
             _ => {}
         }
+    }
+
+    /// The open document a request names, and the byte of it the request is at.
+    fn asked_at(&self, params: &Json) -> Option<(PathBuf, String, usize)> {
+        let (_, path) = document_of(params)?;
+        let text = self.open.get(&path)?.text.clone();
+        let at = offset(&text, place_in(params.get("position")));
+        Some((path, text, at))
+    }
+
+    /// What is shown of the name at a place: its type in a block of its own, and
+    /// the summary of its doc comment after it.
+    fn hovered(&mut self, params: &Json) -> Option<Json> {
+        let (path, text, at) = self.asked_at(params)?;
+        let found = self.workspace.hover(&path, at)?;
+        let range = (position(&text, found.span.0), position(&text, found.span.1));
+        let mut value = format!("```\n{}\n```", found.notation);
+        if !found.summary.is_empty() {
+            value.push_str("\n\n");
+            value.push_str(&found.summary);
+        }
+        let contents = Json::map(vec![
+            ("kind", Json::text("markdown")),
+            ("value", Json::text(&value)),
+        ]);
+        Some(Json::map(vec![
+            ("contents", contents),
+            ("range", range_of(range)),
+        ]))
+    }
+
+    /// What is shown of the call a place is in: what is called, its parameters,
+    /// and which of them is being written.
+    fn signed(&mut self, params: &Json) -> Option<Json> {
+        let (path, _, at) = self.asked_at(params)?;
+        let found = self.workspace.signature(&path, at)?;
+        let said = |prose: &str| {
+            Json::map(vec![
+                ("kind", Json::text("markdown")),
+                ("value", Json::text(prose)),
+            ])
+        };
+        let parameters = found.parameters.iter().map(|(label, prose)| {
+            Json::map(vec![
+                ("label", Json::text(label)),
+                ("documentation", said(prose)),
+            ])
+        });
+        let signature = Json::map(vec![
+            ("label", Json::text(&found.label)),
+            ("documentation", said(&found.summary)),
+            ("parameters", Json::List(parameters.collect())),
+        ]);
+        let active = i64::try_from(found.active).unwrap_or(i64::MAX);
+        Some(Json::map(vec![
+            ("signatures", Json::List(vec![signature])),
+            ("activeSignature", Json::Int(0)),
+            ("activeParameter", Json::Int(active)),
+        ]))
     }
 
     /// The code actions of a range of a document: one for each style finding in
@@ -449,9 +548,13 @@ fn capabilities() -> Json {
         ("change", Json::Int(1)),
         ("save", Json::Bool(true)),
     ]);
+    let after = vec![Json::text("("), Json::text(",")];
+    let help = Json::map(vec![("triggerCharacters", Json::List(after))]);
     let does = Json::map(vec![
         ("textDocumentSync", sync),
         ("codeActionProvider", Json::Bool(true)),
+        ("hoverProvider", Json::Bool(true)),
+        ("signatureHelpProvider", help),
     ]);
     let server = Json::map(vec![("name", Json::text("sjs"))]);
     Json::map(vec![("capabilities", does), ("serverInfo", server)])

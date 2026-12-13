@@ -10,9 +10,12 @@
 //! Nothing is written but the answers.
 
 use crate::exit::Outcome;
-use crate::report::{checked_again, Kept};
+use crate::report::{checked_again, script_of, Kept, Known};
+use sjs_bind::{Bound, DeclKind};
 use sjs_bind::{Disk, Host, LoadError};
-use sjs_lsp::{serve, Checked, Inbox, Piped, Workspace};
+use sjs_diag::Span;
+use sjs_lint::{documentation, Doc};
+use sjs_lsp::{serve, Checked, Hover, Inbox, Piped, Signature, Workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -109,6 +112,116 @@ impl Workspace for Program {
         }
         Ok(by_file.into_values().collect())
     }
+
+    fn hover(&mut self, path: &Path, at: usize) -> Option<Hover> {
+        let path = Disk.canonical(path).unwrap_or(path.to_path_buf());
+        let (known, types) = self.kept.known(&path)?;
+        let (bindings, facts) = (&known.inferred.bindings, &known.inferred.facts);
+        let file = (known.source, known.tree, bindings);
+        let elsewhere = |declaration: usize| named_elsewhere(&known, declaration);
+        let found = sjs_infer::hover_at(file, facts, types, at, &elsewhere)?;
+        let doc = found
+            .declaration
+            .and_then(|declaration| doc_of(&known, declaration));
+        Some(Hover {
+            span: (found.span.byte_start, found.span.byte_end),
+            notation: found.notation,
+            summary: doc.map(|doc| doc.summary).unwrap_or_default(),
+        })
+    }
+
+    fn signature(&mut self, path: &Path, at: usize) -> Option<Signature> {
+        let path = Disk.canonical(path).unwrap_or(path.to_path_buf());
+        let (known, types) = self.kept.known(&path)?;
+        let (bindings, facts) = (&known.inferred.bindings, &known.inferred.facts);
+        let file = (known.source, known.tree, bindings);
+        let elsewhere = |declaration: usize| named_elsewhere(&known, declaration);
+        let found = sjs_infer::call_at(file, facts, types, at, &elsewhere)?;
+        let doc = found
+            .declaration
+            .and_then(|declaration| doc_of(&known, declaration));
+        // What the comment says of each parameter: `@param name prose`.
+        let said = |parameter: &str| -> String {
+            let name = parameter.trim_start_matches("...");
+            let name = name.split(['?', ':']).next().unwrap_or_default();
+            let tags = doc.iter().flat_map(|doc| doc.tagged("param"));
+            let mut prose = tags.filter_map(|tag| {
+                // A parameter that is only named is said nothing of.
+                let said = tag.text.split_once(char::is_whitespace);
+                let (named, prose) = said.unwrap_or((tag.text.as_str(), ""));
+                (named == name).then(|| prose.trim().to_owned())
+            });
+            prose.next().unwrap_or_default()
+        };
+        let parameters = found.parameters.iter();
+        let parameters = parameters.map(|parameter| (parameter.clone(), said(parameter)));
+        Some(Signature {
+            label: found.label,
+            parameters: parameters.collect(),
+            active: found.active,
+            summary: doc
+                .as_ref()
+                .map(|doc| doc.summary.clone())
+                .unwrap_or_default(),
+        })
+    }
+}
+
+/// Where a declaration of a module is declared: in the module, or for an import
+/// in the module it is imported from.
+fn home_of(known: &Known<'_>, declaration: usize) -> Option<(PathBuf, Span)> {
+    let declared = known.inferred.bindings.declarations.get(declaration);
+    declared.and_then(|declared| {
+        if declared.kind == DeclKind::Import {
+            let bound = known.links.import(&known.module.path, &declared.name);
+            bound.and_then(|bound| match bound {
+                Bound::Declaration { module, span } => Some((module, span)),
+                Bound::Namespace(_) | Bound::Json(_) => None,
+            })
+        } else {
+            Some((known.module.path.clone(), declared.span))
+        }
+    })
+}
+
+/// The names of the parameters of a function a module imports, as the module
+/// that declares it names them.
+fn named_elsewhere(known: &Known<'_>, declaration: usize) -> Option<Vec<String>> {
+    let home = home_of(known, declaration);
+    let found = home.and_then(|(path, span)| known.program.get(&path).map(|home| (home, span)));
+    found.and_then(|(home, span)| {
+        let declarations = &home.bindings.declarations;
+        let at = declarations
+            .iter()
+            .position(|declared| declared.span == span);
+        let parameters = at.and_then(|at| home.facts.parameters.get(&at));
+        parameters.map(|parameters| {
+            let names = parameters.iter();
+            names
+                .map(|parameter| {
+                    parameter
+                        .map_or("_", |at| declarations[at].name.as_str())
+                        .to_owned()
+                })
+                .collect()
+        })
+    })
+}
+
+/// The doc comment of a declaration of a module, read where it is declared.
+fn doc_of(known: &Known<'_>, declaration: usize) -> Option<Doc> {
+    let read = home_of(known, declaration).and_then(|(path, span)| {
+        let script = known.graph.get(&path).and_then(script_of);
+        script.map(|(source, tree)| {
+            let name = source.slice(&span).unwrap_or_default().to_owned();
+            (name, documentation(source, tree))
+        })
+    });
+    read.and_then(|(name, documentation)| {
+        let mut documented = documentation.declared.into_iter();
+        let found = documented.find(|documented| documented.name == name);
+        found.map(|documented| documented.doc)
+    })
 }
 
 /// Serves the messages of `inbox` on `stdout`, for the program under `cwd`.

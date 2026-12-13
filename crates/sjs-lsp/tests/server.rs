@@ -3,7 +3,7 @@
 //! finding whose replacement is `ok`, `H!` a style finding no tool applies.
 
 use sjs_diag::{Code, Diagnostic, Json, SourceFile};
-use sjs_lsp::{read_message, serve, Checked, Inbox, Workspace};
+use sjs_lsp::{read_message, serve, Checked, Hover, Inbox, Signature, Workspace};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Cursor};
@@ -132,6 +132,45 @@ impl Workspace for Fake {
             });
         }
         Ok(files)
+    }
+
+    fn hover(&mut self, path: &Path, at: usize) -> Option<Hover> {
+        // The word at the place, of the text the program was last checked with.
+        let checks = self.checks.borrow();
+        let text = checks.last()?.1.get(path)?;
+        let word = |letter: char| letter.is_alphanumeric();
+        let from = text[..at]
+            .rfind(|letter| !word(letter))
+            .map_or(0, |before| before + 1);
+        let to = text[at..]
+            .find(|letter| !word(letter))
+            .map_or(text.len(), |after| at + after);
+        let name = &text[from..to];
+        let summary = if name.starts_with('d') {
+            "Documented."
+        } else {
+            ""
+        };
+        (!name.is_empty()).then(|| Hover {
+            span: (from, to),
+            notation: format!("{name}: {}", name.len()),
+            summary: summary.to_owned(),
+        })
+    }
+
+    fn signature(&mut self, path: &Path, at: usize) -> Option<Signature> {
+        let checks = self.checks.borrow();
+        let text = checks.last()?.1.get(path)?;
+        let open = text[..at].rfind('(')?;
+        Some(Signature {
+            label: String::from("call(a: A, b: B): R"),
+            summary: String::from("Calls."),
+            parameters: vec![
+                (String::from("a: A"), String::from("The first.")),
+                (String::from("b: B"), String::new()),
+            ],
+            active: text[open..at].matches(',').count(),
+        })
     }
 }
 
@@ -376,7 +415,7 @@ fn the_life_of_a_server_is_initialize_shutdown_and_exit() {
         did_open("a.js", "E!"),
         initialize(2),
         initialize(3),
-        request(4, "textDocument/hover", Json::Null),
+        request(4, "workspace/unheardOf", Json::Null),
         notice("$/setTrace", Json::Null),
         String::from("{ not JSON"),
         Json::map(vec![("id", Json::Int(9)), ("result", Json::Null)]).write(),
@@ -427,7 +466,7 @@ fn the_life_of_a_server_is_initialize_shutdown_and_exit() {
         .and_then(|error| error.get("message"));
     assert_eq!(
         said,
-        Some(&Json::text("`textDocument/hover` is not served"))
+        Some(&Json::text("`workspace/unheardOf` is not served"))
     );
     assert_eq!(refused(&ran.sent[4]), (Json::Null, -32700), "not JSON");
     assert_eq!(ran.answer(5).get("result"), Some(&Json::Null));
@@ -930,4 +969,120 @@ fn a_client_that_breaks_or_stops_listening_ends_the_server_with_the_error() {
         let failed = ended.expect_err("the client failed");
         assert_eq!(failed.to_string(), "the client broke", "{fails_at}");
     }
+}
+
+fn at(id: i64, method: &str, name: &str, line: i64, character: i64) -> String {
+    let params = vec![
+        ("textDocument", document(name, 1)),
+        ("position", place(line, character)),
+    ];
+    request(id, method, Json::map(params))
+}
+
+#[test]
+fn a_name_is_shown_with_its_type_and_a_call_with_what_it_takes() {
+    let text = "é𝄞 = doc\nword(one, two";
+    let said = [
+        initialize(1),
+        did_open("a.js", text),
+        at(2, "textDocument/hover", "a.js", 0, 7),
+        at(3, "textDocument/hover", "a.js", 1, 2),
+        at(4, "textDocument/hover", "a.js", 0, 4),
+        at(5, "textDocument/hover", "b.js", 0, 0),
+        request(6, "textDocument/hover", Json::Null),
+        at(7, "textDocument/signatureHelp", "a.js", 1, 5),
+        at(8, "textDocument/signatureHelp", "a.js", 1, 12),
+        at(9, "textDocument/signatureHelp", "a.js", 0, 3),
+        at(10, "textDocument/signatureHelp", "b.js", 0, 0),
+        at(11, "textDocument/hover", "a.js", 9, 9),
+    ];
+    let ran = session(&said, &[]);
+    let does = ran
+        .answer(1)
+        .get("result")
+        .and_then(|result| result.get("capabilities"));
+    let does = does.expect("what it does");
+    assert_eq!(does.get("hoverProvider"), Some(&Json::Bool(true)));
+    let help = does
+        .get("signatureHelpProvider")
+        .and_then(|help| help.get("triggerCharacters"));
+    assert_eq!(
+        help,
+        Some(&Json::List(vec![Json::text("("), Json::text(",")]))
+    );
+
+    // The type in a block of its own, then the summary; the range is the name's,
+    // in UTF-16 units: `é` is one and `𝄞` two.
+    let shown = ran.answer(2).get("result").expect("a result");
+    let contents = shown.get("contents").expect("contents");
+    assert_eq!(contents.get("kind"), Some(&Json::text("markdown")));
+    assert_eq!(
+        contents.get("value"),
+        Some(&Json::text("```\ndoc: 3\n```\n\nDocumented."))
+    );
+    let range = shown.get("range").expect("a range");
+    assert_eq!(range.get("start"), Some(&place(0, 6)));
+    assert_eq!(range.get("end"), Some(&place(0, 9)));
+    // Nothing follows the type of what has no doc comment.
+    let shown = ran.answer(3).get("result").expect("a result");
+    let value = shown
+        .get("contents")
+        .and_then(|contents| contents.get("value"));
+    assert_eq!(value, Some(&Json::text("```\nword: 4\n```")));
+    assert_eq!(
+        shown.get("range").and_then(|range| range.get("start")),
+        Some(&place(1, 0))
+    );
+    assert_eq!(
+        shown.get("range").and_then(|range| range.get("end")),
+        Some(&place(1, 4))
+    );
+    // No name there; a document that is not open; no document.
+    for id in [4, 5, 6] {
+        assert_eq!(ran.answer(id).get("result"), Some(&Json::Null), "{id}");
+    }
+    // Past the end of the text is its end.
+    let shown = ran.answer(11).get("result").expect("a result");
+    let value = shown
+        .get("contents")
+        .and_then(|contents| contents.get("value"));
+    assert_eq!(value, Some(&Json::text("```\ntwo: 3\n```")));
+
+    let shown = ran.answer(7).get("result").expect("a result");
+    assert_eq!(shown.get("activeSignature"), Some(&Json::Int(0)));
+    assert_eq!(shown.get("activeParameter"), Some(&Json::Int(0)));
+    let signatures = shown
+        .get("signatures")
+        .and_then(Json::as_list)
+        .expect("signatures");
+    assert_eq!(signatures.len(), 1);
+    assert_eq!(
+        signatures[0].get("label"),
+        Some(&Json::text("call(a: A, b: B): R"))
+    );
+    let prose = |of: &Json| {
+        of.get("documentation")
+            .and_then(|said| said.get("value"))
+            .cloned()
+    };
+    assert_eq!(prose(&signatures[0]), Some(Json::text("Calls.")));
+    let parameters = signatures[0]
+        .get("parameters")
+        .and_then(Json::as_list)
+        .expect("parameters");
+    assert_eq!(parameters[0].get("label"), Some(&Json::text("a: A")));
+    assert_eq!(prose(&parameters[0]), Some(Json::text("The first.")));
+    assert_eq!(parameters[1].get("label"), Some(&Json::text("b: B")));
+    assert_eq!(prose(&parameters[1]), Some(Json::text("")));
+    let shown = ran.answer(8).get("result").expect("a result");
+    assert_eq!(
+        shown.get("activeParameter"),
+        Some(&Json::Int(1)),
+        "after the comma"
+    );
+    for id in [9, 10] {
+        assert_eq!(ran.answer(id).get("result"), Some(&Json::Null), "{id}");
+    }
+    // Asking is no reason to check the program.
+    assert_eq!(ran.checks.len(), 1);
 }

@@ -186,6 +186,32 @@ impl<'a> Printer<'a> {
     /// `<T>(a: T, b?: U, ...rest: V[]): R`, the parameters named by `names` as far as
     /// they go and by their place after that.
     fn function(&self, function: &Function, names: &[&str]) -> String {
+        let params = self.listed(function, names);
+        let variables: Vec<String> = function.type_params.iter().map(|v| variable(*v)).collect();
+        let generic = if variables.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", variables.join(", "))
+        };
+        format!(
+            "{generic}({}): {}",
+            params.join(", "),
+            self.print(function.returns)
+        )
+    }
+
+    /// The parameters of the function type `id`, each as [`Printer::signature`]
+    /// writes it, `name: type`: none for a type that is no function.
+    #[must_use]
+    pub fn parameters(&self, names: &[&str], id: TypeId) -> Vec<String> {
+        match self.types.get(id) {
+            Type::Function(function) => self.listed(function, names),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Each parameter of a function: `a: T`, `b?: U`, `...rest: V[]`.
+    fn listed(&self, function: &Function, names: &[&str]) -> Vec<String> {
         let name = |at: usize| {
             names
                 .get(at)
@@ -203,16 +229,6 @@ impl<'a> Printer<'a> {
                 .map_or("rest".to_owned(), |name| (*name).to_owned());
             params.push(format!("...{given}: {}[]", self.element(rest)));
         }
-        let variables: Vec<String> = function.type_params.iter().map(|v| variable(*v)).collect();
-        let generic = if variables.is_empty() {
-            String::new()
-        } else {
-            format!("<{}>", variables.join(", "))
-        };
-        format!(
-            "{generic}({}): {}",
-            params.join(", "),
-            self.print(function.returns)
-        )
+        params
     }
 }

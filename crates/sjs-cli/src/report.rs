@@ -126,10 +126,64 @@ struct Going {
     graph: Option<ModuleGraph>,
     links: sjs_bind::Links,
     session: sjs_infer::Session,
+    /// The types of its modules, as they were last inferred.
+    inferred: Inferred,
+}
+
+/// A script of a program that was checked, with what the program knows of it:
+/// what an editor is told of a place in it from (STORIES.md US-163).
+pub(crate) struct Known<'a> {
+    pub graph: &'a ModuleGraph,
+    pub links: &'a sjs_bind::Links,
+    pub module: &'a sjs_bind::Module,
+    pub source: &'a SourceFile,
+    pub tree: &'a sjs_syntax::SyntaxTree,
+    pub inferred: &'a sjs_infer::ModuleTypes,
+    /// The types of every module of its program.
+    pub program: &'a Inferred,
+}
+
+/// The text and the tree of a module that is a script.
+pub(crate) fn script_of(
+    module: &sjs_bind::Module,
+) -> Option<(&SourceFile, &sjs_syntax::SyntaxTree)> {
+    match &module.content {
+        Content::Script { source, tree, .. } => Some((source, tree)),
+        _ => None,
+    }
+}
+
+impl Kept {
+    /// The script at `path` as the last check had it, in the program or among its
+    /// tests, with the types its types are in: `None` for a file that is no
+    /// script of the program, and for one that has no types.
+    pub(crate) fn known(&mut self, path: &Path) -> Option<(Known<'_>, &mut sjs_types::Types)> {
+        let Kept {
+            types,
+            program,
+            tested,
+        } = self;
+        let programs = [&*program, &*tested].into_iter();
+        let mut found = programs.filter_map(|going| {
+            let graph = going.graph.as_ref()?;
+            let module = graph.get(path)?;
+            let (source, tree) = script_of(module)?;
+            Some(Known {
+                graph,
+                links: &going.links,
+                module,
+                source,
+                tree,
+                inferred: going.inferred.get(path)?,
+                program: &going.inferred,
+            })
+        });
+        found.next().map(|known| (known, types))
+    }
 }
 
 /// The types of the modules of a program, by where each is.
-type Inferred = BTreeMap<PathBuf, sjs_infer::ModuleTypes>;
+pub(crate) type Inferred = BTreeMap<PathBuf, sjs_infer::ModuleTypes>;
 
 impl Going {
     /// Loads, links and infers the program at `roots` again, going on from the
@@ -140,7 +194,7 @@ impl Going {
         base: &Path,
         roots: &[PathBuf],
         types: &mut sjs_types::Types,
-    ) -> Result<(&ModuleGraph, Diagnostics, Inferred), LoadError> {
+    ) -> Result<(&ModuleGraph, Diagnostics, &Inferred), LoadError> {
         let loaded = match self.graph.take() {
             Some(earlier) => earlier.reload(host, base, roots),
             None => ModuleGraph::load(host, base, roots),
@@ -148,9 +202,9 @@ impl Going {
         let (graph, mut diagnostics) = loaded?;
         let (links, linked) = graph.link_again(std::mem::take(&mut self.links));
         diagnostics.extend(linked.iter().cloned());
-        let inferred = sjs_infer::infer_program_again(&graph, &links, types, &mut self.session);
+        self.inferred = sjs_infer::infer_program_again(&graph, &links, types, &mut self.session);
         self.links = links;
-        Ok((self.graph.insert(graph), diagnostics, inferred))
+        Ok((self.graph.insert(graph), diagnostics, &self.inferred))
     }
 }
 
