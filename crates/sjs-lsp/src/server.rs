@@ -54,6 +54,20 @@ pub trait Workspace {
     /// The call a byte of a file is between the parentheses of, as the last check
     /// had the file: `None` outside every call that is known.
     fn signature(&mut self, path: &Path, at: usize) -> Option<Signature>;
+
+    /// Where what is at a byte of a file is declared.
+    fn definition(&mut self, path: &Path, at: usize) -> Vec<Location>;
+
+    /// Every use of what is at a byte of a file, in the whole program; with where
+    /// it is declared, when `declaring`.
+    fn references(&mut self, path: &Path, at: usize, declaring: bool) -> Vec<Location>;
+
+    /// The symbols of a file: what it declares.
+    fn symbols(&mut self, path: &Path) -> Vec<Symbol>;
+
+    /// The symbols of the program whose name has `query` in it: its modules and
+    /// what they export.
+    fn program_symbols(&mut self, query: &str) -> Vec<Symbol>;
 }
 
 /// What is shown of a name (STORIES.md US-163).
@@ -82,7 +96,29 @@ pub struct Signature {
 
 /// A range of a document: where it starts and where it ends, each a line and a
 /// character.
-type Range = ((u32, u32), (u32, u32));
+pub type Range = ((u32, u32), (u32, u32));
+
+/// A stretch of a file of the program (STORIES.md US-164).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Location {
+    /// The file.
+    pub path: PathBuf,
+    /// The stretch: a whole file is its start.
+    pub range: Range,
+}
+
+/// A symbol of the program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    /// Its name.
+    pub name: String,
+    /// What kind of thing it is, as the protocol numbers them.
+    pub kind: i64,
+    /// What it is in: the module of an export.
+    pub container: String,
+    /// Where it is.
+    pub at: Location,
+}
 
 /// A finding as it was published.
 struct Published {
@@ -269,6 +305,39 @@ impl Server<'_> {
             (Life::Serving, "textDocument/codeAction") => {
                 Self::answer(out, id, Json::List(self.actions(params)))
             }
+            (Life::Serving, "textDocument/definition") => {
+                let found = self
+                    .asked_at(params)
+                    .map(|(path, _, at)| self.workspace.definition(&path, at));
+                let found = found.unwrap_or_default();
+                let places = found.iter().map(|place| self.located(place));
+                Self::answer(out, id, Json::List(places.collect()))
+            }
+            (Life::Serving, "textDocument/references") => {
+                let declaring = member(params, &["context", "includeDeclaration"]);
+                let declaring = declaring.and_then(Json::as_bool).unwrap_or(false);
+                let found = self
+                    .asked_at(params)
+                    .map(|(path, _, at)| self.workspace.references(&path, at, declaring));
+                let found = found.unwrap_or_default();
+                let places = found.iter().map(|place| self.located(place));
+                Self::answer(out, id, Json::List(places.collect()))
+            }
+            (Life::Serving, "textDocument/documentSymbol") => {
+                let found = document_of(params).map(|(_, path)| self.workspace.symbols(&path));
+                let found = found.unwrap_or_default();
+                let symbols = found.iter().map(|symbol| self.symbol(symbol));
+                Self::answer(out, id, Json::List(symbols.collect()))
+            }
+            (Life::Serving, "workspace/symbol") => {
+                let query = params
+                    .get("query")
+                    .and_then(Json::as_text)
+                    .unwrap_or_default();
+                let found = self.workspace.program_symbols(query);
+                let symbols = found.iter().map(|symbol| self.symbol(symbol));
+                Self::answer(out, id, Json::List(symbols.collect()))
+            }
             (Life::Serving, "textDocument/hover") => {
                 let shown = self.hovered(params).unwrap_or(Json::Null);
                 Self::answer(out, id, shown)
@@ -319,6 +388,24 @@ impl Server<'_> {
             }
             _ => {}
         }
+    }
+
+    /// A stretch of a file, as the protocol has it.
+    fn located(&self, place: &Location) -> Json {
+        Json::map(vec![
+            ("uri", Json::text(&self.uri_at(&place.path))),
+            ("range", range_of(place.range)),
+        ])
+    }
+
+    /// A symbol, as the protocol has it.
+    fn symbol(&self, symbol: &Symbol) -> Json {
+        Json::map(vec![
+            ("name", Json::text(&symbol.name)),
+            ("kind", Json::Int(symbol.kind)),
+            ("containerName", Json::text(&symbol.container)),
+            ("location", self.located(&symbol.at)),
+        ])
     }
 
     /// The open document a request names, and the byte of it the request is at.
@@ -554,6 +641,10 @@ fn capabilities() -> Json {
         ("textDocumentSync", sync),
         ("codeActionProvider", Json::Bool(true)),
         ("hoverProvider", Json::Bool(true)),
+        ("definitionProvider", Json::Bool(true)),
+        ("referencesProvider", Json::Bool(true)),
+        ("documentSymbolProvider", Json::Bool(true)),
+        ("workspaceSymbolProvider", Json::Bool(true)),
         ("signatureHelpProvider", help),
     ]);
     let server = Json::map(vec![("name", Json::text("sjs"))]);

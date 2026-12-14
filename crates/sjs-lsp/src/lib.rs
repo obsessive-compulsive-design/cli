@@ -19,5 +19,5 @@ pub mod text;
 pub mod uri;
 pub mod wire;
 
-pub use server::{serve, Checked, Hover, Signature, Workspace};
+pub use server::{serve, Checked, Hover, Location, Signature, Symbol, Workspace};
 pub use wire::{read_message, write_message, Inbox, Piped};

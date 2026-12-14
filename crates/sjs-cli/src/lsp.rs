@@ -10,12 +10,14 @@
 //! Nothing is written but the answers.
 
 use crate::exit::Outcome;
+use crate::navigate;
 use crate::report::{checked_again, script_of, Kept, Known};
 use sjs_bind::{Bound, DeclKind};
 use sjs_bind::{Disk, Host, LoadError};
 use sjs_diag::Span;
 use sjs_lint::{documentation, Doc};
-use sjs_lsp::{serve, Checked, Hover, Inbox, Piped, Signature, Workspace};
+use sjs_lsp::text::position;
+use sjs_lsp::{serve, Checked, Hover, Inbox, Location, Piped, Signature, Symbol, Workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -164,6 +166,68 @@ impl Workspace for Program {
                 .map(|doc| doc.summary.clone())
                 .unwrap_or_default(),
         })
+    }
+
+    fn definition(&mut self, path: &Path, at: usize) -> Vec<Location> {
+        let path = Disk.canonical(path).unwrap_or(path.to_path_buf());
+        let wide = self.kept.wide();
+        let found = wide.map(|(graph, links)| navigate::definition(graph, links, &path, at));
+        let found = found.unwrap_or_default();
+        found.iter().map(|place| self.located(place)).collect()
+    }
+
+    fn references(&mut self, path: &Path, at: usize, declaring: bool) -> Vec<Location> {
+        let path = Disk.canonical(path).unwrap_or(path.to_path_buf());
+        let wide = self.kept.wide();
+        let found =
+            wide.map(|(graph, links)| navigate::references(graph, links, (&path, at), declaring));
+        let found = found.unwrap_or_default();
+        found.iter().map(|place| self.located(place)).collect()
+    }
+
+    fn symbols(&mut self, path: &Path) -> Vec<Symbol> {
+        let path = Disk.canonical(path).unwrap_or(path.to_path_buf());
+        let wide = self.kept.wide();
+        let found = wide.map(|(graph, links)| navigate::document_symbols(graph, links, &path));
+        let found = found.unwrap_or_default();
+        found
+            .into_iter()
+            .map(|symbol| self.symbol(symbol))
+            .collect()
+    }
+
+    fn program_symbols(&mut self, query: &str) -> Vec<Symbol> {
+        let wide = self.kept.wide();
+        let found = wide.map(|(graph, links)| navigate::workspace_symbols(graph, links, query));
+        let found = found.unwrap_or_default();
+        found
+            .into_iter()
+            .map(|symbol| self.symbol(symbol))
+            .collect()
+    }
+}
+
+impl Program {
+    /// A stretch of a file of the program as the protocol counts it: lines and
+    /// characters, by the text of the file when it is one.
+    fn located(&self, (path, (from, to)): &navigate::Place) -> Location {
+        let wide = self.kept.wide();
+        let module = wide.and_then(|(graph, _)| graph.get(path));
+        let text = module.and_then(script_of).map(|(source, _)| source.text());
+        let text = text.unwrap_or_default();
+        Location {
+            path: path.clone(),
+            range: (position(text, *from), position(text, *to)),
+        }
+    }
+
+    fn symbol(&self, symbol: navigate::Symbol) -> Symbol {
+        Symbol {
+            at: self.located(&symbol.place),
+            name: symbol.name,
+            kind: symbol.kind,
+            container: symbol.container,
+        }
     }
 }
 

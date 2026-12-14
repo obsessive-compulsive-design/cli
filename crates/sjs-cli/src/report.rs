@@ -118,6 +118,32 @@ pub struct Kept {
     types: sjs_types::Types,
     program: Going,
     tested: Going,
+    /// The program with its tests and with the modules nothing reaches, loaded
+    /// and linked: where the names of all of them lead (STORIES.md US-164).
+    wide: Wide,
+}
+
+/// A program as it was last loaded and linked.
+#[derive(Default)]
+struct Wide {
+    graph: Option<ModuleGraph>,
+    links: sjs_bind::Links,
+}
+
+impl Wide {
+    /// Loads and links the program at `roots` again, going on from the time
+    /// before. One that cannot be loaded is no program until it can.
+    fn again(&mut self, host: &dyn Host, base: &Path, roots: &[PathBuf]) {
+        let loaded = match self.graph.take() {
+            Some(earlier) => earlier.reload(host, base, roots),
+            None => ModuleGraph::load(host, base, roots),
+        };
+        let loaded: Vec<_> = loaded.into_iter().collect();
+        for (graph, _) in loaded {
+            self.links = graph.link_again(std::mem::take(&mut self.links)).0;
+            self.graph = Some(graph);
+        }
+    }
 }
 
 /// A program as it was last loaded, linked and inferred.
@@ -154,6 +180,16 @@ pub(crate) fn script_of(
 }
 
 impl Kept {
+    /// The program with its tests and what nothing reaches, as the last check
+    /// loaded and linked it: none before the first check, or when it could not
+    /// be loaded.
+    pub(crate) fn wide(&self) -> Option<(&ModuleGraph, &sjs_bind::Links)> {
+        self.wide
+            .graph
+            .as_ref()
+            .map(|graph| (graph, &self.wide.links))
+    }
+
     /// The script at `path` as the last check had it, in the program or among its
     /// tests, with the types its types are in: `None` for a file that is no
     /// script of the program, and for one that has no types.
@@ -162,6 +198,7 @@ impl Kept {
             types,
             program,
             tested,
+            ..
         } = self;
         let programs = [&*program, &*tested].into_iter();
         let mut found = programs.filter_map(|going| {
@@ -229,10 +266,12 @@ pub fn checked_again(
         types,
         program,
         tested,
+        wide,
     } = kept;
     let (graph, mut diagnostics, inferred) = program.again(host, base, roots, types)?;
     diagnostics.extend(graph.import_cycles().iter().cloned());
-    diagnostics.extend(graph.unreachable(host).iter().cloned());
+    let unreached = graph.unreachable(host);
+    diagnostics.extend(unreached.iter().cloned());
     // A file that is no text is no script: what is wrong with it is its finding.
     let invalid = graph.modules().filter_map(|module| match &module.content {
         Content::Invalid(found) => Some(found.clone()),
@@ -273,6 +312,11 @@ pub fn checked_again(
         .cloned()
         .chain(graph.test_files(host))
         .collect();
+    // Where names lead is asked of all there is: the tests, and what nothing
+    // reaches, each a root of its own.
+    let orphans = unreached.iter().map(|found| base.join(&found.path));
+    let all: Vec<PathBuf> = entries.iter().cloned().chain(orphans).collect();
+    wide.again(host, base, &all);
     // The roots loaded once already: with the tests beside them they load again.
     let with_tests = tested.again(host, base, &entries, types);
     let with_tests: Vec<_> = with_tests.into_iter().collect();

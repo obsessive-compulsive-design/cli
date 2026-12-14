@@ -5864,7 +5864,49 @@ writes to disk (asserted with a read-only tree).
 hover on a generic shows the instantiation at that call.
 
 #### US-164 `sjs lsp`: definition, references, symbols
-§13.9 · After: US-162 · Size: M · M5
+§13.9 · After: US-162 · Size: M · M5 · **Status: complete** (2026-12-12)
+
+> Delivered in `sjs-cli` (`navigate.rs`: where a name leads, its uses, the
+> symbols; `report.rs`: the program they are asked of; `lsp.rs`: the answers) and
+> `sjs-lsp` (`textDocument/definition`, `textDocument/references`,
+> `textDocument/documentSymbol`, `workspace/symbol` in `server.rs`).
+> **Decisions:** (1) what is at a place is a declaration, a module, or a global
+> of the ambient library. An import leads to the declaration it is bound to,
+> through every re-export and whatever it is called on the way; a namespace
+> import, a JSON default import and the string of a path lead to the module (its
+> first byte); the key of a namespace (`ns.name`) and a name in the list of an
+> import or an export that names a path lead to what that module exports by the
+> name; a global leads nowhere, being declared nowhere; (2) names are asked of a
+> wider program than `sjs lint` checks: the roots, every `*.test.js` beside a
+> module, and every module nothing reaches (E207), each a root of its own. It is
+> loaded and linked, going on from the time before, and not inferred: where
+> names lead is the linker's to say. So a symbol in an unreachable module
+> resolves, and the uses in tests are found; (3) the uses of a name are, in
+> every module, each name that is it, each import of it (by either name), each
+> key of a namespace that is it, each name of a re-export, and each name in the
+> example of a doc comment that is it: an example runs in the scope of its
+> module, so a word in a fenced block of a doc comment is the name the module's
+> scope has for it (the keys of members apart). The uses of a global are every
+> use of its name that no declaration takes, in every file. Where the name is
+> declared is listed when `includeDeclaration` asks for it; (4) the symbols of
+> a file are what it declares at its top, imports apart, in order: a function
+> (also a `const` given an arrow), a class, a constant, a variable. The symbols
+> of the program are the module and export layers of §13.6: each module, and
+> each export of each where it is declared with the module that exports it,
+> those whose name has the query in it, whatever the case; (5) definition and
+> references are of an open document, where the place is known; symbols are of
+> any file. All are answered from the last check, after what the editor told
+> before the question. **Limits:** a name inside an example that the example
+> itself declares is still taken for the module's; whether a `const` is a
+> function is read off its text (`=>` on the line of its `=`), since the wider
+> program is not inferred; class members and what a function declares inside it
+> are no symbols; a member of an object has no definition. Tests:
+> `crates/sjs-cli/tests/lsp.rs` (definition through a re-export under another
+> name, a namespace and its key, the JSON default import, a path, from a test,
+> from an example, from an unreachable module; references in tests, examples
+> and unreachable modules, of a global in every file; the symbols of a file and
+> of the program), `crates/sjs-lsp/tests/server.rs` (the four requests over a
+> stand-in program).
 
 **Done when**
 - Go-to-definition across modules (incl. re-exports and the JSON default import);

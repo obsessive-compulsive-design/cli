@@ -3,7 +3,7 @@
 //! finding whose replacement is `ok`, `H!` a style finding no tool applies.
 
 use sjs_diag::{Code, Diagnostic, Json, SourceFile};
-use sjs_lsp::{read_message, serve, Checked, Hover, Inbox, Signature, Workspace};
+use sjs_lsp::{read_message, serve, Checked, Hover, Inbox, Location, Signature, Symbol, Workspace};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Cursor};
@@ -171,6 +171,53 @@ impl Workspace for Fake {
             ],
             active: text[open..at].matches(',').count(),
         })
+    }
+
+    fn definition(&mut self, path: &Path, at: usize) -> Vec<Location> {
+        // The first line of the file the place is in, as far as the place.
+        let at = u32::try_from(at).expect("a small place");
+        vec![Location {
+            path: path.to_path_buf(),
+            range: ((0, 0), (0, at)),
+        }]
+    }
+
+    fn references(&mut self, path: &Path, at: usize, declaring: bool) -> Vec<Location> {
+        // In another file, and in this one when where it is declared is asked for.
+        let at = u32::try_from(at).expect("a small place");
+        let mut found = vec![Location {
+            path: PathBuf::from("/work/other file.js"),
+            range: ((1, at), (1, at + 1)),
+        }];
+        found.extend(declaring.then(|| Location {
+            path: path.to_path_buf(),
+            range: ((0, 0), (0, 1)),
+        }));
+        found
+    }
+
+    fn symbols(&mut self, path: &Path) -> Vec<Symbol> {
+        vec![Symbol {
+            name: String::from("declared"),
+            kind: 12,
+            container: String::from("a.js"),
+            at: Location {
+                path: path.to_path_buf(),
+                range: ((2, 6), (2, 14)),
+            },
+        }]
+    }
+
+    fn program_symbols(&mut self, query: &str) -> Vec<Symbol> {
+        vec![Symbol {
+            name: format!("found {query}"),
+            kind: 2,
+            container: String::new(),
+            at: Location {
+                path: PathBuf::from("/work/src/index.js"),
+                range: ((0, 0), (0, 0)),
+            },
+        }]
     }
 }
 
@@ -1085,4 +1132,130 @@ fn a_name_is_shown_with_its_type_and_a_call_with_what_it_takes() {
     }
     // Asking is no reason to check the program.
     assert_eq!(ran.checks.len(), 1);
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn where_a_name_leads_and_the_symbols_of_a_file_and_of_the_program_are_answered() {
+    let includes = |id: i64, declared: Json| {
+        let params = vec![
+            ("textDocument", document("a.js", 1)),
+            ("position", place(1, 2)),
+            ("context", Json::map(vec![("includeDeclaration", declared)])),
+        ];
+        request(id, "textDocument/references", Json::map(params))
+    };
+    let symbols = |id: i64, name: &str| {
+        let params = vec![("textDocument", document(name, 1))];
+        request(id, "textDocument/documentSymbol", Json::map(params))
+    };
+    let said = [
+        initialize(1),
+        did_open("a.js", "é𝄞\nname"),
+        at(2, "textDocument/definition", "a.js", 1, 2),
+        at(3, "textDocument/definition", "b.js", 0, 0),
+        request(4, "textDocument/definition", Json::Null),
+        at(5, "textDocument/references", "a.js", 1, 2),
+        includes(6, Json::Bool(true)),
+        includes(7, Json::Bool(false)),
+        includes(8, Json::Null),
+        at(9, "textDocument/references", "b.js", 0, 0),
+        symbols(10, "a.js"),
+        symbols(11, "closed.js"),
+        request(12, "textDocument/documentSymbol", Json::Null),
+        request(
+            13,
+            "workspace/symbol",
+            Json::map(vec![("query", Json::text("ind"))]),
+        ),
+        request(14, "workspace/symbol", Json::Null),
+    ];
+    let ran = session(&said, &[]);
+    let does = ran
+        .answer(1)
+        .get("result")
+        .and_then(|result| result.get("capabilities"));
+    let does = does.expect("what it does");
+    for served in [
+        "definitionProvider",
+        "referencesProvider",
+        "documentSymbolProvider",
+        "workspaceSymbolProvider",
+    ] {
+        assert_eq!(does.get(served), Some(&Json::Bool(true)), "{served}");
+    }
+    // Each place as `uri line:character-line:character`.
+    let places = |id: i64| -> Vec<String> {
+        let found = ran
+            .answer(id)
+            .get("result")
+            .and_then(Json::as_list)
+            .expect("a list");
+        let shown = found.iter().map(|found| {
+            let found = found.get("location").unwrap_or(found);
+            let range = found.get("range").expect("a range");
+            let at = |end: &str, part: &str| int(range.get(end).and_then(|end| end.get(part)));
+            format!(
+                "{} {}:{}-{}:{}",
+                found.get("uri").and_then(Json::as_text).expect("a uri"),
+                at("start", "line"),
+                at("start", "character"),
+                at("end", "line"),
+                at("end", "character")
+            )
+        });
+        shown.collect()
+    };
+    // The place asked is a byte of the text: line 1, character 2 is byte 9.
+    assert_eq!(places(2), ["file:///work/a.js 0:0-0:9"]);
+    assert_eq!(places(3), [""; 0], "a document that is not open");
+    assert_eq!(places(4), [""; 0], "no document");
+    assert_eq!(places(5), ["file:///work/other%20file.js 1:9-1:10"]);
+    assert_eq!(
+        places(6),
+        [
+            "file:///work/other%20file.js 1:9-1:10",
+            "file:///work/a.js 0:0-0:1"
+        ],
+        "with where it is declared, when that is asked for"
+    );
+    assert_eq!(places(7).len(), 1);
+    assert_eq!(places(8).len(), 1, "what is no flag is not asking");
+    assert_eq!(places(9), [""; 0]);
+    // A symbol has a name, a kind, what it is in, and where it is; the symbols of
+    // a file are of any file, open or not.
+    assert_eq!(places(10), ["file:///work/a.js 2:6-2:14"]);
+    let symbol = &ran
+        .answer(10)
+        .get("result")
+        .and_then(Json::as_list)
+        .expect("symbols")[0];
+    assert_eq!(symbol.get("name"), Some(&Json::text("declared")));
+    assert_eq!(symbol.get("kind"), Some(&Json::Int(12)));
+    assert_eq!(symbol.get("containerName"), Some(&Json::text("a.js")));
+    assert_eq!(places(11), ["file:///work/closed.js 2:6-2:14"]);
+    assert_eq!(places(12), [""; 0]);
+    assert_eq!(places(13), ["file:///work/src/index.js 0:0-0:0"]);
+    let symbol = &ran
+        .answer(13)
+        .get("result")
+        .and_then(Json::as_list)
+        .expect("symbols")[0];
+    assert_eq!(symbol.get("name"), Some(&Json::text("found ind")));
+    assert_eq!(symbol.get("kind"), Some(&Json::Int(2)));
+    let symbol = &ran
+        .answer(14)
+        .get("result")
+        .and_then(Json::as_list)
+        .expect("symbols")[0];
+    assert_eq!(
+        symbol.get("name"),
+        Some(&Json::text("found ")),
+        "no query is every symbol"
+    );
+    assert_eq!(
+        ran.checks.len(),
+        1,
+        "asking is no reason to check the program"
+    );
 }

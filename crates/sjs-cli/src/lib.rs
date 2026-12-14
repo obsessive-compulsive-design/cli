@@ -16,6 +16,7 @@ mod format;
 mod lint;
 pub mod lsp;
 mod map;
+mod navigate;
 mod options;
 pub mod pipeline;
 pub mod report;

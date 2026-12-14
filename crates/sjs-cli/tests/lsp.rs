@@ -943,3 +943,439 @@ fn nothing_is_shown_of_what_is_not_checked_is_no_script_or_has_no_types() {
         Some("```\nsame<T>(value: T): T\n```")
     );
 }
+
+const NAV_INDEX: &str = "import data from \"./data.json\" with { type: \"json\" }\nimport * as all from \"./helper.js\"\nimport { helper as plus } from \"./mid.js\"\n\n/**\n * Doubles.\n *\n * @param value A number.\n * @returns Twice it.\n * @example\n * ```js\n * expect(twice(2)).toBe(Math.max(4, 0))\n * ```\n */\nexport const twice = (value) => plus(value) + all.helper(value) + Math.max(1, 2)\n\n/** A thing. */\nexport class Thing {}\n\n/** What was read. */\nexport const READ = data\nlet counter = 0\ncounter += 1\n\n/**\n * The most.\n *\n * Not twice the size.\n *\n * @example\n * ```js\n * expect(MAX_SIZE).toBe(Thing.twice)\n * ```\n */\nexport const MAX_SIZE = 3\n";
+const NAV_MID: &str = "import * as everything from \"./helper.js\"\nexport { helper } from \"./helper.js\"\nconst local = 1\nexport { everything, local }\n";
+const NAV_TEST: &str = "import { twice } from \"./index.js\"\n\ntest(\"doubles\", () => {\n  expect(twice(1)).toBe(Math.abs(-4))\n})\n";
+const NAV_ORPHAN: &str = "import { helper } from \"./helper.js\"\nimport * as ns from \"./helper.js\"\nimport { z as y } from \"pkg\"\nimport { gone } from \"./helper.js\"\n\n/** Alone. */\nexport const LONE = helper(1) + Math.max(0, 1)\n\n/** Keyed. */\nexport const KEYED = [ns[LONE], mystery, mystery, y, gone, \"text\", { depth: 1 }]\nconst plain = [\"bare\", { key: 1 }]\n";
+
+/// A program whose names lead through a re-export, a namespace and a JSON
+/// module, with a test beside it and a module nothing reaches.
+fn navigable() -> (TempDir, PathBuf) {
+    let (dir, base) = project();
+    for (name, text) in [
+        ("src/index.js", NAV_INDEX),
+        ("src/mid.js", NAV_MID),
+        ("src/data.json", "{ \"depth\": 1 }\n"),
+        ("src/index.test.js", NAV_TEST),
+        ("src/orphan.js", NAV_ORPHAN),
+    ] {
+        dir.write(name, text).expect("a file");
+    }
+    (dir, base)
+}
+
+/// The places a request was answered with, each as `file line:from-to` (or with
+/// both lines, when it goes over more than one), files named from the project.
+fn places(sent: &[Json], base: &Path, id: i64) -> Vec<String> {
+    let found = result(sent, id);
+    let found = found.as_list().expect("a list");
+    let shown = found.iter().map(|found| {
+        let name = found.get("name").and_then(Json::as_text);
+        let found = found.get("location").unwrap_or(found);
+        let range = found.get("range").expect("a range");
+        let at = |end: &str, part: &str| int(range.get(end).and_then(|end| end.get(part)));
+        let uri = found.get("uri").and_then(Json::as_text).expect("a uri");
+        let file = uri.trim_start_matches(&uri_of(base));
+        let named = name.map_or(String::new(), |name| format!("{name} @ "));
+        format!(
+            "{named}{file} {}:{}-{}",
+            at("start", "line"),
+            at("start", "character"),
+            at("end", "character")
+        )
+    });
+    shown.collect()
+}
+
+fn uri_of(base: &Path) -> String {
+    uri(base, "")
+}
+
+#[test]
+fn a_name_leads_to_where_it_is_declared_through_re_exports_namespaces_and_json() {
+    let (_dir, base) = navigable();
+    let from = |id: i64, name: &str, text: &str, before: &str| {
+        asked(id, "textDocument/definition", &base, name, text, before)
+    };
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", NAV_INDEX),
+        did_open(&base, "src/mid.js", NAV_MID),
+        did_open(&base, "src/index.test.js", NAV_TEST),
+        did_open(&base, "src/orphan.js", NAV_ORPHAN),
+        from(2, "src/index.js", NAV_INDEX, "=> pl"),
+        from(3, "src/index.js", NAV_INDEX, "helper as pl"),
+        from(4, "src/index.js", NAV_INDEX, "import { hel"),
+        from(5, "src/index.js", NAV_INDEX, "+ al"),
+        from(6, "src/index.js", NAV_INDEX, "all.hel"),
+        from(7, "src/index.js", NAV_INDEX, "READ = da"),
+        from(8, "src/index.js", NAV_INDEX, "from \"./mid"),
+        from(9, "src/mid.js", NAV_MID, "export { hel"),
+        from(10, "src/index.test.js", NAV_TEST, "expect(twi"),
+        from(11, "src/index.js", NAV_INDEX, "* expect(twi"),
+        from(12, "src/index.js", NAV_INDEX, "+ Ma"),
+        from(13, "src/index.js", NAV_INDEX, "expo"),
+        from(14, "src/orphan.js", NAV_ORPHAN, "= hel"),
+        from(15, "src/index.js", NAV_INDEX, "export const twi"),
+        from(16, "src/index.js", NAV_INDEX, "(val"),
+        from(17, "src/index.js", NAV_INDEX, "plus(val"),
+        from(18, "src/index.js", NAV_INDEX, "toBe(Ma"),
+        from(19, "src/index.js", NAV_INDEX, "* Doub"),
+        from(20, "src/index.js", NAV_INDEX, "import da"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let to = |id: i64| places(&sent, &base, id);
+    let helper = ["src/helper.js 6:13-19"];
+    assert_eq!(
+        to(2),
+        helper,
+        "an import, by another name, through a re-export"
+    );
+    assert_eq!(to(3), helper, "where the import is written");
+    assert_eq!(to(4), helper, "the name it has in the module it comes from");
+    assert_eq!(to(5), ["src/helper.js 0:0-0"], "a namespace is its module");
+    assert_eq!(
+        to(6),
+        helper,
+        "a key of a namespace is what the module exports"
+    );
+    assert_eq!(to(7), ["src/data.json 0:0-0"], "the JSON default import");
+    assert_eq!(to(8), ["src/mid.js 0:0-0"], "a path is its module");
+    assert_eq!(to(9), helper, "a name that is exported from another module");
+    assert_eq!(to(10), ["src/index.js 14:13-18"], "from a test");
+    assert_eq!(
+        to(11),
+        ["src/index.js 14:13-18"],
+        "from the example of a doc comment"
+    );
+    assert_eq!(to(12), [""; 0], "a global is declared nowhere");
+    assert_eq!(to(13), [""; 0], "a keyword is no name");
+    assert_eq!(to(14), helper, "from a module nothing reaches");
+    assert_eq!(
+        to(15),
+        ["src/index.js 14:13-18"],
+        "what is declared there is there"
+    );
+    assert_eq!(to(16), ["src/index.js 14:22-27"], "a parameter");
+    assert_eq!(to(17), ["src/index.js 14:22-27"]);
+    assert_eq!(to(18), [""; 0], "a global, in an example");
+    assert_eq!(to(19), [""; 0], "the prose of a comment is no name");
+    assert_eq!(to(20), ["src/data.json 0:0-0"]);
+}
+
+/// A request for the uses of what is at a place, with or without where it is
+/// declared.
+fn uses(id: i64, base: &Path, (name, text, before): (&str, &str, &str), declaring: bool) -> String {
+    let asked = asked(id, "textDocument/references", base, name, text, before);
+    let context = format!("\"context\": {{ \"includeDeclaration\": {declaring} }}, \"position\"");
+    asked.replacen("\"position\"", &context, 1)
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn every_use_of_a_name_is_listed_in_the_program_its_tests_and_what_nothing_reaches() {
+    let (_dir, base) = navigable();
+    let helper = ("src/helper.js", HELPER, "export const hel");
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", NAV_INDEX),
+        did_open(&base, "src/helper.js", HELPER),
+        did_open(&base, "src/orphan.js", NAV_ORPHAN),
+        uses(2, &base, helper, true),
+        uses(3, &base, helper, false),
+        uses(
+            4,
+            &base,
+            ("src/index.js", NAV_INDEX, "export const twi"),
+            true,
+        ),
+        uses(5, &base, ("src/index.js", NAV_INDEX, "+ Ma"), true),
+        uses(6, &base, ("src/index.js", NAV_INDEX, "+ al"), true),
+        uses(7, &base, ("src/index.js", NAV_INDEX, "READ = da"), true),
+        uses(8, &base, ("src/index.js", NAV_INDEX, "let coun"), true),
+        uses(9, &base, ("src/index.js", NAV_INDEX, "(val"), false),
+        uses(10, &base, ("src/index.js", NAV_INDEX, "expo"), true),
+        uses(11, &base, ("src/index.js", NAV_INDEX, "=> pl"), false),
+        uses(
+            12,
+            &base,
+            ("src/index.js", NAV_INDEX, "export const MAX"),
+            true,
+        ),
+        uses(13, &base, ("src/orphan.js", NAV_ORPHAN, ", myst"), true),
+    ];
+    let (_, sent) = session(&base, &said);
+    let listed = |id: i64| places(&sent, &base, id);
+    let of_helper = [
+        "src/index.js 2:9-15",
+        "src/index.js 2:19-23",
+        "src/index.js 14:32-36",
+        "src/index.js 14:50-56",
+        "src/mid.js 1:9-15",
+        "src/orphan.js 0:9-15",
+        "src/orphan.js 6:20-26",
+    ];
+    let mut with_its_own = vec!["src/helper.js 6:13-19"];
+    with_its_own.extend(of_helper);
+    assert_eq!(
+        listed(2),
+        with_its_own,
+        "where it is declared; where it is imported, by either name; where it is \
+         called; the key of a namespace; a re-export; and a module nothing reaches"
+    );
+    assert_eq!(listed(3), of_helper, "without where it is declared");
+    assert_eq!(
+        listed(11),
+        of_helper,
+        "asked from a use, by another name, it is the same"
+    );
+    assert_eq!(
+        listed(4),
+        [
+            "src/index.js 11:10-15",
+            "src/index.js 14:13-18",
+            "src/index.test.js 0:9-14",
+            "src/index.test.js 3:9-14",
+        ],
+        "in the example of its doc comment and in the test beside it; not in the \
+         prose of a comment, and not as the key of a member in an example"
+    );
+    assert_eq!(
+        listed(5),
+        [
+            "src/index.js 11:25-29",
+            "src/index.js 14:66-70",
+            "src/index.test.js 3:24-28",
+            "src/orphan.js 6:32-36",
+        ],
+        "a global of the ambient library: every use, in every file"
+    );
+    assert_eq!(
+        listed(6),
+        [
+            "src/index.js 1:12-15",
+            "src/index.js 14:46-49",
+            "src/mid.js 0:12-22",
+            "src/mid.js 3:9-19",
+            "src/orphan.js 1:12-14",
+            "src/orphan.js 9:22-24",
+        ],
+        "a namespace is its module: every name the module has, in every file"
+    );
+    assert_eq!(
+        listed(7),
+        ["src/index.js 0:7-11", "src/index.js 20:20-24"],
+        "a JSON module"
+    );
+    assert_eq!(listed(8), ["src/index.js 21:4-11", "src/index.js 22:0-7"]);
+    assert_eq!(
+        listed(9),
+        ["src/index.js 14:37-42", "src/index.js 14:57-62"],
+        "a parameter"
+    );
+    assert_eq!(listed(10), [""; 0], "what is no name has no uses");
+    assert_eq!(
+        listed(12),
+        ["src/index.js 31:10-18", "src/index.js 34:13-21"],
+        "a name with `_` in it, in an example"
+    );
+    assert_eq!(
+        listed(13),
+        [""; 0],
+        "a name nothing declares, that is no global"
+    );
+}
+
+#[test]
+fn names_that_lead_nowhere_lead_nowhere() {
+    let (_dir, base) = navigable();
+    let broken = "export const = (value) => ;\nexport const one = 1\n";
+    let from = |id: i64, name: &str, text: &str, before: &str| {
+        asked(id, "textDocument/definition", &base, name, text, before)
+    };
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", NAV_INDEX),
+        did_open(&base, "src/orphan.js", NAV_ORPHAN),
+        did_open(&base, "notes.txt", "helper"),
+        // An import that is bound to nothing is all there is of it.
+        from(2, "src/orphan.js", NAV_ORPHAN, "y, go"),
+        from(3, "src/orphan.js", NAV_ORPHAN, "mystery, "),
+        from(4, "src/orphan.js", NAV_ORPHAN, "import { z"),
+        // A name nothing declares; a text; the key of an object; the key of what
+        // is no namespace; a file that is no script.
+        from(5, "src/orphan.js", NAV_ORPHAN, ", myst"),
+        from(6, "src/orphan.js", NAV_ORPHAN, "\"te"),
+        from(7, "src/orphan.js", NAV_ORPHAN, "{ dep"),
+        from(8, "src/index.js", NAV_INDEX, "+ Math.ma"),
+        from(9, "notes.txt", "helper", "hel"),
+        // The key of a namespace that is no name.
+        from(10, "src/orphan.js", NAV_ORPHAN, "ns[LO"),
+        did_open(&base, "src/helper.js", broken),
+        // A text and a key that are in no import and no export.
+        from(12, "src/orphan.js", NAV_ORPHAN, "[\"ba"),
+        from(13, "src/orphan.js", NAV_ORPHAN, "{ ke"),
+        // A module the grammar rejects has no names.
+        from(11, "src/helper.js", broken, "export const on"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let to = |id: i64| places(&sent, &base, id);
+    assert_eq!(to(2), ["src/orphan.js 3:9-13"]);
+    assert_eq!(
+        to(10),
+        ["src/orphan.js 6:13-17"],
+        "a name that is a key is a name"
+    );
+    // What is imported by a path that is no path of the project is no name at all.
+    for id in [3, 4, 5, 6, 7, 8, 9, 11, 12, 13] {
+        assert_eq!(to(id), [""; 0], "{id}");
+    }
+}
+
+/// The request for the symbols of a file.
+fn symbols_of(id: i64, base: &Path, name: &str) -> String {
+    let document = Json::map(vec![("uri", Json::text(&uri(base, name)))]);
+    let params = Json::map(vec![("textDocument", document)]);
+    request(id, "textDocument/documentSymbol", params)
+}
+
+/// The request for the symbols of the program that have `query` in their name.
+fn symbols_with(id: i64, query: &str) -> String {
+    let params = Json::map(vec![("query", Json::text(query))]);
+    request(id, "workspace/symbol", params)
+}
+
+/// The kind of each symbol a request was answered with.
+fn kinds(sent: &[Json], id: i64) -> Vec<i64> {
+    let found = result(sent, id);
+    let found = found.as_list().expect("a list").iter();
+    found.map(|symbol| int(symbol.get("kind"))).collect()
+}
+
+#[test]
+fn the_symbols_of_a_file_are_what_it_declares_at_its_top() {
+    let (_dir, base) = navigable();
+    let said = [
+        initialize(&base),
+        // Asked before the program was ever checked: nothing is known.
+        symbols_with(2, ""),
+        symbols_of(3, &base, "src/index.js"),
+        asked(
+            4,
+            "textDocument/definition",
+            &base,
+            "src/index.js",
+            NAV_INDEX,
+            "=> pl",
+        ),
+        notice("initialized", Json::Null),
+        symbols_of(5, &base, "src/index.js"),
+        symbols_of(6, &base, "src/orphan.js"),
+        symbols_of(7, &base, "src/data.json"),
+        symbols_of(8, &base, "src/nothing.js"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let listed = |id: i64| places(&sent, &base, id);
+    for id in [2, 3, 4, 7, 8] {
+        assert_eq!(listed(id), [""; 0], "{id}");
+    }
+    assert_eq!(
+        listed(5),
+        [
+            "twice @ src/index.js 14:13-18",
+            "Thing @ src/index.js 17:13-18",
+            "READ @ src/index.js 20:13-17",
+            "counter @ src/index.js 21:4-11",
+            "MAX_SIZE @ src/index.js 34:13-21",
+        ],
+        "what it declares at its top, in order, and not what it imports"
+    );
+    assert_eq!(
+        kinds(&sent, 5),
+        [12, 5, 14, 13, 14],
+        "a function, a class, a constant, a variable"
+    );
+    let container = result(&sent, 5);
+    let container = container.as_list().expect("symbols")[0]
+        .get("containerName")
+        .cloned();
+    assert_eq!(container, Some(Json::text("src/index.js")));
+    assert_eq!(
+        listed(6),
+        [
+            "LONE @ src/orphan.js 6:13-17",
+            "KEYED @ src/orphan.js 9:13-18",
+            "plain @ src/orphan.js 10:6-11",
+        ],
+        "a module nothing reaches"
+    );
+}
+
+#[test]
+fn the_symbols_of_the_program_are_its_modules_and_what_they_export() {
+    let (_dir, base) = navigable();
+    let said = [
+        initialize(&base),
+        notice("initialized", Json::Null),
+        symbols_with(9, ""),
+        symbols_with(10, "LON"),
+        symbols_with(11, "hel"),
+        symbols_with(12, "no such thing"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let listed = |id: i64| places(&sent, &base, id);
+    assert_eq!(
+        listed(9),
+        [
+            "src/area.js @ src/area.js 0:0-0",
+            "area @ src/area.js 5:16-20",
+            "src/data.json @ src/data.json 0:0-0",
+            "src/helper.js @ src/helper.js 0:0-0",
+            "helper @ src/helper.js 6:13-19",
+            "src/index.js @ src/index.js 0:0-0",
+            "MAX_SIZE @ src/index.js 34:13-21",
+            "READ @ src/index.js 20:13-17",
+            "Thing @ src/index.js 17:13-18",
+            "twice @ src/index.js 14:13-18",
+            "src/index.test.js @ src/index.test.js 0:0-0",
+            "src/mid.js @ src/mid.js 0:0-0",
+            "helper @ src/helper.js 6:13-19",
+            "local @ src/mid.js 2:6-11",
+            "src/orphan.js @ src/orphan.js 0:0-0",
+            "KEYED @ src/orphan.js 9:13-18",
+            "LONE @ src/orphan.js 6:13-17",
+        ],
+        "every module, the tests and what nothing reaches among them, each with what \
+         it exports: a re-export is where it is declared, and a namespace is none"
+    );
+    assert_eq!(
+        kinds(&sent, 9),
+        [2, 12, 2, 2, 12, 2, 14, 14, 5, 12, 2, 2, 12, 14, 2, 14, 14]
+    );
+    assert_eq!(
+        listed(10),
+        ["LONE @ src/orphan.js 6:13-17"],
+        "whatever the case"
+    );
+    assert_eq!(
+        listed(11),
+        [
+            "src/helper.js @ src/helper.js 0:0-0",
+            "helper @ src/helper.js 6:13-19",
+            "helper @ src/helper.js 6:13-19",
+        ]
+    );
+    assert_eq!(listed(12), [""; 0]);
+    // An export is in the module that exports it.
+    let found = result(&sent, 11);
+    let found = found.as_list().expect("symbols");
+    let containers: Vec<Option<&str>> = found
+        .iter()
+        .map(|symbol| symbol.get("containerName").and_then(Json::as_text))
+        .collect();
+    assert_eq!(
+        containers,
+        [Some(""), Some("src/helper.js"), Some("src/mid.js")]
+    );
+}
