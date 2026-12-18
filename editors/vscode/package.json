@@ -1,0 +1,68 @@
+{
+  "name": "sjs-vscode",
+  "displayName": "sjs",
+  "description": "Findings, quick fixes, formatting, hover, signature help and navigation for strict JavaScript, from `sjs lsp`.",
+  "version": "0.1.0",
+  "publisher": "sjs",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Linters",
+    "Formatters",
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:javascript"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In a workspace that is not trusted, the program that is run is the one the user's own settings name, never the workspace's.",
+      "restrictedConfigurations": [
+        "sjs.path"
+      ]
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "sjs.restartServer",
+        "title": "sjs: Restart Language Server"
+      },
+      {
+        "command": "sjs.showOutput",
+        "title": "sjs: Show Output"
+      }
+    ],
+    "configuration": {
+      "title": "sjs",
+      "properties": {
+        "sjs.enable": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Check the JavaScript files of this folder with sjs. Turn it off in the workspace settings of a project that is not written for sjs."
+        },
+        "sjs.path": {
+          "type": "string",
+          "default": "sjs",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `sjs` program to run. A bare `sjs` is looked for on the `PATH`, then in `~/.cargo/bin`. A path may start with `~/` or have `${workspaceFolder}` in it; a relative path is under the workspace folder."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/client.test.js",
+    "test:vscode": "sh test/vscode.sh",
+    "package": "sh package.sh"
+  }
+}

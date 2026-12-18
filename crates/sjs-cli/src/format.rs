@@ -110,7 +110,10 @@ pub(crate) fn run(
 
 /// The text of a file and its canonical layout, or the E000 and E001 findings that
 /// keep it from being laid out.
-fn canonical_of(display: &str, bytes: Vec<u8>) -> Result<(String, String), Vec<Diagnostic>> {
+pub(crate) fn canonical_of(
+    display: &str,
+    bytes: Vec<u8>,
+) -> Result<(String, String), Vec<Diagnostic>> {
     let source = SourceFile::new(display, bytes).map_err(|d| vec![*d])?;
     let (tree, found) = sjs_syntax::parse(&source);
     let unsafe_to_format: Vec<Diagnostic> = found

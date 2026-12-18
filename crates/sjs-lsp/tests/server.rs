@@ -219,6 +219,11 @@ impl Workspace for Fake {
             },
         }]
     }
+
+    fn layout(&mut self, _: &Path, text: &str) -> Option<String> {
+        // What is laid out has each `S!` put right, unless an error is in the way.
+        (!text.contains("E!")).then(|| text.replace("S!", "ok"))
+    }
 }
 
 /// A request, as its body.
@@ -1256,6 +1261,62 @@ fn where_a_name_leads_and_the_symbols_of_a_file_and_of_the_program_are_answered(
     assert_eq!(
         ran.checks.len(),
         1,
+        "asking is no reason to check the program"
+    );
+}
+
+#[test]
+fn a_document_is_formatted_by_one_edit_of_the_whole_of_it_when_the_editor_asks() {
+    let formatting = |id: i64, name: &str| {
+        let params = vec![("textDocument", document(name, 1))];
+        request(id, "textDocument/formatting", Json::map(params))
+    };
+    let said = [
+        initialize(1),
+        did_open("a.js", "é𝄞 S!\nS! end"),
+        did_open("laid.js", "ok\n"),
+        did_open("wrong.js", "S! E!"),
+        formatting(2, "a.js"),
+        formatting(3, "laid.js"),
+        formatting(4, "wrong.js"),
+        formatting(5, "closed.js"),
+        request(6, "textDocument/formatting", Json::Null),
+    ];
+    let ran = session(&said, &[]);
+    let does = ran
+        .answer(1)
+        .get("result")
+        .and_then(|result| result.get("capabilities"));
+    let does = does.expect("capabilities");
+    assert_eq!(
+        does.get("documentFormattingProvider"),
+        Some(&Json::Bool(true))
+    );
+    let result = |id: i64| ran.answer(id).get("result").expect("an answer").clone();
+    let edits = result(2);
+    let edits = edits.as_list().expect("edits");
+    assert_eq!(edits.len(), 1, "one edit: {edits:?}");
+    assert_eq!(edits[0].get("newText"), Some(&Json::text("é𝄞 ok\nok end")));
+    let range = edits[0].get("range").expect("a range");
+    let end = |key: &str| int(range.get("end").and_then(|end| end.get(key)));
+    let start = |key: &str| int(range.get("start").and_then(|start| start.get(key)));
+    assert_eq!((start("line"), start("character")), (0, 0));
+    assert_eq!(
+        (end("line"), end("character")),
+        (1, 6),
+        "the end of the text, as the protocol counts it"
+    );
+    assert_eq!(
+        result(3),
+        Json::List(Vec::new()),
+        "nothing to change in what is laid out"
+    );
+    assert_eq!(result(4), Json::Null, "what cannot be laid out is left");
+    assert_eq!(result(5), Json::Null, "a document that is not open");
+    assert_eq!(result(6), Json::Null, "no document");
+    assert_eq!(
+        ran.checks.len(),
+        3,
         "asking is no reason to check the program"
     );
 }

@@ -1379,3 +1379,96 @@ fn the_symbols_of_the_program_are_its_modules_and_what_they_export() {
         [Some(""), Some("src/helper.js"), Some("src/mid.js")]
     );
 }
+
+#[test]
+fn a_document_is_formatted_as_sjs_format_lays_it_out_and_nothing_is_written() {
+    let (dir, base) = project();
+    dir.write("src/data.json", "{ \"depth\":   1 }\n")
+        .expect("a file");
+    let formatting = |id: i64, name: &str| {
+        let document = Json::map(vec![("uri", Json::text(&uri(&base, name)))]);
+        let params = vec![("textDocument", document)];
+        request(id, "textDocument/formatting", Json::map(params))
+    };
+    let unsaved = "export const one = 1 ;\nexport const two = [ 1,2 ]\n";
+    let rejected = "export const one = 1 == 2\n";
+    let before = snapshot(&base);
+    let said = [
+        initialize(&base),
+        did_open(&base, "src/index.js", INDEX),
+        did_open(&base, "src/helper.js", HELPER),
+        did_open(&base, "src/unsaved.js", unsaved),
+        did_open(&base, "src/rejected.js", rejected),
+        did_open(&base, "src/data.json", "{ \"depth\":   1 }\n"),
+        formatting(2, "src/index.js"),
+        formatting(3, "src/helper.js"),
+        formatting(4, "src/unsaved.js"),
+        formatting(5, "src/rejected.js"),
+        formatting(6, "src/data.json"),
+    ];
+    let (_, sent) = session(&base, &said);
+    let laid = |id: i64| -> Vec<String> {
+        let edits = result(&sent, id);
+        let edits = edits.as_list().expect("edits").iter();
+        let text = edits.filter_map(|edit| edit.get("newText")?.as_text());
+        text.map(str::to_owned).collect()
+    };
+    // What `sjs format --write` makes of the same file, in a copy of the project.
+    let (copy, _) = project();
+    copy.write("src/unsaved.js", unsaved).expect("a file");
+    let list = ["format", "--write", "src/index.js", "src/unsaved.js"];
+    let written = run_with_stdin(SJS, &list, Some(copy.path()), None).expect("sjs runs");
+    assert_eq!(written.status, Some(0));
+    let read = |name: &str| std::fs::read_to_string(copy.path().join(name)).expect("a file");
+    assert_eq!(laid(2), [read("src/index.js")]);
+    assert_ne!(read("src/index.js"), INDEX);
+    assert_eq!(laid(4), [read("src/unsaved.js")], "as the editor has it");
+    assert_eq!(laid(3), [""; 0], "laid out already");
+    assert_eq!(result(&sent, 5), Json::Null, "E000: not safe to lay out");
+    assert_eq!(result(&sent, 6), Json::Null, "no script");
+    assert_eq!(snapshot(&base), before, "nothing is written");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_reached_by_a_link_is_named_as_the_editor_names_it() {
+    let (dir, base) = project();
+    let link = base.with_file_name("us162-as-the-editor-has-it");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&base, &link).expect("a link");
+    dir.write("src/alias.js", HELPER).expect("a file");
+    std::os::unix::fs::symlink(base.join("src/alias.js"), base.join("src/linked.js"))
+        .expect("a link");
+    let said = [
+        initialize(&link),
+        did_open(&link, "src/index.js", INDEX),
+        did_open(&link, "src/linked.js", "export const one = 1 ;\n"),
+        asked(
+            2,
+            "textDocument/definition",
+            &link,
+            "src/index.js",
+            INDEX,
+            "= hel",
+        ),
+    ];
+    let (_, sent) = session(&base, &said);
+    std::fs::remove_file(&link).expect("the link is removed");
+    let found = published(&sent);
+    let files: Vec<&str> = found.keys().map(String::as_str).collect();
+    assert_eq!(
+        files,
+        [
+            uri(&link, "src/area.js"),
+            uri(&link, "src/index.js"),
+            uri(&link, "src/linked.js")
+        ],
+        "an open document by the path it was opened by, another file under the root as it was named"
+    );
+    let places = result(&sent, 2);
+    let places = places.as_list().expect("places").iter();
+    let places: Vec<&str> = places
+        .filter_map(|place| place.get("uri")?.as_text())
+        .collect();
+    assert_eq!(places, [uri(&link, "src/helper.js")]);
+}

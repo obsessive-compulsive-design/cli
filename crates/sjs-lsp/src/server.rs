@@ -8,8 +8,9 @@
 //! checked again with them, and what is found is published file by file. A style
 //! finding that has a replacement is offered as a code action when the editor asks
 //! for the actions of a range: one action a finding, which replaces what the
-//! finding marks and nothing else. Nothing is ever applied here, and nothing is
-//! written anywhere but to the client.
+//! finding marks and nothing else. The canonical layout of a document is one edit
+//! of the whole of it, when the editor asks for the document to be formatted.
+//! Nothing is ever applied here, and nothing is written anywhere but to the client.
 
 use crate::text::{offset, position};
 use crate::uri::{path_of, uri_of};
@@ -68,6 +69,10 @@ pub trait Workspace {
     /// The symbols of the program whose name has `query` in it: its modules and
     /// what they export.
     fn program_symbols(&mut self, query: &str) -> Vec<Symbol>;
+
+    /// The canonical layout (SPEC.md §9) of a file whose text is `text`: `None`
+    /// for a file that is not laid out, or that cannot be laid out safely as it is.
+    fn layout(&mut self, path: &Path, text: &str) -> Option<String>;
 }
 
 /// What is shown of a name (STORIES.md US-163).
@@ -338,6 +343,10 @@ impl Server<'_> {
                 let symbols = found.iter().map(|symbol| self.symbol(symbol));
                 Self::answer(out, id, Json::List(symbols.collect()))
             }
+            (Life::Serving, "textDocument/formatting") => {
+                let edits = self.laid_out(params).map_or(Json::Null, Json::List);
+                Self::answer(out, id, edits)
+            }
             (Life::Serving, "textDocument/hover") => {
                 let shown = self.hovered(params).unwrap_or(Json::Null);
                 Self::answer(out, id, shown)
@@ -465,6 +474,21 @@ impl Server<'_> {
             ("activeSignature", Json::Int(0)),
             ("activeParameter", Json::Int(active)),
         ]))
+    }
+
+    /// What makes an open document its canonical layout: one edit, which replaces
+    /// the whole of it, and none when it is laid out already. `None` for a
+    /// document that is not open, or that cannot be laid out.
+    fn laid_out(&mut self, params: &Json) -> Option<Vec<Json>> {
+        let (_, path) = document_of(params)?;
+        let text = self.open.get(&path)?.text.clone();
+        let canonical = self.workspace.layout(&path, &text)?;
+        let whole = ((0, 0), position(&text, text.len()));
+        let edit = Json::map(vec![
+            ("range", range_of(whole)),
+            ("newText", Json::text(&canonical)),
+        ]);
+        Some((canonical != text).then_some(edit).into_iter().collect())
     }
 
     /// The code actions of a range of a document: one for each style finding in
@@ -640,6 +664,7 @@ fn capabilities() -> Json {
     let does = Json::map(vec![
         ("textDocumentSync", sync),
         ("codeActionProvider", Json::Bool(true)),
+        ("documentFormattingProvider", Json::Bool(true)),
         ("hoverProvider", Json::Bool(true)),
         ("definitionProvider", Json::Bool(true)),
         ("referencesProvider", Json::Bool(true)),

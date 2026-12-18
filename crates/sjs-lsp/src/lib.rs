@@ -8,7 +8,8 @@
 //! - [`text`]: places in a text as the protocol counts them.
 //! - [`server`]: the server: its life (`initialize`, `shutdown`, `exit`), the
 //!   documents the editor holds open, the findings of the program published as
-//!   diagnostics, and each style finding's replacement offered as a code action.
+//!   diagnostics, each style finding's replacement offered as a code action, and
+//!   the canonical layout of a document as an edit when the editor asks for it.
 //!
 //! What the findings of a program are is not decided here: the server is given a
 //! [`Workspace`], which checks the program with the open documents as the editor

@@ -7,7 +7,8 @@
 //! directory) when there is one, and each open document: a file is checked while
 //! it is open, whatever reaches it. Each check goes on from the one before
 //! (US-161): a file that is as it was is not parsed, linked or inferred again.
-//! Nothing is written but the answers.
+//! A document is formatted as `sjs format` lays it out, as one edit the editor
+//! applies. Nothing is written but the answers.
 
 use crate::exit::Outcome;
 use crate::navigate;
@@ -59,6 +60,29 @@ pub struct Program {
     /// Where the program is when the editor names no root.
     cwd: PathBuf,
     kept: Kept,
+    names: Names,
+}
+
+/// How the editor names the files of the program. The program is checked by
+/// where its files are on disk, links followed, and the editor may have reached
+/// them by a link: what it is told of a file names the file as the editor does.
+#[derive(Default)]
+struct Names {
+    /// Each open document: where it is, and the path the editor opened it by.
+    open: BTreeMap<PathBuf, PathBuf>,
+    /// The root of the program: where it is, and as it was named.
+    root: (PathBuf, PathBuf),
+}
+
+impl Names {
+    /// A file as the editor names it: by the path it opened it by, or else under
+    /// the root as the root was named; as it is, for a file that is under neither.
+    fn of(&self, path: &Path) -> PathBuf {
+        let (base, named) = &self.root;
+        let under = path.strip_prefix(base).ok().map(|rest| named.join(rest));
+        let open = self.open.get(path).cloned();
+        open.or(under).unwrap_or(path.to_path_buf())
+    }
 }
 
 impl Program {
@@ -68,6 +92,7 @@ impl Program {
         Self {
             cwd: cwd.to_path_buf(),
             kept: Kept::default(),
+            names: Names::default(),
         }
     }
 }
@@ -78,14 +103,20 @@ impl Workspace for Program {
         root: Option<&Path>,
         open: &BTreeMap<PathBuf, String>,
     ) -> Result<Vec<Checked>, String> {
-        let base = root.unwrap_or(&self.cwd);
-        let base = Disk.canonical(base).unwrap_or(base.to_path_buf());
+        let given = root.unwrap_or(&self.cwd);
+        let base = Disk.canonical(given).unwrap_or(given.to_path_buf());
         // The editor's documents by where they are, as the disk has it.
         let placed = open.iter().map(|(path, text)| {
-            let path = Disk.canonical(path).unwrap_or(path.clone());
-            (path, text.clone())
+            let placed = Disk.canonical(path).unwrap_or(path.clone());
+            ((placed.clone(), path.clone()), (placed, text.clone()))
         });
-        let open: BTreeMap<PathBuf, String> = placed.collect();
+        let (opened, open): (BTreeMap<PathBuf, PathBuf>, BTreeMap<PathBuf, String>) =
+            placed.unzip();
+        self.names = Names {
+            open: opened,
+            root: (base.clone(), given.to_path_buf()),
+        };
+        let editor = &self.names;
         let host = Editor { open: &open };
         let index = base.join("src").join("index.js");
         let mut roots: Vec<PathBuf> = Vec::new();
@@ -106,7 +137,8 @@ impl Workspace for Program {
                 .entry(finding.path.clone())
                 .or_insert_with(|| Checked {
                     name: finding.path.clone(),
-                    path: named.map_or(base.join(&finding.path), |(_, path, _)| path.clone()),
+                    path: editor
+                        .of(&named.map_or(base.join(&finding.path), |(_, path, _)| path.clone())),
                     text: named.and_then(|(.., text)| text.clone()),
                     findings: Vec::new(),
                 });
@@ -205,6 +237,14 @@ impl Workspace for Program {
             .map(|symbol| self.symbol(symbol))
             .collect()
     }
+
+    fn layout(&mut self, path: &Path, text: &str) -> Option<String> {
+        // What `sjs format` lays out: a script the parser has no E000 or E001 for.
+        let script = path.extension().is_some_and(|kind| kind == "js");
+        let name = path.to_string_lossy();
+        let laid = script.then(|| crate::format::canonical_of(&name, text.as_bytes().to_vec()));
+        laid.and_then(Result::ok).map(|(_, canonical)| canonical)
+    }
 }
 
 impl Program {
@@ -216,7 +256,7 @@ impl Program {
         let text = module.and_then(script_of).map(|(source, _)| source.text());
         let text = text.unwrap_or_default();
         Location {
-            path: path.clone(),
+            path: self.names.of(path),
             range: (position(text, *from), position(text, *to)),
         }
     }
