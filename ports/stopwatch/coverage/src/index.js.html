@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>src/index.js</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c1e21; --soft: #5f6670; --paper: #ffffff; --card: #f3f5f7; --line: #c3c9d0; --mark: #1f6feb; --miss: #ffe3e0; --branch: #ffd58a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e6e8eb; --soft: #9aa3ad; --paper: #15171a; --card: #1f2328; --line: #454c55; --mark: #6ea8ff; --miss: #5a1f1d; --branch: #7a5200; } }
+body { margin: 0; padding: 1.5rem; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 1rem; font-size: 1.4rem; overflow-wrap: anywhere; }
+a { color: var(--mark); }
+table { border-collapse: collapse; }
+th, td { padding: 0.2rem 1rem 0.2rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+table.source { width: 100%; font: 13px/1.45 ui-monospace, monospace; }
+table.source td { padding: 0 0.6rem; border: 0; text-align: left; white-space: pre; }
+table.source td.at, table.source td.hits { color: var(--soft); text-align: right; width: 1%; }
+tr.miss td { background: var(--miss); }
+mark { background: var(--branch); color: inherit; }
+.soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<p><a href="../index.html">All files</a></p>
+<h1>src/index.js</h1>
+<p class="soft">Lines 100.00% (10/10), branches 100.00% (4/4), functions 66.67% (6/9), statements 100.00% (10/10).</p>
+<table class="source">
+<tr><td class="at">1</td><td class="hits"></td><td>/**</td></tr>
+<tr><td class="at">2</td><td class="hits"></td><td> * Makes the stopwatch component: the time it has run, a button that starts and stops it and one</td></tr>
+<tr><td class="at">3</td><td class="hits"></td><td> * that clears it. While it runs, its host calls it back at every step.</td></tr>
+<tr><td class="at">4</td><td class="hits"></td><td> *</td></tr>
+<tr><td class="at">5</td><td class="hits"></td><td> * @param options What the host gives of React.</td></tr>
+<tr><td class="at">6</td><td class="hits"></td><td> * @param options.h Makes an element of a type, with its properties and its children.</td></tr>
+<tr><td class="at">7</td><td class="hits"></td><td> * @param options.useState Keeps a value from one rendering to the next.</td></tr>
+<tr><td class="at">8</td><td class="hits"></td><td> * @param options.useEffect Runs after a rendering in which what it depends on changed.</td></tr>
+<tr><td class="at">9</td><td class="hits"></td><td> * @param options.fragment The type of an element that is only its children: `React.Fragment`.</td></tr>
+<tr><td class="at">10</td><td class="hits"></td><td> * @returns The component.</td></tr>
+<tr><td class="at">11</td><td class="hits"></td><td> */</td></tr>
+<tr><td class="at">12</td><td class="hits">1x</td><td>export const createStopwatch = ({ h, useState, useEffect, fragment }) =&gt; {</td></tr>
+<tr><td class="at">13</td><td class="hits">2x</td><td>  const stopwatch = ({ step, every }) =&gt; {</td></tr>
+<tr><td class="at">14</td><td class="hits">2x</td><td>    const [ticks, setTicks] = useState(0)</td></tr>
+<tr><td class="at">15</td><td class="hits">2x</td><td>    const [isRunning, setRunning] = useState(false)</td></tr>
+<tr><td class="at">16</td><td class="hits">2x</td><td>    useEffect(</td></tr>
+<tr><td class="at">17</td><td class="hits"></td><td>      () =&gt; {</td></tr>
+<tr><td class="at">18</td><td class="hits">2x</td><td>        if (!isRunning) {</td></tr>
+<tr><td class="at">19</td><td class="hits">1x</td><td>          return () =&gt; undefined</td></tr>
+<tr><td class="at">20</td><td class="hits"></td><td>        }</td></tr>
+<tr><td class="at">21</td><td class="hits">1x</td><td>        return every(() =&gt; setTicks((before) =&gt; before + 1), step)</td></tr>
+<tr><td class="at">22</td><td class="hits"></td><td>      },</td></tr>
+<tr><td class="at">23</td><td class="hits"></td><td>      [isRunning, step],</td></tr>
+<tr><td class="at">24</td><td class="hits"></td><td>    )</td></tr>
+<tr><td class="at">25</td><td class="hits">2x</td><td>    return h(</td></tr>
+<tr><td class="at">26</td><td class="hits"></td><td>      fragment,</td></tr>
+<tr><td class="at">27</td><td class="hits"></td><td>      {},</td></tr>
+<tr><td class="at">28</td><td class="hits"></td><td>      [</td></tr>
+<tr><td class="at">29</td><td class="hits"></td><td>        h(&quot;time&quot;, {}, [String(ticks * step)]),</td></tr>
+<tr><td class="at">30</td><td class="hits"></td><td>        h(&quot;button&quot;, { onClick: () =&gt; setRunning(!isRunning) }, [isRunning ? &quot;stop&quot; : &quot;start&quot;]),</td></tr>
+<tr><td class="at">31</td><td class="hits"></td><td>        h(&quot;button&quot;, { onClick: () =&gt; setTicks(() =&gt; 0) }, [&quot;clear&quot;]),</td></tr>
+<tr><td class="at">32</td><td class="hits"></td><td>      ],</td></tr>
+<tr><td class="at">33</td><td class="hits"></td><td>    )</td></tr>
+<tr><td class="at">34</td><td class="hits"></td><td>  }</td></tr>
+<tr><td class="at">35</td><td class="hits">2x</td><td>  return stopwatch</td></tr>
+<tr><td class="at">36</td><td class="hits"></td><td>}</td></tr>
+</table>
+</body>
+</html>

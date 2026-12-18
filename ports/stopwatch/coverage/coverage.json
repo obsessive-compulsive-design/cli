@@ -1,0 +1,51 @@
+{
+  "total": {
+    "lines": {
+      "covered": 10,
+      "total": 10,
+      "percent": "100.00"
+    },
+    "branches": {
+      "covered": 4,
+      "total": 4,
+      "percent": "100.00"
+    },
+    "functions": {
+      "covered": 6,
+      "total": 9,
+      "percent": "66.67"
+    },
+    "statements": {
+      "covered": 10,
+      "total": 10,
+      "percent": "100.00"
+    }
+  },
+  "files": [
+    {
+      "file": "src/index.js",
+      "lines": {
+        "covered": 10,
+        "total": 10,
+        "percent": "100.00"
+      },
+      "branches": {
+        "covered": 4,
+        "total": 4,
+        "percent": "100.00"
+      },
+      "functions": {
+        "covered": 6,
+        "total": 9,
+        "percent": "66.67"
+      },
+      "statements": {
+        "covered": 10,
+        "total": 10,
+        "percent": "100.00"
+      },
+      "uncoveredLines": [],
+      "uncoveredBranches": []
+    }
+  ]
+}

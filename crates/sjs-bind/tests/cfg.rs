@@ -253,3 +253,57 @@ fn what_runs_with_a_node_leaves_out_the_functions_written_in_it() {
         Some(true)
     );
 }
+
+#[test]
+fn where_a_statement_is_entered_from_and_what_falls_into_a_case() {
+    // STORIES.md US-165: what `sjs-check` reads of a graph (E117, E108) is held
+    // here, where the graph is built.
+    let text = "a()\nif (b) {\n  c()\n}\nwhile (true) {\n  d()\n}\ne()\n";
+    let graphs = built(text);
+    let graph = &graphs[0];
+    let reached = graph.reachable();
+    let range = |part: &str| {
+        let start = text.find(part).expect("the part");
+        (start, start + part.len())
+    };
+    assert_eq!(graph.entered(range("a()"), &reached), Some(true));
+    assert_eq!(
+        graph.entered(range("{\n  c()\n}"), &reached),
+        Some(true),
+        "a block"
+    );
+    assert_eq!(graph.entered(range("c()"), &reached), Some(true));
+    assert_eq!(
+        graph.entered(range("e()"), &reached),
+        Some(false),
+        "after a loop that never ends, nothing is entered"
+    );
+    assert_eq!(
+        graph.entered(range("(b)"), &reached),
+        None,
+        "no statement is there"
+    );
+    assert_eq!(graph.entered((0, 1), &reached), None);
+    // Entered from nothing that is reached is not entered.
+    let nothing = vec![false; reached.len()];
+    assert_eq!(graph.entered(range("a()"), &nothing), Some(false));
+
+    // Each clause but the last is one that the one before may fall into: with
+    // where its label is, and what falls out of it.
+    let text = "switch (a) {\n  case 1: {\n    b()\n  }\n  case 2: {\n    c()\n    break\n  }\n  default: {\n    d()\n  }\n}\n";
+    let graphs = built(text);
+    let falls = &graphs[0].falls;
+    let labels: Vec<&str> = falls
+        .iter()
+        .map(|(label, _)| &text[label.byte_start..label.byte_end])
+        .collect();
+    assert_eq!(
+        labels,
+        ["case 1:", "case 2:"],
+        "not the last: nothing comes after it"
+    );
+    let falling: Vec<bool> = falls.iter().map(|(_, from)| !from.is_empty()).collect();
+    assert_eq!(falling, [true, false], "the second ends in a `break`");
+    let alone = built("switch (a) {\n  default: {\n    d()\n  }\n}\n");
+    assert_eq!(alone[0].falls.len(), 0);
+}

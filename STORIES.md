@@ -5917,7 +5917,71 @@ hover on a generic shows the instantiation at that call.
 (E207) still resolves; references to an ambient global list every use.
 
 #### US-165 Acceptance ports and final conformance audit
-§11.2 M5, §11.3 · After: US-149, US-156, US-164 · Size: M · M5
+§11.2 M5, §11.3 · After: US-149, US-156, US-164 · Size: M · M5 · **Status: complete** (2026-12-17)
+
+> Delivered in `ports/` (the two ports), `docs/host-boundary.md`,
+> `crates/sjs-cli/tests/audit.rs` (the audit), `tests/conformance/boundaries.txt`,
+> `tests/audit/survivors.txt`, `scripts/mutants.sh`, `scripts/memory-guard.sh`,
+> and 18 new fixtures.
+> **The ports.** No module of either team's codebase was to hand, so on the
+> product owner's word (2026-12-13) two example modules were written to stand
+> for them: React components that use `useState`, `useEffect` and
+> `React.Fragment`, with React imported from a CDN. `ports/counter/` tells its
+> host of every count through an effect; `ports/stopwatch/` starts and stops a
+> timer in an effect that returns its cleanup. In each, `src/index.js` is the
+> component in Strict JS (a factory that is given the hooks, `h` and the
+> fragment), `src/index.test.js` tests it against stand-ins for React (two tests
+> each, passing under `sjs test`), and `host.js`, outside the subset and
+> unchecked, imports React from `https://esm.sh/react@19` and passes it in.
+> `docs/host-boundary.md` is what that taught, with what `runtime/` and its
+> three hosts taught before: what has to cross the line and which code says so
+> (E201 for the CDN import, no JSX in the grammar, E150 for a parameter named
+> `Fragment`, E100 for `null` properties, E204 for `document`, E111 for an effect
+> that returns a cleanup on one path only), and where the line should fall.
+> **The audit** (`cargo test -p sjs-cli --test audit`): (1) every story is
+> marked complete, and every story `codes.txt` names is one; (2) every code has
+> a fixture that expects it, and a near miss: a fixture named `near-miss…` in a
+> directory named for the code that does not expect it, or the fixture at one of
+> its boundaries. Sixteen codes had none by that name and have one now (E102,
+> E103, E105, E120, E122, E130, E131, E161, E202, E401, E403, S001, S002, S012,
+> S020, S030); (3) the boundaries the spec names for a rule are in
+> `boundaries.txt`, each with the fixture exactly at it, which must not expect
+> the code, and the one past it, which must: the six limits of §8.2 (60 and 61
+> lines, and so on), the 100 columns of S006, the chain of 3 calls of S010, and
+> the range of an `int32` for E104 (2³¹−1 and −2³¹ against 2³¹ and −2³¹−1: two
+> new fixtures); (4) an example of `SPEC.md` is a block fenced as `js`; its
+> fixture is `tests/conformance/spec/<section>-<n>.js`, which must be the
+> example line for line under its `// expect:` lines and must expect exactly
+> the codes the example names, or none. A fixture no example is left for is a
+> failure too. The spec has no such block today (its two fenced blocks are the
+> grammar and the listing of the test API; its examples are in the prose, and
+> the fixtures of each rule's story are theirs), so the audit holds for the day
+> one is added: a test gives it a spec with examples and no fixtures, and it
+> fails; (5) CI asserts the acceptance criteria: `dist/` byte for byte
+> (`cargo test`, `tests/build.rs`), the four runners (`scripts/portability.mjs`),
+> the throughput and the re-check (`cargo bench -p sjs-cli`, floors of 100 000
+> lines a second and 100 ms): the audit reads the workflow and the benches for
+> each; (6) the ports pass the checker with no finding and name nothing of
+> React. **Mutants.** `cargo mutants` over the whole workspace
+> (2026-12-13 to 2026-12-17): 9 188 mutants, 8 033 caught, 1 037 that do not
+> compile, 99 out of time and 19 that survived. The 99 are caught: in 33 a test
+> had failed before the time was up, and in the other 66 tests that end in under
+> a second had not ended. Run again with 300 seconds each (2026-12-17), 4 of
+> the 99 ended inside the time (the guard killed three that filled memory, and
+> one overflowed a number), 95 ran out of time again (35 with a test
+> that had failed, 60 with tests that had not ended) and none survived. Of the 19, 16 were held by the tests of another crate
+> or by none, and have a test in their own now (`sjs-bind/tests/cfg.rs`,
+> `sjs-format/tests/report.rs`, `sjs-infer/tests/context.rs`,
+> `sjs-syntax/tests/recovery.rs`); three no test can tell from the code, and
+> `survivors.txt` says why of each. A mutant can make a loop fill memory without
+> end (a run without a limit came to hold 130 GB), and macOS enforces none of
+> its own, so `scripts/mutants.sh` tests one mutant at a time under
+> `scripts/memory-guard.sh`, which kills a test that holds more than 2 GB (the
+> most a test holds is 670 MB): the run held 3.7 GB at most. **Limits:** the examples in the prose of
+> the spec are matched to fixtures by no machine; whole-workspace mutation
+> testing is a script to be run by hand, not a CI job, for the hours it takes;
+> the ports are examples, not the teams' own code, and the document is to be
+> read again against a real port.
 
 **Done when**
 - One real module from each of the two teams' codebases is ported, with the host-file

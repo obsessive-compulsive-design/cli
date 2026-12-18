@@ -563,3 +563,36 @@ fn a_callback_used_in_any_other_way_is_not_generic_in_what_it_gives() {
         );
     }
 }
+
+#[test]
+fn an_arrow_asked_for_before_the_one_around_it_knows_what_that_one_is_passed() {
+    // STORIES.md US-165: the one around it is typed first, whichever is asked for.
+    use sjs_syntax::{Element, NodeKind, NodeRef};
+    fn arrows<'t>(node: NodeRef<'t>, found: &mut Vec<NodeRef<'t>>) {
+        for child in node.children() {
+            if let Element::Node(inner) = child {
+                if inner.kind() == NodeKind::ArrowFunction {
+                    found.push(inner);
+                }
+                arrows(inner, found);
+            }
+        }
+    }
+    let text = "const run = (f) => f(1)\nexport const r = run((x) => () => x)\n";
+    let source = SourceFile::new("a.js", text.as_bytes().to_vec()).expect("utf-8");
+    let (tree, _) = parse(&source);
+    let (bindings, _) = bind(&source, &tree);
+    let mut types = Types::new();
+    let facts = sjs_infer::infer_bindings(&source, &tree, &bindings, &Facts::default(), &mut types);
+    let mut found = Vec::new();
+    arrows(tree.root(), &mut found);
+    let inner = *found.last().expect("the inner arrow");
+    let mut judge = sjs_infer::Typer::new(&source, &tree, &bindings, &facts, &mut types);
+    let ty = judge.type_of(Element::Node(inner)).expect("a type");
+    drop(judge);
+    let class = |_: ClassId| String::new();
+    assert_eq!(
+        sjs_types::Printer::new(&types, &class).print(ty),
+        "(): int32"
+    );
+}

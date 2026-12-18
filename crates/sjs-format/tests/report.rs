@@ -108,3 +108,31 @@ fn a_canonical_file_has_no_diff_and_no_findings() {
         Vec::new()
     );
 }
+
+#[test]
+fn what_the_parser_found_of_style_is_no_change_the_layout_claims_again() {
+    // STORIES.md US-165: a single-quoted string, a semicolon and `i++` are the
+    // parser's findings (S001, S002, S012). The layout changes the same text, and
+    // the report leaves each to the parser: no layout finding, and nothing no
+    // pass claims.
+    let text =
+        "/** The a. */\nconst A = 'a';\n\n/** The i. */\nlet i = 0\ni++\n\nexport { A as a, i }\n";
+    let f = file(text);
+    let (tree, parsed) = parse(&f);
+    let found: Vec<String> = parsed.iter().map(|d| d.code.to_string()).collect();
+    assert_eq!(found, ["S001", "S002", "S012"], "what the parser finds");
+    let report = Formatter::new(&f, &tree).report(&parsed);
+    let claimed: Vec<String> = report.findings.iter().map(|d| d.code.to_string()).collect();
+    assert_eq!(claimed, [""; 0], "{:?}", report.findings);
+    assert!(report.unclassified.is_empty(), "{:?}", report.unclassified);
+}
+
+#[test]
+fn a_comment_before_a_dropped_semicolon_stays_before_one_that_ends_the_line() {
+    // STORIES.md US-165: the `;` goes, and its comment is written where it is. Put at
+    // the line's end it would come after the `//`, and be part of that one.
+    assert_eq!(
+        module("x = a + // why\n  b /* c */;\n"),
+        "x = a + b /* c */  // why\n"
+    );
+}

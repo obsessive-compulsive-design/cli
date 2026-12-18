@@ -1,0 +1,14 @@
+# The boundaries SPEC.md names for a rule (STORIES.md §0.2 item 2), each with the
+# fixture exactly at it, which the rule leaves alone, and the fixture one past it,
+# which the rule finds. The audit in crates/sjs-cli/tests/audit.rs holds every line
+# to that: CODE, the fixture at the boundary, the fixture past it, then what the
+# boundary is.
+E104 04-operators/E104/boundary-int32-in-range.js 04-operators/E104/boundary-int32-out-of-range.js an int32 is an integer in [-2^31, 2^31) (§3.1)
+E140 08-limits/pass/function-length-60.js 08-limits/E140/function-length-61.js 60 lines in a function (§8.2)
+E141 08-limits/pass/complexity-12.js 08-limits/E141/complexity-13.js a complexity of 12 (§8.2)
+E142 08-limits/pass/nesting-depth-4.js 08-limits/E142/nesting-depth-5.js 4 blocks deep (§8.2)
+E143 08-limits/pass/parameters-4.js 08-limits/E143/parameters-5.js 4 parameters (§8.2)
+E144 08-limits/pass/file-length-600.js 08-limits/E144/file-length-601.js 600 lines in a file (§8.2)
+E145 08-limits/pass/class-members-20.js 08-limits/E145/class-members-21.js 20 members in a class (§8.2)
+S006 09-comments/S006/near-miss-long-lines.js 09-comments/S006/long-line-comment.js 100 columns in a line (§9.1)
+S010 09-breaking/S010/near-miss-chains.js 09-breaking/S010/three-calls-on-one-line.js a chain of 3 calls (§9.3)

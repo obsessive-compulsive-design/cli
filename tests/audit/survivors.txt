@@ -1,0 +1,11 @@
+# Every mutant of the workspace that survives `cargo mutants` and is no fault of the
+# tests (STORIES.md US-165): each as `cargo mutants` names it, then, indented, why no
+# test can tell it from the code. `scripts/mutants.sh` runs every mutant and holds what
+# survives against this list; the audit in crates/sjs-cli/tests/audit.rs holds the list
+# to its form.
+crates/sjs-syntax/src/lexer.rs:162:61: replace < with <= in Lexer<'a>::restore
+    The two differ for a finding exactly where the token that is lexed again starts. That token was read as `/` or `/=`, and neither is ever reported: no such finding can be there.
+crates/sjs-testkit/src/fuzz.rs:136:27: replace < with <= in run
+    The two differ when the time that passed is, to the nanosecond, the time that was given: one input more or less, and no test can have the clock read that.
+crates/sjs-testkit/src/snapshot.rs:159:81: replace + with * in unified_diff
+    It compares with `table[i][j]` in place of `table[i][j + 1]`. Here the lines differ, so `table[i][j]` is the greater of `table[i + 1][j]` and `table[i][j + 1]`: the first is no less than it exactly when it is no less than the second.
