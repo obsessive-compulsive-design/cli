@@ -1,55 +1,17 @@
-// A Language Server Protocol client over the standard streams of a process: the
-// framing (`Content-Length`), requests that are answered, and notifications.
-// Nothing here knows of VS Code, so it runs, and is tested, under plain node.
+// A Language Server Protocol client over the standard streams of a process:
+// requests that are answered, and notifications. Nothing here knows of VS Code,
+// so it runs, and is tested, under plain node. This is the host of the framing
+// module: the process, its streams and the JSON are node's, and stay here.
 
 'use strict'
 
 const { spawn } = require('node:child_process')
 
-const SEPARATOR = Buffer.from('\r\n\r\n')
-
-/**
- * Takes the whole messages off the front of what has arrived.
- *
- * @param {Buffer} arrived What has arrived and is not read yet.
- * @returns {{ bodies: string[], rest: Buffer }} The bodies of the messages that
- *   are whole, and what is left of a message that is not.
- */
-function framed(arrived) {
-  const bodies = []
-  let rest = arrived
-  for (;;) {
-    const end = rest.indexOf(SEPARATOR)
-    if (end < 0) {
-      break
-    }
-    const header = rest.subarray(0, end).toString('ascii')
-    const length = /content-length: *(\d+)/i.exec(header)
-    if (length === null) {
-      throw new Error(`a message without a Content-Length: ${header}`)
-    }
-    const from = end + SEPARATOR.length
-    const to = from + Number(length[1])
-    if (rest.length < to) {
-      break
-    }
-    bodies.push(rest.subarray(from, to).toString('utf8'))
-    rest = rest.subarray(to)
-  }
-  return { bodies, rest }
-}
-
-/**
- * A message as it is written to the server.
- *
- * @param {object} message The message.
- * @returns {Buffer} Its header and its body.
- */
-function frame(message) {
-  const body = Buffer.from(JSON.stringify(message), 'utf8')
-  const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii')
-  return Buffer.concat([header, body])
-}
+// The framing of the protocol is a module of Strict JS (`framing/src/index.js`,
+// checked and tested by `sjs`): it knows of bytes and text and nothing of node.
+// It is an ES module and this file is not, so it is loaded when it is first
+// needed, and what is written or read before then waits for it.
+const framing = import('./framing/src/index.js')
 
 /** A server process and the conversation with it. */
 class Client {
@@ -87,7 +49,7 @@ class Client {
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     this.process = child
-    child.stdout.on('data', (chunk) => this.read(chunk))
+    framing.then(({ framed }) => child.stdout.on('data', (chunk) => this.read(framed, chunk)))
     child.stderr.on('data', (chunk) => this.onLog(chunk.toString('utf8')))
     // A pipe that closes is known by the exit: writing to it is no other failure.
     child.stdin.on('error', () => {})
@@ -108,17 +70,15 @@ class Client {
     this.gone(how)
   }
 
-  read(chunk) {
-    let bodies = []
-    try {
-      const taken = framed(Buffer.concat([this.arrived, chunk]))
-      bodies = taken.bodies
-      this.arrived = taken.rest
-    } catch (error) {
-      this.onLog(`${error.message}\n`)
+  read(framed, chunk) {
+    const taken = framed(Buffer.concat([this.arrived, chunk]))
+    this.arrived = taken.rest
+    if (taken.broken) {
+      // Nothing after a header without a length can be told apart.
+      this.onLog('a message without a Content-Length: what arrived is dropped\n')
       this.arrived = Buffer.alloc(0)
     }
-    for (const body of bodies) {
+    for (const body of taken.bodies) {
       let message
       try {
         message = JSON.parse(body)
@@ -154,9 +114,13 @@ class Client {
   }
 
   write(message) {
-    if (this.process !== null) {
-      this.process.stdin.write(frame(message))
-    }
+    const body = JSON.stringify(message)
+    // In the order they were written: each waits for the module, as the first did.
+    framing.then(({ frame }) => {
+      if (this.process !== null) {
+        this.process.stdin.write(frame(body))
+      }
+    })
   }
 
   /**
@@ -214,4 +178,4 @@ class Client {
   }
 }
 
-module.exports = { Client, framed, frame }
+module.exports = { Client }

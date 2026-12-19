@@ -1,4 +1,5 @@
-// The client against the real server: `node --test test/client.test.js`, after
+// The client against the real server (the framing has tests of its own, in
+// `framing/src/index.test.js`, which `sjs test` runs): `node --test test/client.test.js`, after
 // `cargo build -p sjs-cli`. `SJS` names another binary to run.
 
 'use strict'
@@ -9,7 +10,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { pathToFileURL } = require('node:url')
-const { Client, frame, framed } = require('../client.js')
+const { Client } = require('../client.js')
 
 const SJS = process.env.SJS ?? path.resolve(__dirname, '../../../target/debug/sjs')
 
@@ -51,22 +52,6 @@ function project(t) {
   }
   return { root, client, uri, findings }
 }
-
-test('messages are framed by their length in bytes, however they arrive', () => {
-  const first = frame({ text: 'é𝄞' })
-  const second = frame({ n: 2 })
-  assert.match(first.toString('utf8'), /^Content-Length: 17\r\n\r\n\{/)
-  const both = Buffer.concat([first, second])
-  assert.deepEqual(framed(both).bodies.map(JSON.parse), [{ text: 'é𝄞' }, { n: 2 }])
-  assert.equal(framed(both).rest.length, 0)
-  // A message that has not all arrived is left for when it has.
-  for (let cut = 0; cut < first.length; cut += 1) {
-    const part = framed(first.subarray(0, cut))
-    assert.deepEqual(part.bodies, [])
-    assert.equal(part.rest.length, cut)
-  }
-  assert.throws(() => framed(Buffer.from('Content-Type: x\r\n\r\n{}')), /Content-Length/)
-})
 
 test('the server is initialized, publishes what it finds, and formats a document', async (t) => {
   const { client, uri, findings, root } = project(t)

@@ -55,6 +55,8 @@ pub enum CommandOptions {
     Lint {
         /// `--signatures`: append the inferred signature of every export.
         signatures: bool,
+        /// `--by-code`: one entry per code in place of each finding.
+        by_code: bool,
     },
     /// `sjs format`; `--check` is the default spelled out.
     Format {
@@ -279,6 +281,7 @@ fn specific(invocation: &Invocation) -> Result<CommandOptions, UsageError> {
         Command::Build => CommandOptions::Build,
         Command::Lint => CommandOptions::Lint {
             signatures: has("--signatures"),
+            by_code: has("--by-code"),
         },
         Command::Format => {
             if has("--write") && has("--check") {
@@ -418,7 +421,11 @@ mod tests {
         );
         assert_eq!(opts.out, None, "lint writes nothing");
         assert!(!opts.json && !opts.quiet);
-        assert_eq!(opts.specific, CommandOptions::Lint { signatures: false });
+        let plain = CommandOptions::Lint {
+            signatures: false,
+            by_code: false,
+        };
+        assert_eq!(opts.specific, plain);
     }
 
     #[test]
@@ -565,7 +572,16 @@ mod tests {
         let dir = project();
         let opts = ok(&["lint", "--json", "--quiet", "--signatures"], dir.path());
         assert!(opts.json && opts.quiet);
-        assert_eq!(opts.specific, CommandOptions::Lint { signatures: true });
+        let listed = CommandOptions::Lint {
+            signatures: true,
+            by_code: false,
+        };
+        assert_eq!(opts.specific, listed);
+        let grouped = CommandOptions::Lint {
+            signatures: false,
+            by_code: true,
+        };
+        assert_eq!(ok(&["lint", "--by-code"], dir.path()).specific, grouped);
         assert_eq!(ok(&["build"], dir.path()).specific, CommandOptions::Build);
     }
 

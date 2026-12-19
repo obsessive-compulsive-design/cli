@@ -421,3 +421,26 @@ fn the_ports_pass_the_checker_and_leave_react_to_their_hosts() {
         assert!(written.contains(&format!("ports/{port}")) || written.contains("`ports/`"));
     }
 }
+
+#[test]
+fn the_framing_of_the_editors_client_is_a_port_that_is_in_use() {
+    use sjs_bind::Disk;
+    let base = workspace_root().join("editors/vscode/framing");
+    let base = std::fs::canonicalize(&base).expect("the port");
+    // The module and its tests are a program the checker finds nothing in.
+    let roots = [base.join("src/index.js"), base.join("src/index.test.js")];
+    let (document, files) =
+        sjs_cli::report::checked_program(&Disk, &base, &roots, false).expect("it loads");
+    assert_eq!(document.diagnostics, []);
+    assert_eq!(files.len(), 2);
+    // Its host loads it, and keeps what is node's: the module names none of it.
+    let host = read("editors/vscode/client.js");
+    assert!(host.contains("import('./framing/src/index.js')"));
+    let module = read("editors/vscode/framing/src/index.js");
+    for platform in ["Buffer", "require(", "process", "JSON."] {
+        assert!(!module.contains(platform), "{platform} is the host's");
+    }
+    // The package the editor installs has the module in it.
+    assert!(read("editors/vscode/package.sh").contains("framing/src/index.js"));
+    assert!(read("docs/host-boundary.md").contains("editors/vscode/framing/src/index.js"));
+}

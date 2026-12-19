@@ -99,6 +99,10 @@ const LINT_FLAGS: &[FlagSpec] = &[
         "--signatures",
         "append the inferred signature of every export, one per line",
     ),
+    switch!(
+        "--by-code",
+        "print one entry per code in place of each finding: how many, in how many files, the first",
+    ),
     JSON,
     QUIET,
 ];
@@ -461,7 +465,10 @@ mod tests {
         let names =
             |command: Command| -> Vec<&str> { command.flags().iter().map(|f| f.name).collect() };
         assert_eq!(names(Command::Build), ["--out", "--json", "--quiet"]);
-        assert_eq!(names(Command::Lint), ["--signatures", "--json", "--quiet"]);
+        assert_eq!(
+            names(Command::Lint),
+            ["--signatures", "--by-code", "--json", "--quiet"]
+        );
         assert_eq!(
             names(Command::Format),
             ["--write", "--check", "--json", "--quiet"]

@@ -181,3 +181,56 @@ fn a_report_that_cannot_be_written_is_an_internal_failure() {
     assert!(String::from_utf8_lossy(&err).contains("stream is closed"));
     assert!(Closed.flush().is_ok());
 }
+
+#[test]
+fn by_code_is_an_entry_for_each_code_with_the_most_findings_first() {
+    // What was not written for the subset: `var`, `==`, semicolons, CommonJS.
+    let index = "var total = 0;\nfunction add(a, b) {\n  if (a == null) return b;\n  total = total + a;\n  return a + b;\n}\nmodule.exports = { add: add };\n";
+    let other = "export const twice = (value) => value * 2;\n";
+    let dir = project(index, &[("src/other.js", other)]);
+    // Each file is named: one that nothing imports is checked as a root of its own.
+    let (code, out, err) = sjs(&dir, &["lint", "--by-code", "src/index.js", "src/other.js"]);
+    assert_eq!((code, err.as_str()), (EXIT_ERRORS, ""));
+    let entries: Vec<&str> = out.split("\n\n").collect();
+    let heads: Vec<&str> = entries
+        .iter()
+        .filter_map(|entry| entry.lines().next())
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            "S002 semicolon: 6 findings in 2 files, applied by `sjs format --write`",
+            "E000 syntax: 3 findings in 1 file",
+            "E162 missing-doc-comment: 1 finding in 1 file",
+            "4 errors, 6 style findings",
+        ],
+        "{out}"
+    );
+    assert!(
+        entries[1]
+            .ends_with("\n    first: src/index.js:1:1: `var` is removed; use `const` or `let`"),
+        "the first finding of the code, where it is: {out}"
+    );
+    // The count is what a run without the flag counts, and `--quiet` prints it alone.
+    let plain = sjs(&dir, &["lint", "src/index.js", "src/other.js"]).1;
+    assert!(plain.ends_with("\n4 errors, 6 style findings\n"), "{plain}");
+    assert_eq!(
+        sjs(
+            &dir,
+            &[
+                "lint",
+                "--by-code",
+                "--quiet",
+                "src/index.js",
+                "src/other.js"
+            ]
+        )
+        .1,
+        "4 errors, 6 style findings\n"
+    );
+    // The JSON is the report, with or without it.
+    assert_eq!(
+        sjs(&dir, &["lint", "--by-code", "--json"]).1,
+        sjs(&dir, &["lint", "--json"]).1
+    );
+}

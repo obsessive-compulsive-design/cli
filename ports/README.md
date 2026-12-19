@@ -13,3 +13,7 @@ In each directory, `sjs lint` checks the component, `sjs test` runs its tests ag
 stand-ins for React, and `index.html` served over HTTP shows it in a browser, with
 React loaded by `host.js`. What the ports taught about where the line between a
 module and its host falls is in [`docs/host-boundary.md`](../docs/host-boundary.md).
+
+A third port is not here but where it is used: the message framing of the VS Code
+extension, [`editors/vscode/framing/`](../editors/vscode/framing), which was ordinary
+JavaScript in use before it was ported, and which the extension loads.

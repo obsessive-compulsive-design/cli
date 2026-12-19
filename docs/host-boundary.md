@@ -4,7 +4,8 @@ SPEC.md §5.2 says that code which must touch a platform API lives outside the s
 a thin host file the compiler does not check imports the Strict JS modules and passes
 them values that are made already. This is what that came to in practice, written down
 from the ports in this repository: the two React components of `ports/` (STORIES.md
-US-165), and the matcher module of `runtime/` with its hosts (US-140 to US-143).
+US-165), the matcher module of `runtime/` with its hosts (US-140 to US-143), and the
+framing of the editor's client, which was in use before it was ported.
 
 ## What a host file is
 
@@ -66,6 +67,41 @@ Bun. What the ports ran into on the way:
 - an array pattern names every element it passes over (`const [, more] = …` is `E000`);
 - a `describe` body counts towards the 60 lines of a function (`E140`): a long suite is
   several `it` at the top of the file.
+
+## A port that is in use: the framing of the editor's client
+
+The two components of `ports/` were written to be ports. The third port is of code
+that was in use as ordinary JavaScript: the part of the VS Code extension
+(`editors/vscode/`) that cuts the stream of a language server into messages and puts
+the header on a message. It is now `editors/vscode/framing/src/index.js`, checked by
+`sjs lint`, tested by `sjs test`, and loaded by the extension, which is its host
+(`editors/vscode/client.js`). What it took, in the order it came up:
+
+| The code had | The subset says | The port does |
+| --- | --- | --- |
+| `for (;;) { … }` | `E000`: an infinite loop is `while (true)` (§4.3) | `while (true)` |
+| `Buffer.from("\r\n\r\n")`, `buffer.indexOf(separator)`, `Buffer.concat` | `Buffer` is node's alone (`E204`) | the module takes and gives a `Uint8Array`, and looks for the four bytes itself; a `Buffer` is a `Uint8Array`, so the host passes what it has, and joins what arrived with what was left with `Buffer.concat`, on its own side |
+| `buffer.toString("utf8")`, `Buffer.from(text, "utf8")` | the same | `TextDecoder` and `TextEncoder`, which every runtime has |
+| `const SEPARATOR = …` for the four bytes | `E150`: a binding of an array is in camelCase, frozen or not; and `S020` asks for the `Object.freeze` | `const separator = Object.freeze([13, 10, 13, 10])` |
+| `if (match === undefined)` after a `RegExp.exec` | `E105`: `exec` gives `null`, which shares no value with `undefined` | `=== null`: a `null` the platform gives may be read, and none is made |
+| `throw new Error(…)` for a header without a length, caught by the caller | nothing forbids it; but the caller's `catch` was in the host, around a call into the module | the module returns `{ bodies, rest, broken }`, and the host logs and drops what arrived when `broken`: a result the checker types, in place of an exception it does not |
+| `JSON.stringify(message)` and `JSON.parse(body)` | permitted | left in the host: what a message is, is the protocol's and the editor's to say, and the module is about bytes and text |
+| `require("./client.js")`, `module.exports` | `E204`: `require` and `module` are not on every runtime; a module is an ES module | the module is one, in a directory whose `package.json` says `"type": "module"`; the host, which the editor loads as CommonJS, loads it with `import()` when it is first needed, and what is written before it is loaded waits for it, in order |
+
+What it showed that the components had not:
+
+- **The tests of a module are checked when they are run.** `sjs lint` checks the
+  program from its root, which the test file is no part of: an empty `[]` in the test
+  file (`E110`) was found by `sjs test`, after `sjs lint` had found nothing. Run both.
+- **The formatter lays out doc comments too.** A comment wrapped by hand at 80 columns
+  is `S008` until `sjs format --write` has it at 100.
+- **A module that takes bytes takes them from any runtime.** Nothing in the module
+  had to change for node: the host hands it a `Buffer`, and gets a `Buffer` back from
+  `subarray`.
+- **The host kept everything that can fail on its own.** The process, its streams,
+  its exit and the JSON are all in `client.js`, which no checker reads; the module is
+  some eighty lines, and every branch of it is run by its tests (`sjs test` reports
+  the coverage of each line and branch as 100%).
 
 ## Where the line should fall
 

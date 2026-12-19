@@ -26,6 +26,9 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/extension" "$repo/target"
 cp "$here/package.json" "$here/extension.js" "$here/client.js" "$here/README.md" "$here/icon.png" \
   "$stage/extension/"
+mkdir -p "$stage/extension/framing/src"
+cp "$here/framing/package.json" "$stage/extension/framing/"
+cp "$here/framing/src/index.js" "$stage/extension/framing/src/"
 cp "$repo/LICENSE" "$stage/extension/LICENSE.txt"
 
 cat > "$stage/[Content_Types].xml" <<XML

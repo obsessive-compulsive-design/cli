@@ -6001,8 +6001,10 @@ hover on a generic shows the instantiation at that call.
 > baseline, on a slower machine, and never during the baseline), so a mutant
 > that cannot end is caught in one minute, not two; a part whose
 > `cargo mutants` fails, fails; the workflow has not run yet);
-> the ports are examples, not the teams' own code, and the document is to be
-> read again against a real port.
+> the ports are examples, not the teams' own code (since 2026-12-18 the
+> document is read again against a port of code that was in use, the message
+> framing of the VS Code extension, `editors/vscode/framing/`; a module of
+> another team's codebase is still to come).
 
 **Done when**
 - One real module from each of the two teams' codebases is ported, with the host-file

@@ -651,7 +651,7 @@ Runs the full check and copies the sources (§7). `--out` is the only option. A 
 
 ### 13.3 `lint`
 
-The full analysis without copying: every E-code and S-code with file, line, column, current text and the formatter's replacement. `--signatures` appends the inferred signature of every export in a stable text form, one per line, for diffing between commits. `--json` emits the same as `report.json` on stdout.
+The full analysis without copying: every E-code and S-code with file, line, column, current text and the formatter's replacement. `--signatures` appends the inferred signature of every export in a stable text form, one per line, for diffing between commits. `--by-code` prints one entry per code in place of each finding (how many findings in how many files, whether `format --write` applies them, and the first of them), the code with the most findings first: what a codebase not written for the subset has to change, and how much of it. `--json` emits the same as `report.json` on stdout.
 
 ### 13.4 `format`
 

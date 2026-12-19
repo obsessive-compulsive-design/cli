@@ -1,9 +1,10 @@
-sjs lint [entries…] [--signatures] [--json] [--quiet]
+sjs lint [entries…] [--signatures] [--by-code] [--json] [--quiet]
 
 check the program and print every finding  (SPEC.md §13.3)
 
 Flags:
   --signatures  append the inferred signature of every export, one per line
+  --by-code     print one entry per code in place of each finding: how many, in how many files, the first
   --json        print machine-readable diagnostics (the report.json document) on stdout
   --quiet       print only the summary line
   --help        print this text
@@ -16,4 +17,4 @@ Exit codes:
 
 SPEC.md §13.3:
 
-The full analysis without copying: every E-code and S-code with file, line, column, current text and the formatter's replacement. `--signatures` appends the inferred signature of every export in a stable text form, one per line, for diffing between commits. `--json` emits the same as `report.json` on stdout.
+The full analysis without copying: every E-code and S-code with file, line, column, current text and the formatter's replacement. `--signatures` appends the inferred signature of every export in a stable text form, one per line, for diffing between commits. `--by-code` prints one entry per code in place of each finding (how many findings in how many files, whether `format --write` applies them, and the first of them), the code with the most findings first: what a codebase not written for the subset has to change, and how much of it. `--json` emits the same as `report.json` on stdout.
