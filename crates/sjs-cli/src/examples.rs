@@ -4,12 +4,17 @@
 //! The sources are not touched: the copy is in a directory of its own under the
 //! temporary one.
 
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, fs, process};
 
 use sjs_bind::ModuleGraph;
-use sjs_docs::{Docs, ExampleFile, Status};
+use sjs_diag::{Code, Diagnostic, Severity, Span};
+use sjs_docs::{Docs, ExampleFile, ExampleTest, Status};
+
+use crate::lsp::Editor;
+use crate::report::checked_program;
 use sjs_test::{detect, run_tests, write_copy, Event};
 
 /// How long an example may run, in milliseconds: as long as a test.
@@ -39,6 +44,80 @@ fn status_of(events: &[Event], path: &str, name: &str) -> Option<Status> {
         }
         _ => None,
     })
+}
+
+/// What the checker finds of the examples of the program at `roots` (SPEC.md
+/// §13.7), each at its `@example`: the test file of each module's examples is
+/// checked with the program, as a file beside the module that is in no directory,
+/// and an error in an example, or one that an example brings about (a call of the
+/// module's with what it does not take is found where the function is, and says
+/// where it was passed: the example is at odds with the module when it passes
+/// what the module itself nowhere does), is a finding of the example. What the module has wrong
+/// apart from its examples is found where it is, by the check of the program.
+pub(crate) fn typed_findings(
+    base: &Path,
+    roots: &[PathBuf],
+    graph: &ModuleGraph,
+) -> Vec<Diagnostic> {
+    let files: Vec<ExampleFile> = sjs_docs::example_files(graph);
+    let beside = files
+        .iter()
+        .map(|file| (base.join(&file.path), file.text.clone()));
+    let beside: BTreeMap<PathBuf, String> = beside.collect();
+    let all: Vec<PathBuf> = roots.iter().chain(beside.keys()).cloned().collect();
+    // Nothing to check with no example; and roots that loaded load again.
+    let checked =
+        (!files.is_empty()).then(|| checked_program(&Editor { open: &beside }, base, &all, false));
+    let found = checked.and_then(Result::ok);
+    let found = found.map(|(document, _)| document.diagnostics);
+    let found = found.unwrap_or_default();
+    let within = |span: &Span, test: &ExampleTest| {
+        test.code.0 <= span.byte_start && span.byte_end <= test.code.1
+    };
+    let mut told = Vec::new();
+    for file in &files {
+        // An example that asserts nothing is E301 already, where it is written; and
+        // that its test is `async` and awaits nothing is how the test is made.
+        let errors = found.iter().filter(|finding| {
+            finding.path == file.path
+                && finding.severity() == Severity::Error
+                && !matches!(finding.code, Code::E301 | Code::E303)
+        });
+        for finding in errors {
+            let here = |related: &&sjs_diag::Related| related.path == file.path;
+            let in_test = |span: &Span| file.tests.iter().any(|test| within(span, test));
+            // What the module itself passes is what it takes: an example is at odds
+            // with the module when it passes what the module nowhere does.
+            let own = finding.related.iter().filter(here);
+            let own: BTreeSet<&str> = own
+                .filter(|related| !in_test(&related.span))
+                .map(|related| related.note.as_str())
+                .collect();
+            for test in &file.tests {
+                let passed = finding.related.iter().filter(here);
+                let mut passed = passed.filter(|related| {
+                    within(&related.span, test) && !own.contains(related.note.as_str())
+                });
+                let passed = passed.next();
+                if !(within(&finding.span, test) || passed.is_some()) {
+                    continue;
+                }
+                let how = passed.map(|related| format!(" ({})", related.note));
+                let message = format!(
+                    "this example does not pass the checker: {}{}",
+                    finding.message,
+                    how.unwrap_or_default()
+                );
+                told.push(Diagnostic::new(
+                    finding.code,
+                    &file.module,
+                    test.at,
+                    message,
+                ));
+            }
+        }
+    }
+    told
 }
 
 /// Runs the examples of the program and records what came of each in `docs`. The

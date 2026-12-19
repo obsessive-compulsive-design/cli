@@ -1,5 +1,4 @@
 TAP version 14
-1..11
 ok 1 - /elsewhere/out.test.js: is outside
 ok 2 - src/all.test.js: suite passes
 not ok 3 - src/all.test.js: suite fails \# 1 <b> & "co"
@@ -33,6 +32,7 @@ not ok 11 - src/top.test.js
   ---
   message: "at the top (line 2)"
   ...
+1..11
 # src/empty.test.js: no tests
 # tests: 9, passed: 4, failed: 4, skipped: 1
 # files: 6, failed: 3

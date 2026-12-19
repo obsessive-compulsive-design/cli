@@ -401,3 +401,43 @@ fn printing_is_injective_on_the_interned_set() {
         Ok(())
     });
 }
+
+#[test]
+fn every_kind_of_type_is_written_as_typescript_reads_it() {
+    let mut t = Types::new();
+    let mut lines = simple(&mut t);
+    lines.extend(composite(&mut t));
+    // A class is what the printer is told it is, whatever its type arguments.
+    let opaque = |_: ClassId| String::from("object");
+    let printer = Printer::typescript(&t, &opaque);
+    let mut out = String::new();
+    for id in &lines {
+        writeln!(out, "{}", printer.print(*id)).expect("a string");
+    }
+    assert!(!out.contains("int32"), "a number, to TypeScript: {out}");
+    assert!(
+        !out.contains("literal ") && !out.contains("mutable "),
+        "{out}"
+    );
+    assert!(!out.contains("object<"), "{out}");
+    sjs_testkit::snapshot!("typescript", &out);
+    // A function that is declared is written as the notation has it, with its
+    // name; one that is a type has an arrow.
+    let add = function(
+        &mut t,
+        &[],
+        &[(TypeId::INT32, false), (TypeId::NUMBER, true)],
+        None,
+        TypeId::INT32,
+    );
+    let printer = Printer::typescript(&t, &opaque);
+    assert_eq!(
+        printer.signature("add", &["left", "right"], add),
+        "add(left: number, right?: number): number"
+    );
+    assert_eq!(printer.print(add), "(a: number, b?: number) => number");
+    assert_eq!(
+        printer.signature("count", &[], TypeId::INT32),
+        "count: number"
+    );
+}

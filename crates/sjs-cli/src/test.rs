@@ -16,8 +16,8 @@ use std::{env, fs, process};
 
 use sjs_bind::{Content, Disk, ModuleGraph};
 use sjs_test::{
-    counts, coverage_files, coverage_summary, detect, exit_code, instrument, render, results,
-    run_tests, shortfalls, write_copy, CoveredModule, FileResult,
+    counts, coverage_files, coverage_summary, detect, exit_code, instrument, results,
+    run_tests_heard, shortfalls, write_copy, CoveredModule, FileResult, Telling,
 };
 
 use crate::build::{put, From};
@@ -170,6 +170,61 @@ fn told(events: &[sjs_test::Event], dir: &Path, tests: &[String]) -> Vec<FileRes
     files
 }
 
+/// Runs the tests of a copy of the program written to `dir`, on a runtime, and
+/// tells the run as it goes (`ran`: the runtime, when the run began, and the
+/// reporter): a file is told when it is done and every file before it is, by name,
+/// so the files run side by side and are told in one order all the same. What the
+/// host said, and what came of each test file.
+fn told_as_it_goes(
+    ran: (&sjs_test::Runtime, &str, sjs_test::Reporter),
+    dir: &Path,
+    copy: &Copy,
+    stdout: &mut dyn Write,
+) -> io::Result<(Vec<sjs_test::Event>, Vec<FileResult>)> {
+    let (runtime, timestamp, reporter) = ran;
+    let paths: Vec<PathBuf> = copy.tests.iter().map(|test| dir.join(test)).collect();
+    let (mut telling, first) = Telling::begin(reporter);
+    stdout.write_all(first.as_bytes())?;
+    let mut order = copy.tests.clone();
+    order.sort();
+    let mut heard: Vec<sjs_test::Event> = Vec::new();
+    let mut done: BTreeSet<String> = BTreeSet::new();
+    let mut said = 0;
+    let mut tell = |event: &sjs_test::Event| -> io::Result<()> {
+        heard.push(event.clone());
+        if !matches!(event, sjs_test::Event::Done { .. }) {
+            return Ok(());
+        }
+        let ended = results(std::slice::from_ref(event), dir);
+        done.extend(ended.into_iter().map(|file| file.file));
+        let known = results(&heard, dir);
+        let mut ready = String::new();
+        while let Some(name) = order.get(said).filter(|name| done.contains(*name)) {
+            for file in known.iter().filter(|file| file.file == *name) {
+                ready.push_str(&telling.file(file));
+            }
+            said += 1;
+        }
+        stdout
+            .write_all(ready.as_bytes())
+            .and_then(|()| stdout.flush())
+    };
+    let run = write_copy(dir, &copy.files)
+        .and_then(|()| run_tests_heard(runtime, dir, &paths, TIMEOUT_MS, &mut tell));
+    fs::remove_dir_all(dir).ok();
+    let events = run?.events;
+    let files = told(&events, dir, &copy.tests);
+    // What was not told as the run went: a file the host did not end.
+    let already: BTreeSet<&String> = order.iter().take(said).collect();
+    let mut rest = String::new();
+    for file in files.iter().filter(|file| !already.contains(&file.file)) {
+        rest.push_str(&telling.file(file));
+    }
+    rest.push_str(&telling.end(&files, runtime, timestamp));
+    stdout.write_all(rest.as_bytes())?;
+    Ok((events, files))
+}
+
 /// Runs `sjs test` over the roots and the test files of `options`, paths printed
 /// relative to `cwd`, with the runtime found in the environment `vars` has.
 pub(crate) fn run(
@@ -191,6 +246,7 @@ pub(crate) fn run(
         ModuleGraph::load(&Disk, &base, &roots).map_err(|failed| unloaded(&failed))?;
     let mut found = loaded;
     found.extend(sjs_docs::example_findings(&graph));
+    found.extend(crate::examples::typed_findings(&base, &roots, &graph));
     let built = built_loaded(&Disk, &base, &roots, ci, &graph, found);
     let (text, errors) = printed(options, &built.document, &built.files);
     if errors {
@@ -215,19 +271,15 @@ pub(crate) fn run(
     let temporary = variable(vars, "TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let run = RUNS.fetch_add(1, Ordering::Relaxed);
     let dir = temporary.join(format!("sjs-test-run-{}-{run}", process::id()));
-    let paths: Vec<PathBuf> = copy.tests.iter().map(|test| dir.join(test)).collect();
-    let ran =
-        write_copy(&dir, &copy.files).and_then(|()| run_tests(&runtime, &dir, &paths, TIMEOUT_MS));
-    fs::remove_dir_all(&dir).ok();
-    let events = ran?.events;
-    let files = told(&events, &dir, &copy.tests);
     let reporter = match reporter {
         Reporter::Tap => sjs_test::Reporter::Tap,
         Reporter::Dots => sjs_test::Reporter::Dots,
         Reporter::Junit => sjs_test::Reporter::Junit,
         Reporter::Json => sjs_test::Reporter::Json,
     };
-    stdout.write_all(render(reporter, &files, &runtime, &began(vars)).as_bytes())?;
+    let began = began(vars);
+    let ran = (&runtime, began.as_str(), reporter);
+    let (events, files) = told_as_it_goes(ran, &dir, &copy, stdout)?;
     let mut failed = usize::from(exit_code(&files));
     if coverage {
         let mut counted = counts(&events);

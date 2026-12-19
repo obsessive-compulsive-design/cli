@@ -185,3 +185,73 @@ fn a_root_that_cannot_be_read_any_more_is_an_internal_failure() {
     fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("permissions");
     assert_eq!((code, out.as_str()), (EXIT_INTERNAL, ""), "{err}");
 }
+
+#[test]
+fn an_example_is_checked_against_its_module_and_what_is_wrong_is_found_at_the_example() {
+    // The second example passes a text where the module passes numbers; the third
+    // expects a text of what is a number; the fourth is of a function no code of
+    // the module calls, two ways that do not agree. The first and the last are right.
+    let index = "/**\n * One more than a number.\n *\n * @param value The number.\n * @returns The next.\n * @example\n * ```js\n * expect(next(1)).toBe(2)\n * ```\n * @example\n * ```js\n * expect(next(\"one\")).toBe(2)\n * ```\n */\nexport const next = (value) => value + 1\n\n/**\n * Twice a number.\n *\n * @param value The number.\n * @returns Its double.\n * @example\n * ```js\n * expect(twice(2)).toBe(\"four\")\n * ```\n */\nexport const twice = (value) => value * 2\n\n/**\n * A number, less one.\n *\n * @param value The number.\n * @returns The one before.\n * @example\n * ```js\n * expect(before(2)).toBe(1)\n * expect(before(\"two\")).toBe(1)\n * ```\n */\nexport const before = (value) => value - 1\n\n/**\n * Two and four.\n *\n * @example\n * ```js\n * expect(pair.length).toBe(2)\n * ```\n */\nexport const pair = Object.freeze([next(1), twice(2)])\n";
+    let dir = project(index);
+    fs::remove_file(dir.path().join("src/one.js")).expect("removed");
+    let (code, out, _) = sjs(&dir, &["docs", "--format", "md"]);
+    assert_eq!(code, EXIT_ERRORS, "{out}");
+    let found: Vec<&str> = out
+        .lines()
+        .filter(|line| line.starts_with("src/index.js:"))
+        .collect();
+    let said = |line: &str, code: &str, what: &str| {
+        let found = found.iter().any(|found| {
+            found.starts_with(&format!("src/index.js:{line}: {code} "))
+                && found.contains("this example does not pass the checker: ")
+                && found.contains(what)
+        });
+        assert!(found, "{line} {code} {what}: {out}");
+    };
+    said("10:4", "E138", "(passed a `string` here)");
+    said("22:4", "E105", "`toBe` never holds");
+    said("34:4", "E138", "`-` takes two numbers or two bigints");
+    assert_eq!(
+        found.len(),
+        3,
+        "the examples that are right say nothing: {out}"
+    );
+    // `sjs test` finds the same, and runs nothing.
+    let (code, tested, _) = sjs(&dir, &["test"]);
+    assert_eq!(code, EXIT_ERRORS);
+    assert!(!tested.contains("TAP version"), "{tested}");
+    for line in &found {
+        assert!(tested.contains(line), "{line}: {tested}");
+    }
+}
+
+#[test]
+fn dts_writes_what_each_module_exports_as_typescript_reads_it() {
+    let counter = "/**\n * A count that goes up.\n *\n * @field count How many.\n */\nexport class Counter {\n  count = 0\n\n  /**\n   * One more.\n   *\n   * @returns The count.\n   */\n  up() {\n    this.count += 1\n    return this.count\n  }\n}\n";
+    // A function, one that takes what a host passes, a constant, a value of an
+    // ambient class, a function nothing calls, which is generic, and one that
+    // inference has no type for.
+    let index = "import { Counter } from \"./counter.js\"\n\n/**\n * The longer of two texts.\n *\n * @param left One.\n * @param right The other.\n * @returns The longer, or the first.\n */\nexport const longer = (left, right) => (right.length > left.length ? right : left)\n\n/**\n * Says the time.\n *\n * @param log Where to say it.\n * @param now The time.\n * @returns The count of what was said.\n */\nexport const say = (log, now) => {\n  log(`at ${String(now())}`)\n  return new Counter().up()\n}\n\n/**\n * A text as bytes.\n *\n * @param text The text.\n * @returns Its bytes.\n */\nexport const bytes = (text) => new TextEncoder().encode(text)\n\n/**\n * Nothing calls this.\n *\n * @param value Anything.\n * @returns The same.\n */\nexport const same = (value) => value\n\n/**\n * A counter, and what it counts by.\n *\n * @param options What to count with.\n * @param options.step How much at a time.\n * @returns Both.\n */\nexport const counting = ({ step }) => ({ counter: new Counter(), step })\n\n/** The longer of two. */\nexport const LONGER = longer(\"a\", \"bc\")\n\n/** Two bytes. */\nexport const pair = bytes(\"ab\")\n";
+    let dir = project(index);
+    fs::remove_file(dir.path().join("src/one.js")).expect("removed");
+    dir.write("src/counter.js", counter).expect("a file");
+    dir.write("src/data.json", "{ \"depth\": 1 }\n")
+        .expect("a file");
+    let out = dir.path().to_string_lossy().into_owned();
+    let (code, said, err) = sjs(&dir, &["docs", "--format", "dts", "--out", &out]);
+    assert_eq!((code, err.as_str()), (EXIT_OK, ""), "{said}");
+    let read = |name: &str| fs::read_to_string(dir.path().join(name)).expect("a file");
+    assert_eq!(
+        read("src/index.d.ts"),
+        "// Written by `sjs docs --format dts` from the types inferred of src/index.js.\nexport declare const LONGER: string\nexport declare function bytes(text: string): Uint8Array\n// Not inferred.\nexport declare const counting: any\nexport declare function longer(left: string, right: string): string\nexport declare const pair: Uint8Array\nexport declare function same<T>(value: T): T\nexport declare function say<T, U>(log: (a: string) => T, now: () => U): number\n",
+        "beside its module, when the project is where they are written"
+    );
+    assert_eq!(
+        read("src/counter.d.ts"),
+        "// Written by `sjs docs --format dts` from the types inferred of src/counter.js.\nexport declare class Counter {\n  constructor(...given: any[])\n  [member: string]: any\n}\n"
+    );
+    // Nothing else is written, and no source is touched.
+    assert_eq!(read("src/index.js"), index);
+    assert!(!dir.path().join("index.html").exists());
+    assert!(!dir.path().join("src/data.d.ts").exists(), "a script alone");
+}

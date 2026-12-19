@@ -148,7 +148,7 @@ fn dispatch(
     match options.command {
         Command::Help => run_help(invocation, stdout, stderr),
         Command::Build => build::run(options, cwd, stdout, stderr),
-        Command::Lint => lint::run(options, cwd, stdout),
+        Command::Lint => lint::run(options, cwd, input, stdout),
         Command::Format => format::run(options, cwd, stdout, stderr),
         Command::Test => test::run(options, cwd, vars, stdout, stderr),
         Command::Map => map::run(options, cwd, stdout),

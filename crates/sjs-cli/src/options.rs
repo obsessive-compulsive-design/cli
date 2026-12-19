@@ -44,6 +44,8 @@ pub enum DocsFormat {
     Html,
     /// One Markdown file per module plus an index.
     Md,
+    /// A TypeScript declaration file per module, for the hosts of the program.
+    Dts,
 }
 
 /// The values specific to one command, already validated.
@@ -57,6 +59,8 @@ pub enum CommandOptions {
         signatures: bool,
         /// `--by-code`: one entry per code in place of each finding.
         by_code: bool,
+        /// `--watch`: check again whenever a file changes.
+        watch: bool,
     },
     /// `sjs format`; `--check` is the default spelled out.
     Format {
@@ -102,7 +106,7 @@ pub struct Options {
     pub entries: Vec<PathBuf>,
     /// True when no entry was given and the default root was used.
     pub default_root: bool,
-    /// `*.test.js` roots for `sjs test`, sorted: with the default root, every one
+    /// `*.test.js` roots for `sjs test` and `sjs lint`, sorted: with the default root, every one
     /// beneath `<cwd>/src`; with explicit entries, every one in the directory of each
     /// module of the entries' graph (US-060).
     pub test_files: Vec<PathBuf>,
@@ -184,7 +188,8 @@ impl Options {
             }
             entries
         };
-        let test_files = if command != Command::Test {
+        let tested = matches!(command, Command::Test | Command::Lint);
+        let test_files = if !tested {
             Vec::new()
         } else if default_root {
             discover_tests(&cwd.join("src"))?
@@ -279,10 +284,20 @@ fn specific(invocation: &Invocation) -> Result<CommandOptions, UsageError> {
     let value = |flag: &str| invocation.flags.get(flag).and_then(|v| v.as_deref());
     Ok(match command {
         Command::Build => CommandOptions::Build,
-        Command::Lint => CommandOptions::Lint {
-            signatures: has("--signatures"),
-            by_code: has("--by-code"),
-        },
+        Command::Lint => {
+            // A run that goes on prints what was found, each time: not a document,
+            // and not what is worked out of the whole of a run.
+            let apart = ["--json", "--signatures", "--by-code"];
+            let other = apart.into_iter().find(|flag| has("--watch") && has(flag));
+            if let Some(other) = other {
+                return Err(UsageError::ConflictingFlags(command, "--watch", other));
+            }
+            CommandOptions::Lint {
+                signatures: has("--signatures"),
+                by_code: has("--by-code"),
+                watch: has("--watch"),
+            }
+        }
         Command::Format => {
             if has("--write") && has("--check") {
                 return Err(UsageError::ConflictingFlags(command, "--write", "--check"));
@@ -330,7 +345,8 @@ fn specific(invocation: &Invocation) -> Result<CommandOptions, UsageError> {
             format: match value("--format") {
                 None | Some("html") => DocsFormat::Html,
                 Some("md") => DocsFormat::Md,
-                Some(other) => return Err(invalid(command, "--format", other, "html or md")),
+                Some("dts") => DocsFormat::Dts,
+                Some(other) => return Err(invalid(command, "--format", other, "html, md or dts")),
             },
         },
         Command::Help => CommandOptions::Help,
@@ -424,6 +440,7 @@ mod tests {
         let plain = CommandOptions::Lint {
             signatures: false,
             by_code: false,
+            watch: false,
         };
         assert_eq!(opts.specific, plain);
     }
@@ -575,13 +592,28 @@ mod tests {
         let listed = CommandOptions::Lint {
             signatures: true,
             by_code: false,
+            watch: false,
         };
         assert_eq!(opts.specific, listed);
         let grouped = CommandOptions::Lint {
             signatures: false,
             by_code: true,
+            watch: false,
         };
         assert_eq!(ok(&["lint", "--by-code"], dir.path()).specific, grouped);
+        let watched = CommandOptions::Lint {
+            signatures: false,
+            by_code: false,
+            watch: true,
+        };
+        let asked = ok(&["lint", "--watch", "--quiet"], dir.path());
+        assert_eq!(asked.specific, watched);
+        for other in ["--json", "--signatures", "--by-code"] {
+            assert_eq!(
+                usage(&["lint", other, "--watch"], dir.path()),
+                UsageError::ConflictingFlags(Command::Lint, "--watch", other)
+            );
+        }
         assert_eq!(ok(&["build"], dir.path()).specific, CommandOptions::Build);
     }
 
@@ -728,7 +760,12 @@ mod tests {
                 format: DocsFormat::Html
             }
         );
-        for (name, format) in [("html", DocsFormat::Html), ("md", DocsFormat::Md)] {
+        let formats = [
+            ("html", DocsFormat::Html),
+            ("md", DocsFormat::Md),
+            ("dts", DocsFormat::Dts),
+        ];
+        for (name, format) in formats {
             assert_eq!(
                 ok(&["docs", "--format", name], dir.path()).specific,
                 CommandOptions::Docs { format },
@@ -795,8 +832,13 @@ mod tests {
         );
         assert_eq!(
             ok(&["lint", "src/index.js"], dir.path()).test_files,
+            [canonical(&beside)],
+            "`sjs lint` checks the tests `sjs test` runs"
+        );
+        assert_eq!(
+            ok(&["build", "src/index.js"], dir.path()).test_files,
             Vec::<PathBuf>::new(),
-            "only `sjs test` has test files"
+            "only `sjs test` and `sjs lint` have test files"
         );
         // An entry outside `./src`, importing a module in another directory.
         let bare = TempDir::new("options").expect("temp dir");

@@ -25,7 +25,9 @@ mod report;
 pub use coverage::{counts, coverage, write_copy, ModuleCoverage, Ratio};
 pub use covered::{coverage_files, coverage_summary, shortfalls, CoveredModule, Shortfall};
 pub use detect::{detect, launcher, parse_version, Detection, Kind, Runtime, Version};
-pub use hosts::{host_of, materialise, run_host, run_tests, Run, RUNTIME};
+pub use hosts::{
+    host_of, materialise, run_host, run_host_heard, run_tests, run_tests_heard, Run, RUNTIME,
+};
 pub use instrument::{instrument, Counter, CounterKind, Instrumented};
 pub use protocol::{parse_line, summary, Event, FileSummary, MARKER};
-pub use report::{exit_code, render, results, FileResult, Outcome, Reporter, TestResult};
+pub use report::{exit_code, render, results, FileResult, Outcome, Reporter, Telling, TestResult};

@@ -3,7 +3,7 @@
 
 use sjs_bind::{Disk, ModuleGraph};
 use sjs_docs::{
-    docs_of, example_files, example_findings, Docs, Entry, Example, ExampleTest, ModulePage, Status,
+    docs_of, example_files, example_findings, Docs, Entry, Example, ModulePage, Status,
 };
 use sjs_testkit::fs::TempDir;
 use sjs_testkit::snapshot;
@@ -698,27 +698,29 @@ fn the_examples_of_a_module_are_a_test_file_beside_it_with_the_module_in_scope()
         ],
         "a module with no example to run has no file"
     );
+    let tests: Vec<(&str, usize, &str)> = files[1]
+        .tests
+        .iter()
+        .map(|test| (test.local.as_str(), test.index, test.name.as_str()))
+        .collect();
     assert_eq!(
-        files[1].tests,
+        tests,
         [
-            ExampleTest {
-                local: "add".to_owned(),
-                index: 0,
-                name: "add example 1".to_owned()
-            },
-            ExampleTest {
-                local: "add".to_owned(),
-                index: 4,
-                name: "add example 5".to_owned()
-            },
-            ExampleTest {
-                local: "double".to_owned(),
-                index: 0,
-                name: "double example 1".to_owned()
-            },
+            ("add", 0, "add example 1"),
+            ("add", 4, "add example 5"),
+            ("double", 0, "double example 1"),
         ],
         "one that does not compile, one that imports and one with no code are no tests"
     );
+    // Each test is where its text is in the file, and knows where its example is.
+    for test in &files[1].tests {
+        let (from, to) = test.code;
+        let own = format!("\nit({:?}, async () => {{\n", test.name);
+        assert!(files[1].text[from..to].starts_with(&own), "{test:?}");
+        assert!(files[1].text[from..to].ends_with("})\n"), "{test:?}");
+        let written = &index[test.at.byte_start..test.at.byte_end];
+        assert_eq!(written, "@example", "{test:?}");
+    }
     assert_eq!(
         files[1].text,
         format!("{index}\n\nit(\"add example 1\", async () => {{\nexpect(add(ONE, hidden)).toBe(3)\n}})\n\nit(\"add example 5\", async () => {{\nconst sum = add(2, 2)\nexpect(sum).toBe(4)\n}})\n\nit(\"double example 1\", async () => {{\nexpect(double(2)).toBe(4)\n}})\n")

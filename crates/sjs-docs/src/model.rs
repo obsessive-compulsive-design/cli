@@ -2,7 +2,7 @@
 //! its map.
 
 use sjs_bind::{Content, Links, ModuleGraph};
-use sjs_diag::{Code, Diagnostic, SourceFile};
+use sjs_diag::{Code, Diagnostic, SourceFile, Span};
 use sjs_lint::{documentation, Doc, Documentation};
 use sjs_map::map_of;
 use sjs_syntax::{Element, NodeKind};
@@ -242,6 +242,10 @@ pub struct ExampleTest {
     pub index: usize,
     /// The name of its test.
     pub name: String,
+    /// Where its `@example` is written, in the module.
+    pub at: Span,
+    /// The bytes of its test in the text of the file: from, and to.
+    pub code: (usize, usize),
 }
 
 /// The examples of a module as a test file (SPEC.md §13.7): the module itself, so
@@ -278,11 +282,15 @@ pub fn example_files(graph: &ModuleGraph) -> Vec<ExampleFile> {
                     continue;
                 }
                 let name = format!("{} example {}", declared.name, index + 1);
+                let from: usize = text.iter().map(String::len).sum();
                 text.push(format!("\nit({name:?}, async () => {{\n{code}}})\n"));
+                let to: usize = text.iter().map(String::len).sum();
                 tests.push(ExampleTest {
                     local: declared.name.clone(),
                     index,
                     name,
+                    at: tag.at,
+                    code: (from, to),
                 });
             }
         }

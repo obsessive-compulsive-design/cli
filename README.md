@@ -80,7 +80,7 @@ part of the program; tests sit beside the code as `*.test.js`.
 
 | Command | What it does |
 | --- | --- |
-| `sjs lint` | Checks the program and prints every finding: errors (`E` codes) and style findings (`S` codes). |
+| `sjs lint` | Checks the program and its tests and prints every finding: errors (`E` codes) and style findings (`S` codes). `--watch` checks again whenever a file changes. |
 | `sjs format` | Prints the diff to the canonical layout. `--write` applies it. |
 | `sjs test` | Checks the program, then runs its tests with line and branch coverage. |
 | `sjs build` | Checks the program and copies it, unchanged, to `dist/` with `report.json` and `types.json`. |
@@ -100,11 +100,10 @@ navigation. Any editor with a Language Server Protocol client can run `sjs lsp`.
 
 ## Trying it on existing JavaScript
 
-Point `sjs` at the files you have and ask for one entry per rule in place of one per
-finding:
+Ask for one entry per rule in place of one per finding:
 
 ```console
-$ sjs lint --by-code src/*.js
+$ sjs lint --by-code
 S002 semicolon: 6 findings in 2 files, applied by `sjs format --write`
     first: src/index.js:1:14: a semicolon: the canonical style omits them, and E001 keeps the file unambiguous without them (SPEC.md §9.2)
 
@@ -114,12 +113,19 @@ E000 syntax: 3 findings in 1 file
 E162 missing-doc-comment: 1 finding in 1 file
     first: src/other.js:1:14: `twice` is exported without a doc comment: write a `/** … */` block on the lines right above its declaration, with no blank line between (SPEC.md §8.4)
 
-4 errors, 6 style findings
+E207 unreachable-module: 1 finding in 1 file
+    first: src/other.js:1:1: `src/other.js` is not reached from the root: import it or delete it (SPEC.md §5.3)
+
+5 errors, 6 style findings
 ```
 
 The codes with the most findings come first, and each says whether the formatter can
-apply it for you. Name the files: a file that nothing imports is otherwise reported as
-unreachable and not checked further.
+apply it for you. A file that nothing imports is reported as unreachable and checked
+all the same, so the report covers everything beneath `src`.
+
+To have an editor check a host file's calls into the program, write TypeScript
+declarations of what each module exports with `sjs docs --format dts --out .`, and begin
+the host with `// @ts-check`.
 
 Three worked ports are in the repository: two React components in [ports/](ports), and
 the message framing of the VS Code extension, which was ordinary JavaScript before it

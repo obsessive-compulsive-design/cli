@@ -74,7 +74,7 @@ fn the_tests_and_the_examples_run_and_what_ran_is_counted() {
         (code, out.as_str(), err.as_str()),
         (
             EXIT_OK,
-            format!("TAP version 14\n1..2\nok 1 - src/index.examples.test.js: next example 1\nok 2 - src/index.test.js: next adds one\n# tests: 2, passed: 2, failed: 0, skipped: 0\n# files: 2, failed: 0\n# runtime: RUNTIME\n{SUMMARY}").as_str(),
+            format!("TAP version 14\nok 1 - src/index.examples.test.js: next example 1\nok 2 - src/index.test.js: next adds one\n1..2\n# tests: 2, passed: 2, failed: 0, skipped: 0\n# files: 2, failed: 0\n# runtime: RUNTIME\n{SUMMARY}").as_str(),
             ""
         )
     );
@@ -365,7 +365,10 @@ fn what_cannot_be_read_written_or_printed_is_an_internal_failure() {
     let env = vars(&[]);
     assert_eq!(code(&["test"], &env, 9, 9), EXIT_OK);
     assert_eq!(code(&["test"], &env, 0, 9), EXIT_INTERNAL, "the report");
-    assert_eq!(code(&["test"], &env, 1, 9), EXIT_INTERNAL, "the summary");
+    // The run is told in parts: what begins it, each file as it is done, what ends
+    // it, and the summary of the coverage. None may fail unseen.
+    let parts = (0..9).take_while(|writes| code(&["test"], &env, *writes, 9) == EXIT_INTERNAL);
+    assert!(parts.count() >= 4, "each part of the report");
     assert_eq!(
         code(&["test", "--reporter", "json"], &env, 9, 0),
         EXIT_INTERNAL,

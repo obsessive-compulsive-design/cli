@@ -103,6 +103,10 @@ const LINT_FLAGS: &[FlagSpec] = &[
         "--by-code",
         "print one entry per code in place of each finding: how many, in how many files, the first",
     ),
+    switch!(
+        "--watch",
+        "check again whenever a file changes, until standard input ends",
+    ),
     JSON,
     QUIET,
 ];
@@ -150,7 +154,11 @@ const MAP_FLAGS: &[FlagSpec] = &[
     QUIET,
 ];
 const DOCS_FLAGS: &[FlagSpec] = &[
-    valued!("--format", "<fmt>", "html (default) or md"),
+    valued!(
+        "--format",
+        "<fmt>",
+        "html (default), md, or dts: a TypeScript declaration file for each module",
+    ),
     valued!("--out", "<dir>", "output directory (default docs/)"),
     JSON,
     QUIET,
@@ -467,7 +475,7 @@ mod tests {
         assert_eq!(names(Command::Build), ["--out", "--json", "--quiet"]);
         assert_eq!(
             names(Command::Lint),
-            ["--signatures", "--by-code", "--json", "--quiet"]
+            ["--signatures", "--by-code", "--watch", "--json", "--quiet"]
         );
         assert_eq!(
             names(Command::Format),

@@ -224,11 +224,11 @@ fn tap_is_a_point_for_each_test_with_what_failed_in_yaml() {
     let text = render(Reporter::Tap, &told(), &runtime(), WHEN);
     snapshot!("report.tap", &text);
     assert!(
-        text.starts_with("TAP version 14\n1..11\nok 1 - /elsewhere/out.test.js: is outside\nok 2 - src/all.test.js: suite passes\nnot ok 3 - src/all.test.js: suite fails \\# 1 <b> & \"co\"\n  ---\n  message: \"expected 2 to be 3\"\n  at: \"src/all.test.js:7:5\"\n  ...\nok 4 - src/all.test.js: suite waits # SKIP\nnot ok 5 - src/all.test.js: two\\nlines \\\\ and a\ttab\n  ---\n  message: \"no key\\nat all \\u0001\"\n  at: \"src/all.test.js:23\"\n  ...\nnot ok 6 - src/all.test.js: thrown from nowhere\n  ---\n  message: \"lost\"\n  at: \"src/all.test.js\"\n  ...\nnot ok 7 - src/all.test.js: hangs\n  ---\n  message: \"took longer than a test may\"\n  at: \"src/all.test.js\"\n  ...\nok 8 - src/math.test.js: adds\n"),
+        text.starts_with("TAP version 14\nok 1 - /elsewhere/out.test.js: is outside\nok 2 - src/all.test.js: suite passes\nnot ok 3 - src/all.test.js: suite fails \\# 1 <b> & \"co\"\n  ---\n  message: \"expected 2 to be 3\"\n  at: \"src/all.test.js:7:5\"\n  ...\nok 4 - src/all.test.js: suite waits # SKIP\nnot ok 5 - src/all.test.js: two\\nlines \\\\ and a\ttab\n  ---\n  message: \"no key\\nat all \\u0001\"\n  at: \"src/all.test.js:23\"\n  ...\nnot ok 6 - src/all.test.js: thrown from nowhere\n  ---\n  message: \"lost\"\n  at: \"src/all.test.js\"\n  ...\nnot ok 7 - src/all.test.js: hangs\n  ---\n  message: \"took longer than a test may\"\n  at: \"src/all.test.js\"\n  ...\nok 8 - src/math.test.js: adds\n"),
         "{text}"
     );
     assert!(
-        text.ends_with("not ok 10 - src/spins.test.js\n  ---\n  message: \"stopped: nothing was heard for 10100 ms\"\n  ...\nnot ok 11 - src/top.test.js\n  ---\n  message: \"at the top (line 2)\"\n  ...\n# src/empty.test.js: no tests\n# tests: 9, passed: 4, failed: 4, skipped: 1\n# files: 6, failed: 3\n# runtime: node 24.1.0\n"),
+        text.ends_with("not ok 10 - src/spins.test.js\n  ---\n  message: \"stopped: nothing was heard for 10100 ms\"\n  ...\nnot ok 11 - src/top.test.js\n  ---\n  message: \"at the top (line 2)\"\n  ...\n1..11\n# src/empty.test.js: no tests\n# tests: 9, passed: 4, failed: 4, skipped: 1\n# files: 6, failed: 3\n# runtime: node 24.1.0\n"),
         "{text}"
     );
     for line in text.lines().filter(|line| line.contains("ok ")) {
@@ -248,7 +248,7 @@ fn tap_is_a_point_for_each_test_with_what_failed_in_yaml() {
     );
     assert_eq!(
         render(Reporter::Tap, &odd, &runtime(), WHEN),
-        "TAP version 14\n1..1\nnot ok 1 - c \\# d.test.js\n  ---\n  message: \"left\"\n  ...\n# a \\# b\\r.test.js: no tests\n# tests: 0, passed: 0, failed: 0, skipped: 0\n# files: 2, failed: 1\n# runtime: node 24.1.0\n"
+        "TAP version 14\nnot ok 1 - c \\# d.test.js\n  ---\n  message: \"left\"\n  ...\n1..1\n# a \\# b\\r.test.js: no tests\n# tests: 0, passed: 0, failed: 0, skipped: 0\n# files: 2, failed: 1\n# runtime: node 24.1.0\n"
     );
 }
 
@@ -404,7 +404,7 @@ fn only_narrows_the_run_and_the_rest_is_told_as_skipped() {
     let files = results(&run.events, &base);
     assert_eq!(
         render(Reporter::Tap, &files, &node, WHEN),
-        "TAP version 14\n1..3\nok 1 - focus.test.js: is left # SKIP\nok 2 - focus.test.js: is run\nnot ok 3 - focus.test.js: suite is run too\n  ---\n  message: \"expected 2 to be 3\"\n  at: \"focus.test.js:11:5\"\n  ...\n# tests: 3, passed: 1, failed: 1, skipped: 1\n# files: 1, failed: 1\n# runtime: node 0.0.0\n",
+        "TAP version 14\nok 1 - focus.test.js: is left # SKIP\nok 2 - focus.test.js: is run\nnot ok 3 - focus.test.js: suite is run too\n  ---\n  message: \"expected 2 to be 3\"\n  at: \"focus.test.js:11:5\"\n  ...\n1..3\n# tests: 3, passed: 1, failed: 1, skipped: 1\n# files: 1, failed: 1\n# runtime: node 0.0.0\n",
         "{}",
         run.stderr
     );

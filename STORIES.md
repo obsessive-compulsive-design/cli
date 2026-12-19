@@ -5436,9 +5436,10 @@ and fails the threshold (cannot hide in the aggregate); thresholds of 0 and 100;
 > example stays `not run`, when no runtime is found, when no example compiles,
 > or when a module is outside the directory the paths are from; (7) an example
 > may `await`; it has 5 000 ms like a test.
-> **Limits:** an example is checked by the parser only: it is not typed against
-> its module by the checker, so a wrong call in an example is found when it
-> runs, not when it is checked. A failing example is placed in the copy, not at
+> **Limits:** an example was checked by the parser only (since 2026-12-18 the
+> test file of a module's examples is checked with the program, and what is
+> wrong in an example, or what an example passes that the module nowhere does,
+> is a finding at its `@example`: `typed_findings`, in `examples.rs`). A failing example is placed in the copy, not at
 > its line of the comment. The module's top level runs once more in the file of
 > its examples, as a module of its own. `sjs test` runs none of this yet: US-148
 > gives it these files to run with the others, which is also where an example
@@ -5490,7 +5491,9 @@ export run independently.
 > is where the copy goes. US-142's rule for `DENO_…` and `BUN_…` variables was
 > narrowed here to the names `DENO` and `BUN`: a machine with
 > `BUN_ENABLE_CRASH_REPORTING` set was taken for one launched by Bun.
-> **Limits:** the report is printed when the run is over, not as it goes.
+> **Limits:** the report was printed when the run was over (since 2026-12-18
+> TAP and the dots are printed as the run goes, a file when it and every file
+> before it are done, and the TAP plan is after the last test).
 > `--json` and `--quiet` shape the findings of a run that is ended by an E-code
 > and nothing else. Coverage counts what the test files and the examples ran
 > together.

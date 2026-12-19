@@ -223,40 +223,43 @@ fn described(text: &str) -> String {
     out
 }
 
-fn tap(files: &[FileResult], runtime: &Runtime) -> String {
+/// The test points of a file as TAP has them, each with `{n}` where its number is
+/// to be: one for each test, and one for a file that failed apart from its tests.
+fn tap_points(file: &FileResult) -> Vec<String> {
     let mut points = Vec::new();
-    let mut notes = Vec::new();
-    for file in files {
-        for test in &file.tests {
-            let name = described(&format!("{}: {}", file.file, test.name));
-            points.push(match (&test.outcome, test.failure(&file.file)) {
-                (_, Some((message, at))) => format!(
-                    "not ok {{n}} - {name}\n  ---\n  message: {}\n  at: {}\n  ...\n",
-                    quoted(&message),
-                    quoted(&at)
-                ),
-                (Outcome::Skipped, _) => format!("ok {{n}} - {name} # SKIP\n"),
-                _ => format!("ok {{n}} - {name}\n"),
-            });
-        }
-        if let Some(error) = &file.error {
-            points.push(format!(
-                "not ok {{n}} - {}\n  ---\n  message: {}\n  ...\n",
-                described(&file.file),
-                quoted(error)
-            ));
-        } else if file.tests.is_empty() {
-            notes.push(format!("# {}: no tests\n", described(&file.file)));
-        }
+    for test in &file.tests {
+        let name = described(&format!("{}: {}", file.file, test.name));
+        points.push(match (&test.outcome, test.failure(&file.file)) {
+            (_, Some((message, at))) => format!(
+                "not ok {{n}} - {name}\n  ---\n  message: {}\n  at: {}\n  ...\n",
+                quoted(&message),
+                quoted(&at)
+            ),
+            (Outcome::Skipped, _) => format!("ok {{n}} - {name} # SKIP\n"),
+            _ => format!("ok {{n}} - {name}\n"),
+        });
     }
+    if let Some(error) = &file.error {
+        points.push(format!(
+            "not ok {{n}} - {}\n  ---\n  message: {}\n  ...\n",
+            described(&file.file),
+            quoted(error)
+        ));
+    }
+    points
+}
+
+/// What ends a TAP stream of `points` test points: the plan, which is known when
+/// the last file is (TAP has it first or last), a note for each file that has no
+/// test, and the counts.
+fn tap_end(files: &[FileResult], points: usize, runtime: &Runtime) -> String {
+    let empty = |file: &&FileResult| file.error.is_none() && file.tests.is_empty();
+    let notes = files.iter().filter(empty);
+    let notes = notes.map(|file| format!("# {}: no tests\n", described(&file.file)));
     let count = totals(files);
-    let numbered = points.iter().enumerate();
-    let numbered = numbered.map(|(at, point)| point.replacen("{n}", &(at + 1).to_string(), 1));
     format!(
-        "TAP version 14\n1..{}\n{}{}# tests: {}, passed: {}, failed: {}, skipped: {}\n# files: {}, failed: {}\n# runtime: {runtime}\n",
-        points.len(),
-        numbered.collect::<String>(),
-        notes.concat(),
+        "1..{points}\n{}# tests: {}, passed: {}, failed: {}, skipped: {}\n# files: {}, failed: {}\n# runtime: {runtime}\n",
+        notes.collect::<String>(),
         count.tests,
         count.passed,
         count.failed,
@@ -266,17 +269,24 @@ fn tap(files: &[FileResult], runtime: &Runtime) -> String {
     )
 }
 
-fn dots(files: &[FileResult], runtime: &Runtime) -> String {
-    let mut marks = String::new();
+/// The marks of a file as the dots have them: one for each test, and an `E` for a
+/// file that failed apart from its tests.
+fn dots_marks(file: &FileResult) -> String {
+    let marks = file.tests.iter().map(|test| match test.outcome {
+        Outcome::Passed => '.',
+        Outcome::Skipped => 's',
+        _ => 'F',
+    });
+    marks.chain(file.error.iter().map(|_| 'E')).collect()
+}
+
+/// What follows the marks: each failure, each test that was skipped, each file
+/// that has no test, and the counts.
+fn dots_end(files: &[FileResult], runtime: &Runtime) -> String {
     let mut failures = Vec::new();
     let mut skipped = Vec::new();
     for file in files {
         for test in &file.tests {
-            marks.push(match test.outcome {
-                Outcome::Passed => '.',
-                Outcome::Skipped => 's',
-                _ => 'F',
-            });
             if let Some((message, at)) = test.failure(&file.file) {
                 failures.push(format!("{at}: {}: {message}\n", test.name));
             }
@@ -285,7 +295,6 @@ fn dots(files: &[FileResult], runtime: &Runtime) -> String {
             }
         }
         if let Some(error) = &file.error {
-            marks.push('E');
             failures.push(format!("{}: {error}\n", file.file));
         } else if file.tests.is_empty() {
             skipped.push(format!("{}: no tests\n", file.file));
@@ -293,7 +302,7 @@ fn dots(files: &[FileResult], runtime: &Runtime) -> String {
     }
     let count = totals(files);
     format!(
-        "{marks}\n\n{}{}{} tests: {} passed, {} failed, {} skipped; {} files, {} failed; {runtime}\n",
+        "\n\n{}{}{} tests: {} passed, {} failed, {} skipped; {} files, {} failed; {runtime}\n",
         failures.concat(),
         skipped.concat(),
         count.tests,
@@ -440,8 +449,65 @@ fn json(files: &[FileResult], runtime: &Runtime) -> String {
     document.write()
 }
 
-/// Tells a run as a reporter does. `timestamp` is when the run began, as the caller's
-/// clock has it: only `JUnit` says it.
+/// A run as a reporter tells it while it goes on: what is said before any file
+/// ([`Telling::begin`]), of each file as it is known, in the order of the files
+/// ([`Telling::file`]), and when all are ([`Telling::end`]). TAP and the dots are
+/// told file by file; a document (`JUnit`, JSON) is told whole, at the end. What is
+/// told in all is what [`render`] gives.
+#[derive(Debug)]
+pub struct Telling {
+    reporter: Reporter,
+    /// How many test points were told.
+    points: usize,
+}
+
+impl Telling {
+    /// A run that begins, and what is said before its first file.
+    #[must_use]
+    pub fn begin(reporter: Reporter) -> (Self, String) {
+        let head = match reporter {
+            Reporter::Tap => "TAP version 14\n",
+            _ => "",
+        };
+        let telling = Self {
+            reporter,
+            points: 0,
+        };
+        (telling, head.to_owned())
+    }
+
+    /// What is said of a file, which is the next of the run.
+    pub fn file(&mut self, file: &FileResult) -> String {
+        match self.reporter {
+            Reporter::Tap => {
+                let mut told = String::new();
+                for point in tap_points(file) {
+                    self.points += 1;
+                    told.push_str(&point.replacen("{n}", &self.points.to_string(), 1));
+                }
+                told
+            }
+            Reporter::Dots => dots_marks(file),
+            Reporter::Junit | Reporter::Json => String::new(),
+        }
+    }
+
+    /// What is said when every file was told: `files` are all of them, in the
+    /// order they were told in. `timestamp` is when the run began, as the caller's
+    /// clock has it: only `JUnit` says it.
+    #[must_use]
+    pub fn end(&self, files: &[FileResult], runtime: &Runtime, timestamp: &str) -> String {
+        match self.reporter {
+            Reporter::Tap => tap_end(files, self.points, runtime),
+            Reporter::Dots => dots_end(files, runtime),
+            Reporter::Junit => junit(files, runtime, timestamp),
+            Reporter::Json => json(files, runtime),
+        }
+    }
+}
+
+/// Tells a run as a reporter does, all at once. `timestamp` is when the run began,
+/// as the caller's clock has it: only `JUnit` says it.
 #[must_use]
 pub fn render(
     reporter: Reporter,
@@ -449,10 +515,9 @@ pub fn render(
     runtime: &Runtime,
     timestamp: &str,
 ) -> String {
-    match reporter {
-        Reporter::Tap => tap(files, runtime),
-        Reporter::Dots => dots(files, runtime),
-        Reporter::Junit => junit(files, runtime, timestamp),
-        Reporter::Json => json(files, runtime),
+    let (mut telling, mut told) = Telling::begin(reporter);
+    for file in files {
+        told.push_str(&telling.file(file));
     }
+    told + &telling.end(files, runtime, timestamp)
 }

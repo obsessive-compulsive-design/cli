@@ -3,10 +3,11 @@
 
 use crate::detect::{Kind, Runtime};
 use crate::protocol::{parse_line, Event};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{env, fs, io, process};
+use std::{env, fs, io, process, thread};
 
 /// The matcher module and its hosts: each file by its name, with its text.
 pub const RUNTIME: [(&str, &str); 9] = [
@@ -64,6 +65,13 @@ pub struct Run {
     pub stderr: String,
 }
 
+/// What is done with what the host says when nobody listens: nothing, which
+/// cannot fail, in the shape of what may.
+#[allow(clippy::unnecessary_wraps)]
+fn unheard(_: &Event) -> io::Result<()> {
+    Ok(())
+}
+
 /// Runs test files on a runtime under its host in `dir`, where [`materialise`]
 /// wrote it: each file in a worker of its own, all at once, a test failing after
 /// `timeout_ms`. Deno is allowed to read `dir` and `root`, the project the test
@@ -78,6 +86,24 @@ pub fn run_host(
     root: &Path,
     files: &[PathBuf],
     timeout_ms: u64,
+) -> io::Result<Run> {
+    run_host_heard(runtime, dir, root, files, timeout_ms, &mut unheard)
+}
+
+/// [`run_host`], with each thing the host says given to `heard` as it is said,
+/// while the tests go on. When `heard` fails the host is stopped, and the run
+/// fails with that.
+///
+/// # Errors
+///
+/// The runtime cannot be run, or `heard` failed.
+pub fn run_host_heard(
+    runtime: &Runtime,
+    dir: &Path,
+    root: &Path,
+    files: &[PathBuf],
+    timeout_ms: u64,
+    heard: &mut dyn FnMut(&Event) -> io::Result<()>,
 ) -> io::Result<Run> {
     let real = |path: &Path| fs::canonicalize(path).unwrap_or(path.to_path_buf());
     let (dir, root) = (real(dir), real(root));
@@ -96,12 +122,41 @@ pub fn run_host(
     };
     command.arg(dir.join(host_of(runtime.kind)));
     command.arg(timeout_ms.to_string()).args(files);
-    let output = command.output()?;
-    let printed = String::from_utf8_lossy(&output.stdout);
-    Ok(Run {
-        events: printed.lines().map(parse_line).collect(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    })
+    command.stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn()?;
+    // What it writes to its standard error is read while it runs: a host that
+    // waited for it to be read would never end.
+    let errors = child.stderr.take();
+    let errors = thread::spawn(move || {
+        let mut said = Vec::new();
+        errors.map(|mut stream| stream.read_to_end(&mut said));
+        said
+    });
+    let lines = child.stdout.take().into_iter();
+    let lines = lines.flat_map(|stream| BufReader::new(stream).split(b'\n'));
+    let mut events = Vec::new();
+    let mut failed = None;
+    for line in lines.map_while(Result::ok) {
+        let line = String::from_utf8_lossy(&line);
+        let event = parse_line(line.trim_end_matches('\r'));
+        failed = heard(&event).err();
+        events.push(event);
+        if failed.is_some() {
+            child.kill().ok();
+            break;
+        }
+    }
+    // It ended, or was stopped: how is nothing to the run.
+    child.wait().ok();
+    let stderr = errors.join().unwrap_or_default();
+    match failed {
+        Some(error) => Err(error),
+        None => Ok(Run {
+            events,
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        }),
+    }
 }
 
 /// How many times [`run_tests`] was called: no two runs share a directory.
@@ -119,9 +174,26 @@ pub fn run_tests(
     files: &[PathBuf],
     timeout_ms: u64,
 ) -> io::Result<Run> {
+    run_tests_heard(runtime, root, files, timeout_ms, &mut unheard)
+}
+
+/// [`run_tests`], with each thing the host says given to `heard` as it is said
+/// ([`run_host_heard`]).
+///
+/// # Errors
+///
+/// The hosts cannot be written, the runtime cannot be run, or `heard` failed.
+pub fn run_tests_heard(
+    runtime: &Runtime,
+    root: &Path,
+    files: &[PathBuf],
+    timeout_ms: u64,
+    heard: &mut dyn FnMut(&Event) -> io::Result<()>,
+) -> io::Result<Run> {
     let run = RUNS.fetch_add(1, Ordering::Relaxed);
     let dir = env::temp_dir().join(format!("sjs-test-{}-{run}", process::id()));
-    let ran = materialise(&dir).and_then(|()| run_host(runtime, &dir, root, files, timeout_ms));
+    let ran = materialise(&dir)
+        .and_then(|()| run_host_heard(runtime, &dir, root, files, timeout_ms, heard));
     fs::remove_dir_all(&dir).ok();
     ran
 }

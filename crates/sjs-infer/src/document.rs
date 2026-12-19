@@ -6,7 +6,8 @@
 //! module the grammar rejects is in it too, its exports `unknown` and marked.
 
 use crate::program::{infer_program, ModuleTypes};
-use sjs_bind::{bind, Bound, Content, Links, ModuleGraph};
+use crate::typed_arrays::is_ambient;
+use sjs_bind::{bind, Bound, Content, DeclKind, Links, ModuleGraph};
 use sjs_diag::{Code, ExportedType, Json, ModuleExports, TypesDocument};
 use sjs_types::{Builtin, ClassId, Function, Literal, Printer, Type, TypeId, Types};
 use std::collections::BTreeMap;
@@ -287,6 +288,84 @@ pub fn types_document(
     }
     listed.sort_by(|a, b| a.path.cmp(&b.path));
     TypesDocument { modules: listed }
+}
+
+/// A declaration file for each module of an inferred program (SPEC.md §5.2): what
+/// the module exports, with the types inference found, as TypeScript reads them,
+/// for a host file to be checked against by an editor or by `tsc`. Each is the
+/// path of its module and its text. A function is declared with its parameters
+/// and what it returns, anything else as a constant of its type. A class is
+/// declared loosely, as something that is constructed and has members, and an
+/// instance of a class of the program is an `object` and no more: the classes of
+/// a program are told apart by name alone, which a declaration of one module
+/// cannot say of the class of another. A class of the ambient library is named,
+/// TypeScript knowing it by the same name. An export inference has no type for
+/// is `any`, so that a host may use it, and is marked as not inferred. A module
+/// the grammar rejects has no declarations.
+#[must_use]
+pub fn declarations(
+    graph: &ModuleGraph,
+    links: &Links,
+    modules: &BTreeMap<PathBuf, ModuleTypes>,
+    types: &Types,
+) -> Vec<(String, String)> {
+    let mut written = Vec::new();
+    for module in graph.modules() {
+        let accepted = modules.contains_key(&module.path);
+        let ambient = modules
+            .get(&module.path)
+            .map(|known| &known.facts.class_names);
+        let instance = |class: ClassId| {
+            let named = ambient.and_then(|names| names.get(&class));
+            let named = named.filter(|_| is_ambient(class));
+            named.map_or(String::from("object"), Clone::clone)
+        };
+        let printer = Printer::typescript(types, &instance);
+        let mut names: Vec<&str> = links.exports(&module.path);
+        names.sort_unstable();
+        let mut text = format!(
+            "// Written by `sjs docs --format dts` from the types inferred of {}.\n",
+            module.name
+        );
+        for name in names.into_iter().filter(|_| accepted) {
+            let bound = links.export(&module.path, name);
+            let found = bound.and_then(|bound| exported(&bound, modules));
+            let declared = found.map(|(home, at, ty)| {
+                let declarations = &home.bindings.declarations;
+                let class = declarations
+                    .get(at)
+                    .is_some_and(|declared| declared.kind == DeclKind::Class);
+                // A parameter that has no name of its own is named by its place.
+                let parameters = home.facts.parameters.get(&at).into_iter().flatten();
+                let labels: Vec<String> = parameters
+                    .enumerate()
+                    .map(|(place, parameter)| {
+                        let own = parameter.and_then(|at| declarations.get(at));
+                        own.map_or(format!("p{place}"), |own| own.name.clone())
+                    })
+                    .collect();
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                let function = matches!(types.get(ty), Type::Function(_));
+                match (class, function) {
+                    (true, _) => format!(
+                        "export declare class {name} {{\n  constructor(...given: any[])\n  [member: string]: any\n}}\n"
+                    ),
+                    (false, true) => format!(
+                        "export declare function {}\n",
+                        printer.signature(name, &labels, ty)
+                    ),
+                    (false, false) => format!("export declare const {name}: {}\n", printer.print(ty)),
+                }
+            });
+            let unknown = format!("// Not inferred.\nexport declare const {name}: any\n");
+            text.push_str(&declared.unwrap_or(unknown));
+        }
+        if accepted {
+            written.push((module.name.clone(), text));
+        }
+    }
+    written.sort();
+    written
 }
 
 /// The `types.json` of the program `graph` holds: inferred, then written.

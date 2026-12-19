@@ -26,8 +26,8 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// The disk, with the documents the editor holds open as the editor has them.
-struct Editor<'a> {
-    open: &'a BTreeMap<PathBuf, String>,
+pub(crate) struct Editor<'a> {
+    pub(crate) open: &'a BTreeMap<PathBuf, String>,
 }
 
 impl Host for Editor<'_> {
