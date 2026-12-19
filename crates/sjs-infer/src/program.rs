@@ -105,11 +105,15 @@ const DEPTH: usize = 8;
 
 /// The functions of a module that are `depth` calls away from `function`: itself,
 /// the functions it returns by name, those they return, and so on.
-fn given_by(facts: &Facts, function: usize, depth: usize) -> Vec<usize> {
+/// An `async` one gives them where the call of it was waited for: `waited` has
+/// a bit for each call, the first first.
+fn given_by(facts: &Facts, function: usize, (depth, waited): (usize, usize)) -> Vec<usize> {
     let mut functions = vec![function];
-    for _ in 0..depth {
+    for step in 0..depth {
+        let had = (waited >> step) & 1 == 1;
         let gives = functions
             .iter()
+            .filter(|function| had || !facts.promised.contains(function))
             .filter_map(|function| facts.returned.get(function));
         functions = gives.flatten().copied().collect();
     }
@@ -120,8 +124,7 @@ fn given_by(facts: &Facts, function: usize, depth: usize) -> Vec<usize> {
 /// that function, and the functions it gives, pass to what they take by the keys
 /// of their patterns ([`Facts::asked`]): `asked` is the importing module's.
 fn asked_elsewhere(
-    home: Option<&Facts>,
-    (function, import): (usize, usize),
+    (home, function, import): (Option<&Facts>, usize, usize),
     asked: &mut BTreeMap<(usize, usize, usize, String), Vec<TypeId>>,
 ) {
     // A module that says nothing is most of them.
@@ -129,7 +132,7 @@ fn asked_elsewhere(
         return;
     };
     for depth in 0..=DEPTH {
-        for function in given_by(home, function, depth) {
+        for function in given_by(home, function, (depth, usize::MAX)) {
             let from = (function, 0, 0, String::new());
             let to = (function, 1, 0, String::new());
             for ((_, _, place, key), types) in home.asked.range(from..to) {
@@ -140,22 +143,37 @@ fn asked_elsewhere(
     }
 }
 
+/// Where a declaration of a module is declared: the place of the module, and
+/// the declaration there.
+type Canonical<'a> = &'a dyn Fn(usize, usize) -> (usize, usize);
+
+/// Where an export of the namespace a declaration of a module is, is declared.
+type Exported<'a> = &'a dyn Fn(usize, usize, &str) -> Option<(usize, usize)>;
+
 /// The call sites each module's parameters have in the other modules, as the round
 /// before found them: for the module at each place of `paths`, by parameter.
 fn sites_elsewhere(
     paths: &[&Path],
     previous: &BTreeMap<PathBuf, Round<'_>>,
-    canonical: &dyn Fn(usize, usize) -> (usize, usize),
+    (canonical, exported): (Canonical<'_>, Exported<'_>),
 ) -> Vec<BTreeMap<usize, Vec<Site>>> {
     let mut external: Vec<BTreeMap<usize, Vec<Site>>> = vec![BTreeMap::new(); paths.len()];
     for (at, path) in paths.iter().enumerate() {
         let passed = previous.get(*path).map(|inferred| &inferred.facts.passed);
         for passed in passed.into_iter().flatten() {
-            let (home, function) = canonical(at, passed.callee);
+            // An export of a namespace is where the module of it declares it.
+            let called = match &passed.member {
+                Some(name) => exported(at, passed.callee, name),
+                None => Some(canonical(at, passed.callee)),
+            };
+            let Some((home, function)) = called else {
+                continue;
+            };
             let declared = previous.get(paths[home]);
             let facts = declared.map(|inferred| &inferred.facts);
             // What is called may be what the import gives: each function it returns.
-            let functions = facts.map(|facts| given_by(facts, function, passed.depth));
+            let calls = (passed.depth, passed.waited);
+            let functions = facts.map(|facts| given_by(facts, function, calls));
             for function in functions.unwrap_or_default() {
                 let parameters = facts.and_then(|facts| facts.parameters.get(&function));
                 let named =
@@ -171,20 +189,20 @@ fn sites_elsewhere(
                         .push(passed.site.clone());
                 }
             }
-            // Or the arrow a function gives where it is written.
-            let before = passed.depth.checked_sub(1);
-            let givers = facts
-                .zip(before)
-                .map(|(facts, depth)| given_by(facts, function, depth));
-            for giver in givers.unwrap_or_default() {
-                let listed = facts.and_then(|facts| facts.arrows.get(&giver));
-                let parameter =
-                    listed.and_then(|list| list.get(passed.position).copied().flatten());
-                if let Some(parameter) = parameter {
-                    external[home]
-                        .entry(parameter)
-                        .or_default()
-                        .push(passed.site.clone());
+            // Or an arrow a function gives where it is written, so many deep.
+            for level in 1..=passed.depth {
+                let before = (passed.depth - level, passed.waited);
+                let givers = facts.map(|facts| given_by(facts, function, before));
+                for giver in givers.unwrap_or_default() {
+                    let listed = facts.and_then(|facts| facts.arrows.get(&(giver, level)));
+                    let parameter =
+                        listed.and_then(|list| list.get(passed.position).copied().flatten());
+                    if let Some(parameter) = parameter {
+                        external[home]
+                            .entry(parameter)
+                            .or_default()
+                            .push(passed.site.clone());
+                    }
                 }
             }
         }
@@ -308,6 +326,40 @@ fn homes_of(scanned: &[Scanned<'_>], bound: &[Vec<Option<Bound>>]) -> Vec<Vec<(u
             .collect()
     })
     .collect()
+}
+
+/// Where each of the modules is, in order.
+fn paths_of<'a>(scanned: &[Scanned<'a>]) -> Vec<&'a Path> {
+    let modules = scanned.iter();
+    modules.map(|scanned| scanned.0.path.as_path()).collect()
+}
+
+/// Where the export `name` of the module a namespace is of is declared: the
+/// place of its module among `scanned`, and its declaration there. `None` for
+/// what is no namespace, or has no such export.
+fn export_of(
+    scanned: &[Scanned<'_>],
+    links: &Links,
+    bound: &[Option<Bound>],
+    (declaration, name): (usize, &str),
+) -> Option<(usize, usize)> {
+    let Some(Bound::Namespace(of)) = &bound[declaration] else {
+        return None;
+    };
+    let Some(Bound::Declaration { module, span }) = links.export(of, name) else {
+        return None;
+    };
+    let declared = scanned
+        .iter()
+        .enumerate()
+        .find_map(|(home, (scanned, .., bindings))| {
+            let mut declarations = bindings.declarations.iter();
+            let found = declarations.position(|declared| declared.span == span);
+            found
+                .filter(|_| scanned.path == module)
+                .map(|index| (home, index))
+        });
+    declared
 }
 
 /// The classes a session has numbered: each by the module it is in, its name,
@@ -596,6 +648,8 @@ pub fn infer_program_again(
     let bound = bound_of(&scanned, links);
     let homes = homes_of(&scanned, &bound);
     let canonical = |at: usize, declaration: usize| -> (usize, usize) { homes[at][declaration] };
+    let exported =
+        |at: usize, of: usize, name: &str| export_of(&scanned, links, &bound[at], (of, name));
     let mut kept = session.taken(&scanned, links);
     // Each module as its typings read it: read when it is first typed, and once
     // for all the rounds.
@@ -619,12 +673,9 @@ pub fn infer_program_again(
     // A parameter is what every module passes for it, and what a module passes
     // depends on the others: the modules are inferred until nothing changes.
     let mut previous: BTreeMap<PathBuf, Round<'_>> = BTreeMap::new();
+    let paths = paths_of(&scanned);
     for _ in 0..ROUNDS {
-        let paths: Vec<&Path> = scanned
-            .iter()
-            .map(|(module, ..)| module.path.as_path())
-            .collect();
-        let mut external = sites_elsewhere(&paths, &previous, &canonical);
+        let mut external = sites_elsewhere(&paths, &previous, (&canonical, &exported));
         for (at, (module, .., bindings)) in scanned.iter().enumerate() {
             let mut facts = Facts::default();
             let declarations = 0..bindings.declarations.len();
@@ -652,8 +703,8 @@ pub fn infer_program_again(
                     .returns
                     .extend(returns.map(|&returns| (index, returns)));
                 facts.arity.extend(arity.map(|&arity| (index, arity)));
-                let home = declared.map(|declared| &declared.facts);
-                asked_elsewhere(home, (function, index), &mut facts.asked);
+                let told = (declared.map(|declared| &declared.facts), function, index);
+                asked_elsewhere(told, &mut facts.asked);
             }
             // Typed from this before: what came of it then comes of it now.
             let kept = &mut kept[at];

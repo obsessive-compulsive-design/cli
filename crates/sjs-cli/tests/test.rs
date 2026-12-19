@@ -353,6 +353,36 @@ impl Write for Fails {
     }
 }
 
+/// A stream that fails at the write that holds a text.
+struct Refuses(&'static str);
+
+impl Write for Refuses {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if String::from_utf8_lossy(bytes).contains(self.0) {
+            return Err(std::io::Error::other("closed"));
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_end_of_the_run_and_the_summary_may_not_fail_unseen() {
+    // Which write is which depends on the order the files end in: each is
+    // refused by what it holds, whatever its number.
+    let dir = project(&[]);
+    let env = vars(&[]);
+    for held in ["1..", "# all files"] {
+        let args = vec![OsString::from("test")];
+        let code = run_in_env(args, dir.path(), &env, &mut Refuses(held), &mut Fails(9));
+        assert_eq!(code, EXIT_INTERNAL, "{held}");
+    }
+    assert!(Refuses("x").flush().is_ok());
+}
+
 #[cfg(unix)]
 #[test]
 fn what_cannot_be_read_written_or_printed_is_an_internal_failure() {

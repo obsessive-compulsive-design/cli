@@ -24,7 +24,7 @@ mark { background: var(--branch); color: inherit; }
 <body>
 <p><a href="../index.html">All files</a></p>
 <h1>src/index.js</h1>
-<p class="soft">Lines 100.00% (10/10), branches 100.00% (4/4), functions 66.67% (6/9), statements 100.00% (10/10).</p>
+<p class="soft">Lines 100.00% (10/10), branches 100.00% (4/4), functions 77.78% (7/9), statements 100.00% (10/10).</p>
 <table class="source">
 <tr><td class="at">1</td><td class="hits"></td><td>/**</td></tr>
 <tr><td class="at">2</td><td class="hits"></td><td> * Makes the stopwatch component: the time it has run, a button that starts and stops it and one</td></tr>
@@ -38,9 +38,9 @@ mark { background: var(--branch); color: inherit; }
 <tr><td class="at">10</td><td class="hits"></td><td> * @returns The component.</td></tr>
 <tr><td class="at">11</td><td class="hits"></td><td> */</td></tr>
 <tr><td class="at">12</td><td class="hits">1x</td><td>export const createStopwatch = ({ h, useState, useEffect, fragment }) =&gt; {</td></tr>
-<tr><td class="at">13</td><td class="hits">2x</td><td>  const stopwatch = ({ step, every }) =&gt; {</td></tr>
-<tr><td class="at">14</td><td class="hits">2x</td><td>    const { value: ticks, set: setTicks } = useState(0)</td></tr>
-<tr><td class="at">15</td><td class="hits">2x</td><td>    const { value: isRunning, set: setRunning } = useState(false)</td></tr>
+<tr><td class="at">13</td><td class="hits">2x</td><td>  const stopwatch = ({ step, every, startTicks, isStarted }) =&gt; {</td></tr>
+<tr><td class="at">14</td><td class="hits">2x</td><td>    const { value: ticks, set: setTicks } = useState(startTicks)</td></tr>
+<tr><td class="at">15</td><td class="hits">2x</td><td>    const { value: isRunning, set: setRunning } = useState(isStarted)</td></tr>
 <tr><td class="at">16</td><td class="hits">2x</td><td>    useEffect(</td></tr>
 <tr><td class="at">17</td><td class="hits"></td><td>      () =&gt; {</td></tr>
 <tr><td class="at">18</td><td class="hits">2x</td><td>        if (!isRunning) {</td></tr>

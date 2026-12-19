@@ -10,9 +10,9 @@
  * @returns The component.
  */
 export const createStopwatch = ({ h, useState, useEffect, fragment }) => {
-  const stopwatch = ({ step, every }) => {
-    const { value: ticks, set: setTicks } = useState(0)
-    const { value: isRunning, set: setRunning } = useState(false)
+  const stopwatch = ({ step, every, startTicks, isStarted }) => {
+    const { value: ticks, set: setTicks } = useState(startTicks)
+    const { value: isRunning, set: setRunning } = useState(isStarted)
     useEffect(
       () => {
         if (!isRunning) {

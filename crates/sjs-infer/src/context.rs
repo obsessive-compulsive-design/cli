@@ -79,7 +79,21 @@ impl Typer<'_> {
             };
             let declarations = &self.bindings.declarations;
             let declaration =
-                name.and_then(|name| declarations.iter().position(|d| d.span.byte_start == name))?;
+                name.and_then(|name| declarations.iter().position(|d| d.span.byte_start == name));
+            // A pattern, of an arrow a function gives where it is written, is
+            // what the calls of what that function gives pass: its function
+            // worked that out.
+            let Some(declaration) = declaration else {
+                let giver = self.giver_of(node)?;
+                let listed = self.facts.arrows.get(&giver);
+                let slot = listed.and_then(|listed| listed.get(place).copied().flatten());
+                let ty = slot.and_then(|slot| self.facts.declarations.get(&slot).copied())?;
+                params.push(Param {
+                    ty,
+                    optional: false,
+                });
+                continue;
+            };
             let passed = expected.as_ref().map(|expected| &expected.places);
             let closed = expected.as_ref().is_some_and(|expected| !expected.open);
             if let Some(passed) = passed.filter(|passed| closed && place >= passed.len()) {
@@ -109,7 +123,8 @@ impl Typer<'_> {
                 asked
             } else {
                 // What a function gives, it takes what the calls of that pass.
-                self.given_at(node, declaration, place)?
+                let giver = self.giver_of(node)?;
+                self.given_sites(giver, place, declaration)?
             };
             self.locals.insert(declaration, ty);
             params.push(Param {

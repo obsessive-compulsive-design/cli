@@ -18,6 +18,8 @@ it(
     const shown = stopwatch(
       {
         step: 100,
+        startTicks: 0,
+        isStarted: false,
         every: (run, step) => {
           asked.push(step)
           return run
@@ -44,7 +46,7 @@ it(
       {
         h: (type, props, children) => ({ type, props, children }),
         useState: (first) => ({
-          value: typeof first === "boolean" ? !first : first + 3,
+          value: first,
           set: (next) => {
             set.push(next)
           },
@@ -58,6 +60,8 @@ it(
     const shown = stopwatch(
       {
         step: 100,
+        startTicks: 3,
+        isStarted: true,
         every: (run, step) => {
           asked.push(step)
           run()

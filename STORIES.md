@@ -3195,13 +3195,37 @@ mutated only in a test file is mutated program-wide.
 > takes two rounds, so there are as many rounds as declarations and functions.
 > **What it showed:** the tests of the ports read `children[0]` and took three
 > names from an array unchecked (`E124`, `E137`); they map over the children
-> and call what `Object.values` gives of their properties. **Limits:** a call
-> through a member is not followed (`box.make()(2)`, a namespace, a method);
-> an arrow that gives an arrow that gives an arrow is typed one step deep; a
-> destructured parameter of an arrow returned where it is written has no type;
-> a stand-in whose only calls pass what depends on the stand-in itself is not
-> typed, and its call site says nothing; across modules a call site that has
-> no type is passed over, as before.
+> and call what `Object.values` gives of their properties.
+> **Since (2026-12-19), the rest of what was not followed:** (1) What an
+> expression calls is a `Lead`: a name, how many calls away, and which of
+> those calls were waited for; an `async` function gives the functions it
+> returns only where the call of it was (`Facts::promised`, and across modules
+> `Passed::waited`). (2) The arrows a function gives where they are written
+> are kept by how many deep (`Facts::arrows`, by function and level, the key
+> of each parameter): each takes what its body does not say from the calls so
+> many calls away (`giver_of`, `given_sites`), and a pattern among its
+> parameters is typed by its function from the same (`arrow_patterns`). (3) A
+> member that is called is a name of its own (`MEMBERS`): of an object a
+> `const` is written as, it is the function written for its key, or gives what
+> the arrow written there returns; of a namespace, it is the export, told to
+> the module that declares it (`Passed::member`), which also makes a plain
+> `ns.f(1)` a call site of `f`, as it never was; a method gives what it
+> returns by name to the call of what its call gives, by the class the typer
+> finds (`member_pass`). (4) What stands for an arrow of no type yet is a type
+> variable no function makes (`UNTOLD`), not `never`, and the arrows inside
+> what such an arrow gives are told so too: a stand-in whose setter waits on
+> what the stand-in gives is typed in one call of the factory alone.
+> **What it showed:** the second test of the stopwatch gave `useState` a
+> stand-in that made a number or a boolean of either, so the module's boolean
+> was both; the stopwatch takes where it begins as properties (`startTicks`,
+> `isStarted`) and the stand-in gives what it is given. **Limits:** a member of
+> a member, a computed member, and a member of what is no `const` object,
+> namespace or instance are not followed; nor is a name given a call of a
+> method (`const made = kit.make()`); an arrow written for a key of an object
+> gives what it returns by name, but an arrow it gives where it is written is
+> typed from its own body alone; what a function passes to its stand-ins is
+> not told through a namespace; across modules a call site that has no type
+> is passed over, as before.
 
 **Scope.** Program-wide call-site collection per function (declaration, arrow, method,
 constructor) before bodies are checked; parameter type = union of argument types at all

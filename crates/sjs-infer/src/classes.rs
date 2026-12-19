@@ -89,6 +89,9 @@ pub(crate) struct Collected<'t> {
     pub keys: BTreeMap<(ClassId, String), usize>,
     /// One past the last key.
     pub extent: usize,
+    /// The functions each function of the file gives by name, methods among
+    /// them: set when the functions of the file are put with those here.
+    pub returned: crate::functions::Returned,
 }
 
 /// How a member with a name is written.
@@ -335,6 +338,7 @@ pub(crate) fn classes_in<'t>(
         calls: Vec::new(),
         keys: BTreeMap::new(),
         extent: bindings.declarations.len() + patterns.len(),
+        returned: BTreeMap::new(),
     };
     let mut pending = vec![tree.root()];
     while let Some(node) = pending.pop() {

@@ -14,6 +14,7 @@ use sjs_bind::{Bindings, DeclKind};
 use sjs_diag::{Code, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Function, Param, Type, TypeId, VarId};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -38,6 +39,10 @@ pub struct Passed {
     /// How many calls away from the import what is called is: none for the
     /// import itself, one for the function it returns (`made()(…)`), and so on.
     pub depth: usize,
+    /// Which of those calls were waited for ([`Lead::waited`]).
+    pub waited: usize,
+    /// The export called, when the import is a namespace: `ns.make(…)`.
+    pub member: Option<String>,
     /// The call site.
     pub site: Site,
 }
@@ -134,6 +139,10 @@ pub(crate) struct Beyond<'t> {
     pub callee: usize,
     /// How many calls away from it what is called is: one at least.
     pub depth: usize,
+    /// Which of those calls were waited for ([`Lead::waited`]).
+    pub waited: usize,
+    /// The export called, when the import is a namespace: `ns.make(…)`.
+    pub member: Option<String>,
     pub passed: Vec<Element<'t>>,
 }
 
@@ -147,10 +156,12 @@ pub(crate) struct Found<'t> {
     pub returned: Returned,
     /// The names that are what a call gives.
     pub given: Given,
+    /// The functions that are `async`: what one gives is had by waiting for it.
+    pub promised: BTreeSet<usize>,
     /// The parameters of the arrow each function gives where it is written
     /// (`() => (x) => …`), when all it returns is that one arrow: the declaration
     /// of each that is a plain name.
-    pub arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    pub arrows: Arrows,
     /// What is passed at each call of what a function of the file gives, when
     /// the function returns no function by name.
     pub gave: BTreeMap<usize, Vec<Vec<Element<'t>>>>,
@@ -406,102 +417,222 @@ pub(crate) fn declared_in<'t>(
 ) -> Found<'t> {
     let declarations = bindings.declarations.iter();
     let references = bindings.references.iter();
-    let declared_at = places(declarations.map(|d| d.span.byte_start));
-    let referenced_at = places(references.map(|r| r.span.byte_start));
-    let declares = |element: Option<&Element<'t>>| match element {
-        Some(Element::Token(name)) => declared_at.get(&name.token().span.byte_start).copied(),
-        _ => None,
+    let reader = Reader {
+        source,
+        bindings,
+        patterns,
+        declared_at: places(declarations.map(|d| d.span.byte_start)),
+        referenced_at: places(references.map(|r| r.span.byte_start)),
+        members: RefCell::new(Vec::new()),
     };
-    let word = |node: NodeRef<'t>, text: &str| {
-        let first = node.tokens().first().map(|token| token.span);
-        first.and_then(|span| source.slice(&span)) == Some(text)
-    };
-    let parameters =
-        |function: NodeRef<'t>| parameters_of(source, function, &declared_at, patterns);
-    let exported = |name: usize| in_sight_of_others(bindings, name);
-    let named = |element: &Element<'t>| named_by(element, &referenced_at, bindings);
-    let mut functions = Vec::new();
-    let mut calls = Vec::new();
-    // The names that are what a call gives, and the calls of what calls give.
-    let mut given = Given::new();
-    let mut indirect: Vec<(usize, usize, Vec<Element<'t>>)> = Vec::new();
-    let mut pending = vec![tree.root()];
-    while let Some(node) = pending.pop() {
-        pending.extend(nodes(node));
-        let children: Vec<Element<'t>> = node.children().collect();
-        if let Some((name, made)) = alias_of(node, &children, &declares, &named) {
-            given.entry(name).or_default().push(made);
-        }
-        match node.kind() {
-            NodeKind::FunctionDecl => {
-                let name = children.iter().find_map(|child| declares(Some(child)));
-                let body = children.last().copied();
-                let generator = children
-                    .iter()
-                    .any(|child| punct(Some(child)) == Some(Punct::Star));
-                functions.extend(name.zip(body).map(|(name, body)| Declared {
-                    name,
-                    parameters: parameters(node),
-                    body,
-                    flavor: Flavor::of(generator, word(node, "async")),
-                    node,
-                    generalizes: true,
-                    exported: exported(name),
-                    class: None,
-                }));
+    let walked = reader.walk(tree);
+    reader.lead(walked)
+}
+
+/// A file as [`declared_in`] reads it.
+struct Reader<'a> {
+    source: &'a SourceFile,
+    bindings: &'a Bindings,
+    patterns: &'a BTreeMap<usize, usize>,
+    declared_at: BTreeMap<usize, usize>,
+    referenced_at: BTreeMap<usize, usize>,
+    /// The members that are called: `box.make`, each a name of its own.
+    members: RefCell<Vec<(usize, String)>>,
+}
+
+/// What a walk of a file finds, before the calls are followed.
+struct Walked<'t> {
+    functions: Vec<Declared<'t>>,
+    calls: Vec<Call<'t>>,
+    /// The objects that a `const` is written as.
+    objects: BTreeMap<usize, NodeRef<'t>>,
+    /// The names that are what a call gives, and the calls of what calls give.
+    given: Given,
+    indirect: Vec<(Lead, Vec<Element<'t>>)>,
+}
+
+impl Reader<'_> {
+    fn declares(&self, element: Option<&Element<'_>>) -> Option<usize> {
+        match element {
+            Some(Element::Token(name)) => {
+                let start = name.token().span.byte_start;
+                self.declared_at.get(&start).copied()
             }
-            NodeKind::ConstDecl | NodeKind::LetDecl => {
-                let value = nodes(node).find(|part| part.kind() == NodeKind::Initializer);
-                let arrow = value.and_then(|value| {
-                    nodes(value).find(|part| part.kind() == NodeKind::ArrowFunction)
-                });
-                let name = declares(children.get(1));
-                let body = arrow.and_then(|arrow| arrow.children().last());
-                functions.extend(
-                    name.zip(arrow)
-                        .zip(body)
-                        .map(|((name, arrow), body)| Declared {
-                            name,
-                            parameters: parameters(arrow),
-                            body,
-                            flavor: Flavor::of(false, word(arrow, "async")),
-                            node: arrow,
-                            generalizes: node.kind() == NodeKind::ConstDecl,
-                            exported: exported(name),
-                            class: None,
-                        }),
-                );
-            }
-            NodeKind::CallExpr => {
-                let callee = match children.first() {
-                    Some(Element::Token(name)) => referenced_at.get(&name.token().span.byte_start),
-                    _ => None,
-                };
-                let callee = callee.and_then(|&at| bindings.references[at].declaration);
-                calls.extend(callee.map(|callee| Call {
-                    callee,
-                    passed: arguments(&children),
-                }));
-                let target = children.first().and_then(named);
-                indirect
-                    .extend(target.map(|(callee, depth)| (callee, depth, arguments(&children))));
-            }
-            _ => {}
+            _ => None,
         }
     }
-    let returned = returned_by(&functions, &named);
-    let mut gave = BTreeMap::new();
-    let leads = (&given, &returned);
-    let beyond = followed(bindings, leads, indirect, (&mut calls, &mut gave));
-    let arrows = arrows_of(&functions, &parameters);
-    Found {
-        functions,
-        calls,
-        beyond,
-        returned,
-        given,
-        arrows,
-        gave,
+
+    fn word(&self, node: NodeRef<'_>, text: &str) -> bool {
+        let first = node.tokens().first().map(|token| token.span);
+        first.and_then(|span| self.source.slice(&span)) == Some(text)
+    }
+
+    fn parameters<'t>(&self, function: NodeRef<'t>) -> Vec<Parameter<'t>> {
+        parameters_of(self.source, function, &self.declared_at, self.patterns)
+    }
+
+    /// What stands for the member `key` of the name `object`.
+    fn member(&self, object: usize, key: &str) -> usize {
+        let mut members = self.members.borrow_mut();
+        let known = members.iter().position(|(o, k)| *o == object && k == key);
+        let at = known.unwrap_or(members.len());
+        if known.is_none() {
+            members.push((object, key.to_owned()));
+        }
+        MEMBERS + at
+    }
+
+    fn named(&self, element: &Element<'_>) -> Option<Lead> {
+        let refs = (&self.referenced_at, self.bindings);
+        named_by(element, refs, self.source, &|object, key| {
+            Some(self.member(object, key))
+        })
+    }
+
+    fn walk<'t>(&self, tree: &'t SyntaxTree) -> Walked<'t> {
+        let bindings = self.bindings;
+        let declares = |element: Option<&Element<'t>>| self.declares(element);
+        let named = |element: &Element<'t>| self.named(element);
+        let mut functions = Vec::new();
+        let mut calls = Vec::new();
+        let mut objects: BTreeMap<usize, NodeRef<'t>> = BTreeMap::new();
+        let mut given = Given::new();
+        let mut indirect: Vec<(Lead, Vec<Element<'t>>)> = Vec::new();
+        let mut pending = vec![tree.root()];
+        while let Some(node) = pending.pop() {
+            pending.extend(nodes(node));
+            let children: Vec<Element<'t>> = node.children().collect();
+            if let Some((name, made)) = alias_of(node, &children, &declares, &named) {
+                given.entry(name).or_default().push(made);
+            }
+            match node.kind() {
+                NodeKind::FunctionDecl => {
+                    let name = children.iter().find_map(|child| declares(Some(child)));
+                    let body = children.last().copied();
+                    let generator = children
+                        .iter()
+                        .any(|child| punct(Some(child)) == Some(Punct::Star));
+                    functions.extend(name.zip(body).map(|(name, body)| Declared {
+                        name,
+                        parameters: self.parameters(node),
+                        body,
+                        flavor: Flavor::of(generator, self.word(node, "async")),
+                        node,
+                        generalizes: true,
+                        exported: in_sight_of_others(bindings, name),
+                        class: None,
+                    }));
+                }
+                NodeKind::ConstDecl | NodeKind::LetDecl => {
+                    let value = nodes(node).find(|part| part.kind() == NodeKind::Initializer);
+                    let arrow = value.and_then(|value| {
+                        nodes(value).find(|part| part.kind() == NodeKind::ArrowFunction)
+                    });
+                    let name = declares(children.get(1));
+                    let literal = value.and_then(|value| nodes(value).next());
+                    let literal = literal.filter(|literal| literal.kind() == NodeKind::ObjectLit);
+                    let constant = name.filter(|_| node.kind() == NodeKind::ConstDecl);
+                    objects.extend(constant.zip(literal));
+                    let body = arrow.and_then(|arrow| arrow.children().last());
+                    functions.extend(name.zip(arrow).zip(body).map(|((name, arrow), body)| {
+                        Declared {
+                            name,
+                            parameters: self.parameters(arrow),
+                            body,
+                            flavor: Flavor::of(false, self.word(arrow, "async")),
+                            node: arrow,
+                            generalizes: node.kind() == NodeKind::ConstDecl,
+                            exported: in_sight_of_others(bindings, name),
+                            class: None,
+                        }
+                    }));
+                }
+                NodeKind::CallExpr => {
+                    let callee = match children.first() {
+                        Some(Element::Token(name)) => {
+                            self.referenced_at.get(&name.token().span.byte_start)
+                        }
+                        _ => None,
+                    };
+                    let callee = callee.and_then(|&at| bindings.references[at].declaration);
+                    calls.extend(callee.map(|callee| Call {
+                        callee,
+                        passed: arguments(&children),
+                    }));
+                    let target = children.first().and_then(named);
+                    indirect.extend(target.map(|target| (target, arguments(&children))));
+                }
+                _ => {}
+            }
+        }
+        Walked {
+            functions,
+            calls,
+            objects,
+            given,
+            indirect,
+        }
+    }
+
+    /// Follows the calls a walk found to what they call.
+    fn lead<'t>(&self, walked: Walked<'t>) -> Found<'t> {
+        let Walked {
+            functions,
+            mut calls,
+            objects,
+            mut given,
+            indirect,
+        } = walked;
+        let named = |element: &Element<'t>| self.named(element);
+        let parameters = |function: NodeRef<'t>| self.parameters(function);
+        let mut returned = returned_by(&functions, &named);
+        let waits = functions.iter().filter(|f| f.flavor == Flavor::Async);
+        let mut promised: BTreeSet<usize> = waits.map(|function| function.name).collect();
+        let mut arrows = arrows_of(&functions, &parameters);
+        // A member of an object that a `const` is written as is what is written
+        // for its key: a name, or an arrow, which gives what it returns.
+        let called = self.members.borrow().clone();
+        let own: BTreeSet<usize> = functions.iter().map(|function| function.name).collect();
+        for (at, (object, key)) in called.iter().enumerate() {
+            let written = objects.get(object).and_then(|literal| {
+                let mut parts = nodes(*literal).filter(|part| part.kind() == NodeKind::Property);
+                let part = parts.find(|part| {
+                    let first = part.tokens().first().map(|first| first.span);
+                    first.and_then(|span| self.source.slice(&span)) == Some(key.as_str())
+                });
+                part.and_then(|part| part.children().last())
+            });
+            let pseudo = MEMBERS + at;
+            match written {
+                Some(Element::Node(arrow)) if arrow.kind() == NodeKind::ArrowFunction => {
+                    let values = arrow.children().last().map(values_at).unwrap_or_default();
+                    let onward = gives_of(values.clone(), &own, &named);
+                    returned.extend(onward.map(|onward| (pseudo, onward)));
+                    promised.extend(self.word(arrow, "async").then_some(pseudo));
+                    arrows_under(pseudo, values, &parameters, &mut arrows);
+                }
+                Some(name) => {
+                    let lead = named(&name).filter(|lead| lead.depth == 0);
+                    given.extend(lead.map(|lead| (pseudo, vec![lead])));
+                }
+                None => {}
+            }
+        }
+        let members = self.members.borrow().clone();
+        let mut gave = BTreeMap::new();
+        let leads = (&given, &returned, &promised);
+        let ends = (&mut calls, &mut gave);
+        let beyond = followed((self.bindings, &members), leads, indirect, ends);
+        Found {
+            functions,
+            calls,
+            beyond,
+            returned,
+            given,
+            promised,
+            arrows,
+            gave,
+        }
     }
 }
 
@@ -512,8 +643,8 @@ fn alias_of<'t>(
     node: NodeRef<'t>,
     children: &[Element<'t>],
     declares: &dyn Fn(Option<&Element<'t>>) -> Option<usize>,
-    named: &dyn Fn(&Element<'t>) -> Option<(usize, usize)>,
-) -> Option<(usize, (usize, usize))> {
+    named: &dyn Fn(&Element<'t>) -> Option<Lead>,
+) -> Option<(usize, Lead)> {
     let (name, value) = match node.kind() {
         NodeKind::ConstDecl | NodeKind::LetDecl => {
             let value = nodes(node).find(|part| part.kind() == NodeKind::Initializer);
@@ -522,34 +653,53 @@ fn alias_of<'t>(
         }
         NodeKind::AssignExpr if punct(children.get(1)) == Some(Punct::Eq) => {
             let assigned = children.first().and_then(named);
-            let name = assigned.filter(|(_, depth)| *depth == 0);
-            (name.map(|(name, _)| name), children.last().copied())
+            let name = assigned.filter(|assigned| assigned.depth == 0);
+            (name.map(|name| name.name), children.last().copied())
         }
         _ => (None, None),
     };
     let made = value.and_then(|value| named(&value));
-    name.zip(made.filter(|(_, depth)| *depth > 0))
+    name.zip(made.filter(|made| made.depth > 0))
 }
 
-/// The parameters of the arrow each of `functions` gives where it is written,
-/// when all it returns is that one arrow: the declaration of each that is a
-/// plain name.
+/// The parameters of the arrows each of `functions` gives where they are
+/// written, when all it returns is one arrow, and all that one returns is
+/// another, and so on (`(a) => (b) => (c) => …`): by the function and how many
+/// arrows deep, what the type and the call sites of each parameter are kept by
+/// ([`Parameter::key`]).
 fn arrows_of<'t>(
     functions: &[Declared<'t>],
     parameters: &dyn Fn(NodeRef<'t>) -> Vec<Parameter<'t>>,
-) -> BTreeMap<usize, Vec<Option<usize>>> {
+) -> Arrows {
     let mut arrows = BTreeMap::new();
     for function in functions {
-        if let [Some(Element::Node(arrow))] = values_of(function).as_slice() {
-            let listed = parameters(*arrow).into_iter();
-            let listed: Vec<Option<usize>> =
-                listed.map(|parameter| parameter.declaration).collect();
-            let written = arrow.kind() == NodeKind::ArrowFunction && !listed.is_empty();
-            arrows.extend(written.then_some((function.name, listed)));
-        }
+        let values = values_at(function.body);
+        arrows_under(function.name, values, parameters, &mut arrows);
     }
     arrows
 }
+
+/// [`arrows_of`], of what gives `values` and is kept by `name`.
+fn arrows_under<'t>(
+    name: usize,
+    mut values: Vec<Option<Element<'t>>>,
+    parameters: &dyn Fn(NodeRef<'t>) -> Vec<Parameter<'t>>,
+    arrows: &mut Arrows,
+) {
+    for level in 1..=DEPTH {
+        let arrow = match values.as_slice() {
+            [Some(Element::Node(arrow))] if arrow.kind() == NodeKind::ArrowFunction => *arrow,
+            _ => break,
+        };
+        let listed = parameters(arrow).iter().map(Parameter::key).collect();
+        arrows.insert((name, level), listed);
+        values = arrow.children().last().map(values_at).unwrap_or_default();
+    }
+}
+
+/// The parameters of the arrows the functions of a file give where they are
+/// written ([`arrows_of`]).
+pub type Arrows = BTreeMap<(usize, usize), Vec<Option<usize>>>;
 
 /// Whether a function is exported, or named as a value: then what calls it is
 /// not all in sight.
@@ -561,10 +711,22 @@ fn in_sight_of_others(bindings: &Bindings, name: usize) -> bool {
     bindings.declarations[name].exported || escapes
 }
 
+/// What an expression calls: a name, and how many calls away from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Lead {
+    /// The declaration of the name.
+    pub name: usize,
+    /// How many calls away from the name: none for `f`, one for `f()`.
+    pub depth: usize,
+    /// Which of those calls were waited for, a bit for each, the call of the
+    /// name itself first: `await f()` is one call away, and waited for.
+    pub waited: usize,
+}
+
 /// The names that are what a call gives: each with every name it is given a
 /// call of, and how many calls away from that name the value is. A `const` has
 /// one; a `let` one for each such value it is assigned.
-pub type Given = BTreeMap<usize, Vec<(usize, usize)>>;
+pub type Given = BTreeMap<usize, Vec<Lead>>;
 
 /// The functions each function gives ([`Found::returned`]).
 pub type Returned = BTreeMap<usize, Vec<usize>>;
@@ -572,55 +734,107 @@ pub type Returned = BTreeMap<usize, Vec<usize>>;
 /// How many calls away from a name what is called is followed at most.
 const DEPTH: usize = 8;
 
+/// Where the members that are called are numbered from, among the names: past
+/// every declaration and what stands for one.
+pub(crate) const MEMBERS: usize = usize::MAX / 2;
+
 /// The name an expression calls, and how many calls away from it: `f` is `f`
 /// itself, `f()` what it gives, and `await f()` what that comes to.
-fn named_by(
+pub(crate) fn named_by(
     element: &Element<'_>,
-    referenced_at: &BTreeMap<usize, usize>,
-    bindings: &Bindings,
-) -> Option<(usize, usize)> {
-    let mut depth = 0;
+    (referenced_at, bindings): (&BTreeMap<usize, usize>, &Bindings),
+    source: &SourceFile,
+    member: &dyn Fn(usize, &str) -> Option<usize>,
+) -> Option<Lead> {
+    // From the outside in: whether each step is a wait, and not a call.
+    let mut steps = Vec::new();
+    let mut key = None;
     let mut inner = *element;
     while let Element::Node(node) = inner {
-        let waited = node.kind() == NodeKind::AwaitExpr;
-        let called = node.kind() == NodeKind::CallExpr;
-        let next = if waited {
-            node.children().last()
-        } else {
-            node.children().next()
+        let inside: Vec<Element<'_>> = node.children().collect();
+        let (next, waits) = match (node.kind(), inside.as_slice()) {
+            (NodeKind::AwaitExpr, [.., value]) => (*value, Some(true)),
+            (NodeKind::CallExpr, [callee, ..]) => (*callee, Some(false)),
+            (NodeKind::ParenExpr, [_, value, _]) => (*value, None),
+            // A member of a name is a name of its own: `box.make`.
+            (NodeKind::MemberExpr, [object @ Element::Token(_), ..]) => {
+                key = node
+                    .tokens()
+                    .last()
+                    .filter(|key| key.kind == TokenKind::Ident);
+                key?;
+                (*object, None)
+            }
+            _ => return None,
         };
-        inner = next.filter(|_| waited || called)?;
-        depth += usize::from(called);
+        steps.extend(waits);
+        inner = next;
+    }
+    let (mut depth, mut waited) = (0, 0);
+    for waits in steps.into_iter().rev() {
+        if waits {
+            // What the call before it gave is waited for: a name alone is not.
+            let bit = u32::try_from(depth)
+                .ok()
+                .and_then(|by| 1_usize.checked_shl(by));
+            waited |= bit.unwrap_or_default() >> 1;
+        } else {
+            depth += 1;
+        }
     }
     let reference = referenced_at.get(&element_span_of(&inner).byte_start);
-    let declaration = reference.and_then(|&at| bindings.references[at].declaration);
-    declaration.map(|declaration| (declaration, depth))
+    let name = reference.and_then(|&at| bindings.references[at].declaration)?;
+    let name = match key.and_then(|key| source.slice(&key.span)) {
+        Some(key) => member(name, key)?,
+        None => name,
+    };
+    let depth = depth.min(DEPTH + 1);
+    Some(Lead {
+        name,
+        depth,
+        waited,
+    })
 }
 
-/// Where a call of `callee`, `depth` calls away from it, leads: through the names
-/// that are what a call gives and the functions that return functions by name.
-/// Each end is a name, how many calls away from it what is called still is, and
-/// whether a function's return was followed to come to it.
-pub(crate) fn reached(
-    (given, returned): (&Given, &Returned),
-    callee: usize,
-    depth: usize,
-) -> Vec<(usize, usize, bool)> {
+/// What leads on from a name: the names that are what a call gives, the
+/// functions that return functions by name, and those of them that are `async`.
+pub(crate) type Leads<'a> = (&'a Given, &'a Returned, &'a BTreeSet<usize>);
+
+/// Where a call of what `lead` is leads: through the names that are what a call
+/// gives and the functions that return functions by name, an `async` one only
+/// where what it gives was waited for. Each end is a name, how many calls away
+/// from it what is called still is, and whether a function's return was
+/// followed to come to it.
+pub(crate) fn reached((given, returned, promised): Leads<'_>, lead: Lead) -> Vec<(Lead, bool)> {
     let mut ends = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut pending = vec![(callee, depth, false)];
-    while let Some((callee, depth, through)) = pending.pop() {
-        if depth > DEPTH || !seen.insert((callee, depth)) {
+    let mut pending = vec![(lead, false)];
+    while let Some((lead, through)) = pending.pop() {
+        if lead.depth > DEPTH || !seen.insert(lead) {
             continue;
         }
-        let onward = returned.get(&callee).filter(|_| depth > 0);
-        if let Some(from) = given.get(&callee) {
-            let each = from.iter();
-            pending.extend(each.map(|(from, further)| (*from, depth + further, through)));
+        let onward = returned.get(&lead.name).filter(|_| lead.depth > 0);
+        if let Some(from) = given.get(&lead.name) {
+            // The calls of the name it is given come first.
+            let each = from.iter().map(|from| Lead {
+                name: from.name,
+                depth: lead.depth + from.depth,
+                waited: from.waited | (lead.waited << from.depth),
+            });
+            // A member that is a function by name is that function: a call of
+            // it is no call of a name outright.
+            let through = through || lead.name >= MEMBERS;
+            pending.extend(each.map(|lead| (lead, through)));
         } else if let Some(onward) = onward {
-            pending.extend(onward.iter().map(|next| (*next, depth - 1, true)));
+            let had = lead.waited & 1 == 1 || !promised.contains(&lead.name);
+            let each = onward.iter().filter(|_| had).map(|next| Lead {
+                name: *next,
+                depth: lead.depth - 1,
+                waited: lead.waited >> 1,
+            });
+            pending.extend(each.map(|lead| (lead, true)));
         } else {
-            ends.push((callee, depth, through));
+            ends.push((lead, through));
         }
     }
     ends.sort_unstable();
@@ -631,30 +845,36 @@ pub(crate) fn reached(
 /// what it calls ([`reached`]). A call of a function of the file is added to
 /// `calls`; one of what an import gives is returned.
 fn followed<'t>(
-    bindings: &Bindings,
-    leads: (&Given, &Returned),
-    indirect: Vec<(usize, usize, Vec<Element<'t>>)>,
+    (bindings, members): (&Bindings, &[(usize, String)]),
+    leads: Leads<'_>,
+    indirect: Vec<(Lead, Vec<Element<'t>>)>,
     (calls, gave): (
         &mut Vec<Call<'t>>,
         &mut BTreeMap<usize, Vec<Vec<Element<'t>>>>,
     ),
 ) -> Vec<Beyond<'t>> {
     let mut beyond = Vec::new();
-    for (callee, depth, passed) in indirect {
-        for (callee, depth, through) in reached(leads, callee, depth) {
+    for (lead, passed) in indirect {
+        for (end, through) in reached(leads, lead) {
+            // A member is of a name: of a namespace that is imported, it is an
+            // export of that module.
+            let member = end.name.checked_sub(MEMBERS).map(|at| &members[at]);
+            let callee = member.map_or(end.name, |(object, _)| *object);
+            let member = member.map(|(_, key)| key.clone());
             let imported = bindings.declarations[callee].kind == DeclKind::Import;
             // A name called outright is among the calls already.
-            if depth == 0 && through {
+            if end.depth == 0 && through {
                 let passed = passed.clone();
                 calls.push(Call { callee, passed });
-            } else if depth > 0 && imported {
-                let passed = passed.clone();
+            } else if imported && (end.depth > 0 || member.is_some()) {
                 beyond.push(Beyond {
                     callee,
-                    depth,
-                    passed,
+                    depth: end.depth,
+                    waited: end.waited,
+                    member,
+                    passed: passed.clone(),
                 });
-            } else if depth == 1 {
+            } else if end.depth > 0 {
                 // What a function of the file gives where it is written.
                 gave.entry(callee).or_default().push(passed.clone());
             }
@@ -666,7 +886,12 @@ fn followed<'t>(
 /// What a function returns: the value of each `return` of its body, or the
 /// expression an arrow gives.
 fn values_of<'t>(function: &Declared<'t>) -> Vec<Option<Element<'t>>> {
-    match function.body {
+    values_at(function.body)
+}
+
+/// [`values_of`], of a body.
+fn values_at(body: Element<'_>) -> Vec<Option<Element<'_>>> {
+    match body {
         Element::Node(block) if block.kind() == NodeKind::Block => {
             let returns = returns_of(block).into_iter();
             returns.map(|(_, value)| value).collect()
@@ -675,46 +900,70 @@ fn values_of<'t>(function: &Declared<'t>) -> Vec<Option<Element<'t>>> {
     }
 }
 
+/// [`returned_by`], of every function of a file, those of its classes among
+/// them: a method gives the functions it returns by name as any function does.
+pub(crate) fn returned_in(
+    functions: &[Declared<'_>],
+    bindings: &Bindings,
+    source: &SourceFile,
+) -> Returned {
+    let references = bindings.references.iter();
+    let referenced_at = places(references.map(|r| r.span.byte_start));
+    let names = (&referenced_at, bindings);
+    returned_by(functions, &|element| {
+        named_by(element, names, source, &|_, _| None)
+    })
+}
+
 /// The functions each of `functions` gives, when all it returns are functions
 /// among them, by name: `named` says what an expression names. An `async`
 /// function gives them once it is waited for.
 fn returned_by<'t>(
     functions: &[Declared<'t>],
-    named: &dyn Fn(&Element<'t>) -> Option<(usize, usize)>,
+    named: &dyn Fn(&Element<'t>) -> Option<Lead>,
 ) -> Returned {
     let own: BTreeSet<usize> = functions.iter().map(|function| function.name).collect();
     let mut returned = BTreeMap::new();
     let plain = |function: &&Declared<'t>| matches!(function.flavor, Flavor::Plain | Flavor::Async);
     for function in functions.iter().filter(plain) {
-        // Either side of `a ? b : c` is what it may give.
-        let mut values = Vec::new();
-        let mut pending = values_of(function);
-        while let Some(value) = pending.pop() {
-            let inside: Vec<Element<'t>> = match value {
-                Some(Element::Node(node)) => node.children().collect(),
-                _ => Vec::new(),
-            };
-            let kind = match value {
-                Some(Element::Node(node)) => Some(node.kind()),
-                _ => None,
-            };
-            match (kind, inside.as_slice()) {
-                (Some(NodeKind::ParenExpr), [_, inner, _]) => pending.push(Some(*inner)),
-                (Some(NodeKind::CondExpr), [_, _, then, _, other]) => {
-                    pending.extend([Some(*then), Some(*other)]);
-                }
-                _ => values.push(value),
-            }
-        }
-        let gives = values.iter().map(|value| {
-            let name = value.as_ref().and_then(named);
-            name.filter(|(name, depth)| *depth == 0 && own.contains(name))
-        });
-        let gives: Option<BTreeSet<usize>> = gives.map(|name| name.map(|(name, _)| name)).collect();
-        let gives = gives.filter(|gives| !gives.is_empty());
-        returned.extend(gives.map(|gives| (function.name, gives.into_iter().collect())));
+        let gives = gives_of(values_of(function), &own, named);
+        returned.extend(gives.map(|gives| (function.name, gives)));
     }
     returned
+}
+
+/// The functions among `own` that `values`, what a function returns, are by
+/// name, when they all are: either side of `a ? b : c` is what it may give.
+fn gives_of<'t>(
+    mut pending: Vec<Option<Element<'t>>>,
+    own: &BTreeSet<usize>,
+    named: &dyn Fn(&Element<'t>) -> Option<Lead>,
+) -> Option<Vec<usize>> {
+    let mut values = Vec::new();
+    while let Some(value) = pending.pop() {
+        let inside: Vec<Element<'t>> = match value {
+            Some(Element::Node(node)) => node.children().collect(),
+            _ => Vec::new(),
+        };
+        let kind = match value {
+            Some(Element::Node(node)) => Some(node.kind()),
+            _ => None,
+        };
+        match (kind, inside.as_slice()) {
+            (Some(NodeKind::ParenExpr), [_, inner, _]) => pending.push(Some(*inner)),
+            (Some(NodeKind::CondExpr), [_, _, then, _, other]) => {
+                pending.extend([Some(*then), Some(*other)]);
+            }
+            _ => values.push(value),
+        }
+    }
+    let gives = values.iter().map(|value| {
+        let name = value.as_ref().and_then(named);
+        name.filter(|lead| lead.depth == 0 && own.contains(&lead.name))
+    });
+    let gives: Option<BTreeSet<usize>> = gives.map(|lead| lead.map(|lead| lead.name)).collect();
+    let gives = gives.filter(|gives| !gives.is_empty());
+    gives.map(|gives| gives.into_iter().collect())
 }
 
 impl Typer<'_> {
@@ -862,13 +1111,12 @@ impl Typer<'_> {
         typed
     }
 
-    /// Whether a type is a shape with a key that is `never`: what a call site
-    /// with an arrow of no type yet is ([`Typer::site_type`]).
+    /// Whether a type holds what stands for an arrow of no type yet, anywhere in
+    /// it: what a call site with such an arrow is ([`Typer::site_type`]).
     fn holds_untold(&self, ty: TypeId) -> bool {
-        match self.types.get(ty) {
-            Type::Object(properties) => properties.iter().any(|p| p.ty == TypeId::NEVER),
-            _ => false,
-        }
+        let mut variables = Vec::new();
+        self.variables(ty, &mut variables);
+        variables.contains(&crate::expressions::UNTOLD)
     }
 
     /// What `function` passes to each function it takes by a key of a parameter
@@ -990,54 +1238,83 @@ impl Typer<'_> {
             .iter()
             .position(|argument| Some(element_span_of(argument)) == written);
         let at = at.unwrap_or_default();
-        let (callee, depth) = named_by(&children[0], &self.references, self.bindings)?;
-        let leads = (&self.facts.given, &self.facts.returned);
+        let names = (&*self.references, self.bindings);
+        let lead = named_by(&children[0], names, self.source, &|_, _| None)?;
+        let facts = self.facts;
+        let leads = (&facts.given, &facts.returned, &facts.promised);
         let mut told = Vec::new();
-        for (callee, depth, _) in reached(leads, callee, depth) {
-            let there = self.facts.asked.get(&(callee, depth, at, key.clone()));
+        for (end, _) in reached(leads, lead) {
+            let there = facts.asked.get(&(end.name, end.depth, at, key.clone()));
             told.extend(there.and_then(|there| there.get(place)));
         }
         (!told.is_empty()).then(|| self.types.union(told))
     }
 
-    /// What the parameter `declaration` of an arrow takes, at `place`, when the
-    /// arrow is what a function declared by name gives where it is written
-    /// (`const make = () => (x) => …`): what the calls of what that function
-    /// gives pass, in this file (`make()(1)`, or `made(1)` where `const made =
-    /// make()`) and in the others. Nothing while one of them has no type.
-    pub(crate) fn given_at(
-        &mut self,
-        arrow: NodeRef<'_>,
-        declaration: usize,
-        place: usize,
-    ) -> Option<TypeId> {
-        // The function that gives it: the arrow is its body, or what it returns.
-        let around = std::iter::successors(arrow.parent(), |inner| inner.parent());
+    /// The function declared by name that gives `arrow` where it is written, and
+    /// how many arrows deep: one for `const make = () => (x) => …`, two for the
+    /// arrow that one gives, and so on.
+    pub(crate) fn giver_of(&self, arrow: NodeRef<'_>) -> Option<(usize, usize)> {
         let wraps = [NodeKind::ParenExpr, NodeKind::ReturnStmt, NodeKind::Block];
-        let mut around = around.skip_while(|inner| wraps.contains(&inner.kind()));
-        let giver = around.next().filter(|giver| is_function(*giver))?;
-        // It has a name: `const name = (…) => …`, `function name(…) {…}`.
-        let holder = giver.parent().filter(|h| h.kind() == NodeKind::Initializer);
-        let declared = Some(giver).filter(|giver| giver.kind() == NodeKind::FunctionDecl);
-        let owner = holder.and_then(NodeRef::parent).or(declared)?;
-        let names = owner.tokens().iter();
-        let names = names.filter(|token| token.kind == TokenKind::Ident);
-        let mut names = names.filter_map(|name| self.declared(name.span.byte_start));
-        let giver = names.next().unwrap_or_default();
-        // Its calls whose result is called, and the calls of the names given one.
-        let outright = self.called.get(&giver).cloned().unwrap_or_default();
-        let outright = outright.into_iter().filter_map(|call| {
-            let outer = call.parent().filter(|o| o.kind() == NodeKind::CallExpr)?;
-            let first = nodes(outer).next().filter(|first| first.id() == call.id());
-            first.map(|_| outer)
-        });
-        let mut calls: Vec<NodeRef<'_>> = outright.collect();
-        for (alias, from) in &self.facts.given {
-            if from.contains(&(giver, 1)) {
-                calls.extend(self.called.get(alias).into_iter().flatten().copied());
+        let mut inner = arrow;
+        let mut level = 1;
+        loop {
+            // What gives it: the arrow is its body, or what it returns.
+            let around = std::iter::successors(inner.parent(), |above| above.parent());
+            let mut around = around.skip_while(|above| wraps.contains(&above.kind()));
+            let giver = around.next().filter(|giver| is_function(*giver))?;
+            // It has a name: `const name = (…) => …`, `function name(…) {…}`.
+            let holder = giver.parent().filter(|h| h.kind() == NodeKind::Initializer);
+            let declared = Some(giver).filter(|giver| giver.kind() == NodeKind::FunctionDecl);
+            if let Some(owner) = holder.and_then(NodeRef::parent).or(declared) {
+                let names = owner.tokens().iter();
+                let names = names.filter(|token| token.kind == TokenKind::Ident);
+                let mut names = names.filter_map(|name| self.declared(name.span.byte_start));
+                return Some((names.next().unwrap_or_default(), level));
+            }
+            inner = giver;
+            level += 1;
+        }
+    }
+
+    /// What is passed at `place` for a parameter of the arrow that the function
+    /// `giver` gives where it is written, `level` arrows deep: at the calls of
+    /// what that function gives, in this file (`make()(1)`, or `made(1)` where
+    /// `const made = make()`) and, by `key`, in the others. Nothing while one of
+    /// them has no type.
+    pub(crate) fn given_sites(
+        &mut self,
+        (giver, level): (usize, usize),
+        place: usize,
+        key: usize,
+    ) -> Option<TypeId> {
+        let facts = self.facts;
+        let leads = (&facts.given, &facts.returned, &facts.promised);
+        // Every call of a name, and every call of what such a call gives, that
+        // leads to the function so many calls away.
+        let mut calls: Vec<NodeRef<'_>> = Vec::new();
+        for (name, called) in self.called.iter() {
+            for call in called {
+                let mut call = *call;
+                for depth in 0..=DEPTH {
+                    let lead = Lead {
+                        name: *name,
+                        depth,
+                        waited: 0,
+                    };
+                    let ends = reached(leads, lead);
+                    let there = |(end, _): &(Lead, bool)| end.name == giver && end.depth == level;
+                    calls.extend(ends.iter().any(there).then_some(call));
+                    let outer = call.parent().filter(|o| o.kind() == NodeKind::CallExpr);
+                    let outer = outer
+                        .filter(|outer| nodes(*outer).next().map(NodeRef::id) == Some(call.id()));
+                    let Some(outer) = outer else {
+                        break;
+                    };
+                    call = outer;
+                }
             }
         }
-        let external = self.facts.external_sites.get(&declaration);
+        let external = facts.external_sites.get(&key);
         let mut told: Vec<TypeId> = external.into_iter().flatten().map(|site| site.ty).collect();
         for call in calls {
             let children: Vec<Element<'_>> = call.children().collect();
@@ -1048,6 +1325,27 @@ impl Typer<'_> {
             }
         }
         (!told.is_empty()).then(|| self.types.union(told))
+    }
+
+    /// What `function` is passed for each parameter that is a pattern of the
+    /// arrows it gives where they are written: by what stands for the parameter.
+    pub(crate) fn arrow_patterns(&mut self, function: &Declared<'_>) -> Vec<(usize, TypeId)> {
+        let first = self.bindings.declarations.len();
+        let mut typed = Vec::new();
+        for level in 1..=DEPTH {
+            let Some(listed) = self.facts.arrows.get(&(function.name, level)) else {
+                break;
+            };
+            let slots = listed.iter().enumerate();
+            // What stands for a pattern is past the declarations.
+            let slots = slots.map(|(place, key)| (place, key.unwrap_or_default()));
+            let slots: Vec<(usize, usize)> = slots.filter(|(_, key)| *key >= first).collect();
+            for (place, slot) in slots {
+                let ty = self.given_sites((function.name, level), place, slot);
+                typed.extend(ty.map(|ty| (slot, ty)));
+            }
+        }
+        typed
     }
 
     /// The type of a parameter by how the body uses it, when that says more than the

@@ -4,7 +4,9 @@
 
 use crate::classes::{classes_in, set_down, Class};
 use crate::expressions::{element_span_of, nodes, punct, Facts, Prepared, Typer};
-use crate::functions::{declared_in, patterns_of, Beyond, Call, Declared, Passed, Site};
+use crate::functions::{
+    declared_in, patterns_of, returned_in, Beyond, Call, Declared, Passed, Site,
+};
 use crate::generics::Says;
 use crate::memory::{Came, Layout, Memory, Outcome};
 use crate::mutation::{arguments, settled, uses_of, Fill};
@@ -548,8 +550,8 @@ fn contributed(
             for step in path {
                 ty = ty.and_then(|from| taken(typer, from, step, passed));
             }
-            // What every call passes an arrow of no type yet for has none yet.
-            let ty = ty.filter(|ty| !(passed && *ty == TypeId::NEVER));
+            // An arrow of no type yet, in what a call passes, says nothing.
+            let ty = ty.and_then(|ty| typer.told_of(ty));
             // What a pattern takes is no literal any more.
             let ty = ty.map(|ty| typer.widened(ty));
             ty.map(|ty| if loose { typer.loosened(ty) } else { ty })
@@ -703,6 +705,8 @@ fn typed_function(
     for ((place, key), given) in judge.asked_by(function) {
         next.asked.insert((function.name, 0, place, key), given);
     }
+    // A pattern of an arrow it gives is what the calls of what it gives pass.
+    next.declarations.extend(judge.arrow_patterns(function));
     // How many arguments it takes is plain from how it is written.
     let (ty, arity) = judge.signature(function, known, calls);
     next.arity.insert(function.name, arity);
@@ -849,12 +853,31 @@ fn member_pass<'t>(
             memory.keep_member(index, key, Rc::clone(&callees));
             callees
         });
+        // A call of what the call gives is a call of what the method returns:
+        // `box.make()(1)`.
+        let call = site.target.parent();
+        let outer = call.and_then(|call| {
+            let outer = call.parent().filter(|o| o.kind() == NodeKind::CallExpr)?;
+            let first = nodes(outer).next().filter(|first| first.id() == call.id());
+            first.map(|_| arguments(&outer.children().collect::<Vec<_>>()))
+        });
         for &callee in callees.iter() {
             called_from.entry(callee).or_default().insert(index);
             calls.push(Call {
                 callee,
                 passed: site.passed.clone(),
             });
+            let gives = inputs.facts.returned.get(&callee).zip(outer.as_ref());
+            for (given, passed) in gives
+                .into_iter()
+                .flat_map(|(gives, passed)| gives.iter().map(move |given| (*given, passed)))
+            {
+                called_from.entry(given).or_default().insert(index);
+                calls.push(Call {
+                    callee: given,
+                    passed: passed.clone(),
+                });
+            }
         }
     }
     (calls, called_from)
@@ -1004,10 +1027,12 @@ fn outgoing(
     let imported = calls
         .iter()
         .filter(|call| bindings.declarations[call.callee].kind == DeclKind::Import);
-    let imported = imported.map(|call| (call.callee, 0, &call.passed));
-    let further = beyond.iter();
-    let further = further.map(|call| (call.callee, call.depth, &call.passed));
-    for (callee, depth, given) in imported.chain(further) {
+    let imported = imported.map(|call| (call.callee, (0, 0, None), &call.passed));
+    let further = beyond.iter().map(|call| {
+        let far = (call.depth, call.waited, call.member.as_ref());
+        (call.callee, far, &call.passed)
+    });
+    for (callee, (depth, waited, member), given) in imported.chain(further) {
         for (position, argument) in given.iter().enumerate() {
             let ty = judge.site_type(*argument).0;
             let ty = ty.map(|ty| judge.loosened(ty));
@@ -1015,6 +1040,8 @@ fn outgoing(
                 callee,
                 position,
                 depth,
+                waited,
+                member: member.cloned(),
                 site: Site {
                     path: Arc::clone(&judge.path),
                     span: element_span_of(argument),
@@ -1076,7 +1103,9 @@ pub(crate) struct Reading<'a> {
     /// The names that are what a call gives.
     aliases: crate::functions::Given,
     /// The parameters of the arrow each function gives where it is written.
-    arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    arrows: crate::functions::Arrows,
+    /// The functions that are `async`.
+    promised: BTreeSet<usize>,
     /// What is passed at each call of what a function gives.
     gave: BTreeMap<usize, Vec<Vec<Element<'a>>>>,
     /// What stands for each parameter that is a pattern, by where it begins.
@@ -1127,6 +1156,7 @@ impl<'a> Reading<'a> {
             returned: found.returned,
             aliases: found.given,
             arrows: found.arrows,
+            promised: found.promised,
             gave: found.gave,
             classed: OnceCell::new(),
         }
@@ -1134,6 +1164,23 @@ impl<'a> Reading<'a> {
 }
 
 impl<'a> Reading<'a> {
+    /// The classes of the file, by the classes `class_of` says its declarations
+    /// name, with every function and call of the file put with theirs.
+    fn with_classes(&self, class_of: &BTreeMap<usize, ClassId>) -> crate::classes::Collected<'a> {
+        let (source, tree, bindings) = (self.source, self.tree, self.bindings);
+        let mut collected = classes_in(source, tree, bindings, class_of, &self.patterns);
+        let of_classes = std::mem::replace(&mut collected.functions, self.functions.clone());
+        collected.functions.extend(of_classes);
+        let of_classes = std::mem::replace(&mut collected.calls, self.calls.clone());
+        collected.calls.extend(of_classes);
+        // What a member that is an object's gives is told by the file already.
+        collected.returned = returned_in(&collected.functions, bindings, source);
+        let members = self.returned.iter();
+        let members = members.map(|(name, gives)| (*name, gives.clone()));
+        collected.returned.extend(members);
+        collected
+    }
+
     /// What the file does to its bindings.
     pub(crate) fn uses(&self) -> &crate::mutation::Uses<'a> {
         &self.uses
@@ -1163,7 +1210,7 @@ pub(crate) fn infer_reading(
     types: &mut Types,
     memory: &mut Memory,
 ) -> Facts {
-    let (source, tree, bindings) = (reading.source, reading.tree, reading.bindings);
+    let (tree, bindings) = (reading.tree, reading.bindings);
     let (uses, prepared) = (&reading.uses, &reading.prepared);
     // What the file mutates, with what `facts` says is mutated from elsewhere.
     let outright: BTreeSet<usize> = uses.direct.union(&facts.mutated).copied().collect();
@@ -1205,14 +1252,9 @@ pub(crate) fn infer_reading(
             free += 2;
         }
     }
-    let collected = reading.classed.get_or_init(|| {
-        let mut collected = classes_in(source, tree, bindings, &facts.class_of, &reading.patterns);
-        let of_classes = std::mem::replace(&mut collected.functions, reading.functions.clone());
-        collected.functions.extend(of_classes);
-        let of_classes = std::mem::replace(&mut collected.calls, reading.calls.clone());
-        collected.calls.extend(of_classes);
-        collected
-    });
+    let collected = reading
+        .classed
+        .get_or_init(|| reading.with_classes(&facts.class_of));
     let (functions, calls) = (&collected.functions, &collected.calls);
     // The parameters of the file's functions: for one passed on to another, and for
     // the other files of the program.
@@ -1228,9 +1270,10 @@ pub(crate) fn infer_reading(
         .map(|function| (function.name, listed(function)))
         .collect();
     facts.patterned = patterned(functions);
-    facts.returned.clone_from(&reading.returned);
+    facts.returned.clone_from(&collected.returned);
     facts.given.clone_from(&reading.aliases);
     facts.arrows.clone_from(&reading.arrows);
+    facts.promised.clone_from(&reading.promised);
     let facts = &facts;
     let layout = memory.layout(tree.root(), bindings, &reading.patterns);
     let inputs = Inputs {

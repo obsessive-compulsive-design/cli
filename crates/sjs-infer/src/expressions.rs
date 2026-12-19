@@ -150,7 +150,9 @@ pub struct Facts {
     /// declaration of each that is a plain name. A call of what the function
     /// gives is a call site of these, when the arrow's own body cannot say what
     /// they are.
-    pub arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    pub arrows: crate::functions::Arrows,
+    /// The functions that are `async`: what one gives is had by waiting for it.
+    pub promised: BTreeSet<usize>,
     /// What a function passes to each function it takes by a key of a parameter
     /// that is a pattern, when it calls it: by the function, how many calls away
     /// from it the one that takes the pattern is (none in the file that declares
@@ -265,6 +267,10 @@ pub struct Typer<'a> {
     pub(crate) open: Vec<crate::boundary::Opened>,
     diagnostics: Diagnostics,
 }
+
+/// What stands for the type of an arrow that has none yet, in what a call site
+/// is told as ([`Typer::site_type`]): a type variable no function makes.
+pub(crate) const UNTOLD: sjs_types::VarId = sjs_types::VarId(u32::MAX);
 
 pub(crate) fn nodes(node: NodeRef<'_>) -> impl Iterator<Item = NodeRef<'_>> {
     node.children().filter_map(|child| match child {
@@ -834,9 +840,18 @@ impl<'a> Typer<'a> {
     /// when the expression is known to be none), and E134 when the key is spelled
     /// already, as a key spelled outright after a computed one is. `None` while a
     /// part of it has no type yet.
+    /// A type without what stands for an arrow of no type yet: what is left of
+    /// a union, and nothing of that alone.
+    pub(crate) fn told_of(&mut self, ty: TypeId) -> Option<TypeId> {
+        let untold = self.types.intern(Type::Var(UNTOLD));
+        let members = self.members_of(ty);
+        let told: Vec<TypeId> = members.into_iter().filter(|m| *m != untold).collect();
+        (!told.is_empty()).then(|| self.types.union(told))
+    }
+
     /// The type of an argument as a call site has it, and whether it is all
     /// known. An object literal with an arrow that has no type yet is told but
-    /// for that arrow, which is `never` for now: the function called may be what
+    /// for that arrow, which is a type of its own for now ([`UNTOLD`]): the function called may be what
     /// says what such an arrow takes ([`Facts::asked`]), and it is told of the
     /// rest first.
     pub(crate) fn site_type(&mut self, argument: Element<'_>) -> (Option<TypeId>, bool) {
@@ -847,9 +862,14 @@ impl<'a> Typer<'a> {
             Element::Node(literal) if literal.kind() == NodeKind::ObjectLit => literal,
             _ => return (None, false),
         };
+        // The arrows in it are typed again for this, those in what they give too,
+        // and what comes of that is kept from every other typing of them.
+        let kept = self.arrows.clone();
+        self.arrows.retain(|_, typed| typed.is_some());
         self.partly = true;
         let ty = self.object(literal);
         self.partly = false;
+        self.arrows = kept;
         (ty, false)
     }
 
@@ -924,7 +944,7 @@ impl<'a> Typer<'a> {
             }
             // An arrow of a call site that has no type yet is told later.
             let arrow = matches!(value, Some(Element::Node(value)) if value.kind() == NodeKind::ArrowFunction);
-            let later = (self.partly && arrow).then_some(TypeId::NEVER);
+            let later = (self.partly && arrow).then(|| self.types.intern(Type::Var(UNTOLD)));
             let Some(ty) = ty.or(later) else {
                 known = false;
                 continue;

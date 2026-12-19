@@ -78,6 +78,10 @@ Bun. What the ports ran into on the way:
   unchecked (`E124`) or take three names from the array (`E137`: each may be
   `undefined`): map over the children and compare the list, and call what
   `Object.values(child.props)` gives to press every button;
+- a stand-in gives what the module can use it as: one for `useState` that made a
+  number or a boolean of whatever it was given made the stopwatch's `isRunning` both
+  (`E102`, `E151`). The stopwatch takes where it begins as properties (`startTicks`,
+  `isStarted`), and the stand-in gives back what it is given;
 - an empty `[]` that nothing is put into has no type (`E110`): compare a length;
 - an array pattern names every element it passes over (`const [, more] = …` is `E000`);
 - a `describe` body counts towards the 60 lines of a function (`E140`): a long suite is

@@ -22,6 +22,9 @@ const Stopwatch = createStopwatch({
 
 const shown = React.createElement(Stopwatch, {
   step: 100,
+  // Where it begins: no time run, and stopped.
+  startTicks: 0,
+  isStarted: false,
   // Calls `run` at every step, and gives back what stops it: what an effect returns.
   every: (run, step) => {
     const timer = setInterval(run, step)

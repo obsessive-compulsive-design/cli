@@ -186,3 +186,23 @@ fn what_a_function_passes_to_its_stand_ins_is_found_again() {
     program.put("index.js", Some(index));
     assert_eq!(program.again(), first);
 }
+
+#[test]
+fn what_is_passed_through_a_namespace_and_arrows_deep_is_found_again() {
+    let lib = "/**\n * Adds in three steps.\n *\n * @param first The first.\n * @returns What takes the second.\n */\nexport const curry = (first) => ({ second }) => (third) => first + second + third\n";
+    let index = "import * as lib from \"./lib.js\"\n\n/** Six. */\nexport const SIX = lib.curry(1)({ second: 2 })(3)\n";
+    let mut program = Checked::new(&owned(&[("index.js", index), ("lib.js", lib)]));
+    let first = program.again();
+    assert_eq!(codes(&first, "lib.js"), []);
+    // A text for the pattern two arrows deep, and then for the last arrow: the
+    // sum is an error in a file that is as it was.
+    program.put(
+        "index.js",
+        Some(&index.replace("second: 2", "second: \"x\"")),
+    );
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    program.put("index.js", Some(&index.replace("(3)", "(\"y\")")));
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    program.put("index.js", Some(index));
+    assert_eq!(program.again(), first);
+}

@@ -11,9 +11,9 @@
       "percent": "100.00"
     },
     "functions": {
-      "covered": 6,
+      "covered": 7,
       "total": 9,
-      "percent": "66.67"
+      "percent": "77.78"
     },
     "statements": {
       "covered": 10,
@@ -35,9 +35,9 @@
         "percent": "100.00"
       },
       "functions": {
-        "covered": 6,
+        "covered": 7,
         "total": 9,
-        "percent": "66.67"
+        "percent": "77.78"
       },
       "statements": {
         "covered": 10,
