@@ -175,6 +175,10 @@ impl Layout {
     }
 }
 
+/// What a declaration is said to pass at one key: how many calls away, the place
+/// of the parameter, the key, and what is passed at each place.
+type Asked = (usize, usize, String, Vec<TypeId>);
+
 /// What is known of one declaration: all of it that a typing reads but what
 /// other files pass it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -186,6 +190,9 @@ struct Row {
     /// Whether it is ordered, pinned, only called, mutated, filled, and given up
     /// on.
     flags: [bool; 6],
+    /// What it is said to pass to the functions it takes by key
+    /// ([`Facts::asked`]), by a number: none for nothing.
+    asked: usize,
 }
 
 /// What a round knows, laid out for the pieces of the round to be looked up by:
@@ -225,6 +232,7 @@ pub(crate) struct Key {
 /// What came of typing a function for a round: what it adds to the round.
 #[derive(Clone, Default)]
 pub(crate) struct Outcome {
+    pub(crate) asked: BTreeMap<(usize, usize, usize, String), Vec<TypeId>>,
     pub(crate) sites: BTreeMap<usize, Arc<Vec<Site>>>,
     pub(crate) unconstrained: BTreeSet<usize>,
     pub(crate) ordered: BTreeSet<usize>,
@@ -241,6 +249,7 @@ impl Outcome {
     /// Takes what a function added to `scratch`, which is left with nothing.
     pub(crate) fn taken(scratch: &mut Facts, partial: &mut BTreeSet<usize>) -> Self {
         Self {
+            asked: std::mem::take(&mut scratch.asked),
             sites: std::mem::take(&mut scratch.sites),
             unconstrained: std::mem::take(&mut scratch.unconstrained),
             ordered: std::mem::take(&mut scratch.ordered),
@@ -259,6 +268,9 @@ impl Outcome {
         let sites = self.sites.iter();
         next.sites
             .extend(sites.map(|(at, sites)| (*at, Arc::clone(sites))));
+        let asked = self.asked.iter();
+        next.asked
+            .extend(asked.map(|(at, given)| (at.clone(), given.clone())));
         next.unconstrained.extend(&self.unconstrained);
         next.ordered.extend(&self.ordered);
         next.pinned.extend(&self.pinned);
@@ -304,6 +316,8 @@ pub struct Memory {
     named: Vec<Rc<Vec<ClassId>>>,
     /// What other files were ever found to pass a declaration.
     passed: Vec<Option<Vec<Site>>>,
+    /// What a declaration was ever said to pass by key.
+    asked: Vec<Vec<Asked>>,
     /// What the stand-ins for the members were ever known to be, together.
     stood: HashMap<Vec<usize>, usize, WordHash>,
     /// What each class was ever known to be, with the classes its members are of.
@@ -453,6 +467,19 @@ impl Memory {
                 rows[at].flags[flag] = true;
             }
         }
+        let mut asked: BTreeMap<usize, Vec<Asked>> = BTreeMap::new();
+        for ((at, depth, place, key), given) in &known.asked {
+            let told = (*depth, *place, key.clone(), given.clone());
+            asked.entry(*at).or_default().push(told);
+        }
+        for (at, told) in asked.into_iter().filter(|(at, _)| within(at)) {
+            let met = self.asked.iter().position(|kept| *kept == told);
+            let fresh = self.asked.len();
+            rows[at].asked = 1 + met.unwrap_or_else(|| {
+                self.asked.push(told);
+                fresh
+            });
+        }
         let rows = rows.into_iter().enumerate();
         let rows: Vec<usize> = rows
             .map(|(at, row)| self.row(types, row, known.external_sites.get(&at)))
@@ -481,8 +508,11 @@ impl Memory {
         }
         let types_of = [row.declared, row.returns, row.rest].into_iter().flatten();
         let given = sites.into_iter().flatten().map(|site| site.ty);
+        let told = row.asked.checked_sub(1).map(|at| &self.asked[at]);
+        let told = told.into_iter().flatten().flat_map(|(.., types)| types);
+        let told: Vec<TypeId> = told.copied().collect();
         let mut named = Vec::new();
-        for ty in types_of.chain(given) {
+        for ty in types_of.chain(given).chain(told) {
             named.extend(classes_in(types, ty, &mut self.classed).iter());
         }
         let fresh = self.named.len();

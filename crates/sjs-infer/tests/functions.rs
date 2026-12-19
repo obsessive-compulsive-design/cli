@@ -711,13 +711,21 @@ fn what_a_function_gives_is_called_as_the_function_it_returns() {
     // The same function on every path is that function.
     let same = "const inner = (n) => n + 1\nconst same = (flag) => {\n  if (flag) {\n    return inner\n  }\n  return inner\n}\nconst e = same(true)(1)\n";
     assert_eq!(clean(same, "inner"), "inner(n: int32): number");
-    // Not followed: one of two functions, a promise of one, nothing, what is no
-    // function of the file, a `let`, a member, and what a parameter gives.
-    let not = checked("const one = (a) => a + 1\nconst other = (b) => b + 1\nconst either = (flag) => {\n  if (flag) {\n    return one\n  }\n  return other\n}\neither(true)(1)\nconst waited = (c) => c + 1\nconst later = async () => waited\nlater()(1)\nconst none = (flag) => {\n  if (flag) {\n    return\n  }\n  return\n}\nnone(true)(1)\nconst held = (d) => d + 1\nconst value = 1\nconst gives = () => value\ngives()(1)\nlet kept = (() => held)()\nkept(1)\nconst box = { make: () => held }\nbox.make()(1)\nconst run = (cb) => cb()(1)\nrun(() => held)\n");
+    // Each of the functions it may give, on a path or a side; and a promise of
+    // one, once it is waited for; and through a `let` that is assigned calls.
+    let either = "const one = (a) => a + 1\nconst other = (b) => b + 1\nconst either = (flag) => {\n  if (flag) {\n    return one\n  }\n  return other\n}\nconst side = (flag) => (flag ? one : other)\nconst f = either(true)(1)\nconst g = side(false)(2.5)\n";
+    assert_eq!(clean(either, "a"), "number");
+    assert_eq!(clean(either, "b"), "number");
+    let later = "const waited = (c) => c + 1\nconst later = async () => waited\nconst made = await later()\nconst h = made(1)\nconst other = (d) => d + 1\nconst third = (e) => e + 1\nconst side = () => other\nconst back = () => third\nlet kept = side()\nkept = back()\nconst i = kept(2)\n";
+    let later = checked(later);
     assert_eq!(
-        [not.of("a"), not.of("b"), not.of("c"), not.of("d")],
-        ["?", "?", "?", "?"]
+        [later.of("c"), later.of("d"), later.of("e")],
+        ["int32", "int32", "int32"]
     );
+    // Not followed: nothing, what is no function of the file, a member, and what
+    // a parameter gives.
+    let not = checked("const none = (flag) => {\n  if (flag) {\n    return\n  }\n  return\n}\nnone(true)(1)\nconst held = (d) => d + 1\nconst value = 1\nconst gives = () => value\ngives()(1)\nconst box = { make: () => held }\nbox.make()(1)\nconst run = (cb) => cb()(1)\nrun(() => held)\n");
+    assert_eq!(not.of("d"), "?");
 }
 
 #[test]
@@ -743,4 +751,108 @@ fn what_an_import_gives_is_called_as_the_function_it_returns_where_it_is_declare
     );
     assert_eq!(of("entry.js a"), Some("number"));
     assert_eq!(of("entry.js b"), Some("number"));
+}
+
+#[test]
+fn string_and_number_say_what_a_value_is_as_one() {
+    let text = "const a = String(1)\nconst b = Number(\"1\")\nconst c = (n) => String(n)\nconst d = c(2)\n";
+    let typed = checked(text);
+    assert_eq!(typed.found, NONE);
+    assert_eq!(
+        [typed.of("a"), typed.of("b"), typed.of("d")],
+        ["string", "number", "string"]
+    );
+}
+
+#[test]
+fn a_chain_of_names_each_given_a_call_of_the_one_before_settles() {
+    let chain = "const deep = (last) => last * 2\ndeep(1)\nconst mid = () => deep\nconst top = () => mid\nconst one = top()\nconst two = one()\nconst d = two(5)\n";
+    assert_eq!(clean(chain, "d"), "number");
+}
+
+#[test]
+fn an_arrow_a_function_gives_where_it_is_written_takes_what_its_calls_pass() {
+    let text = "const adder = (step) => (start) => start + step\nconst plus = adder(1)\nconst a = plus(2)\nconst b = adder(3)(4)\nfunction block(step) {\n  return (start) => start * step\n}\nconst c = block(2)(3)\n";
+    assert_eq!(
+        clean(text, "adder"),
+        "adder(step: int32): (a: int32): number"
+    );
+    assert_eq!(
+        clean(text, "block"),
+        "block(step: int32): (a: int32): number"
+    );
+    assert_eq!(clean(text, "a"), "number");
+    // One that is generic of its own body stays so, whatever its calls pass.
+    let generic = "const pair = (left) => (right) => [left, right]\nconst e = pair(1)(\"s\")\n";
+    assert_eq!(
+        clean(generic, "pair"),
+        "pair<T>(left: T): <U>(a: U): readonly (T | U)[]"
+    );
+    // An arrow that no function declared by name gives is typed as it was; and
+    // a name that is given a call of itself leads nowhere.
+    let unnamed = checked("const run = (make) => make()\nconst h = run(() => (x) => x + 1)\nlet round = run\nround = round()\nconst i = round(1)\n");
+    assert_eq!(unnamed.of("h"), "?");
+    // Nothing passed, a spread, and what has no type yet: no type.
+    let not = checked("const lone = (step) => (start) => start + step\nconst wide = (step) => (start) => start + step\nconst e = wide(1)(...xs)\nconst late = (step) => (start) => start + step\nconst f = late(1)(later())\nconst deep = (step) => (start) => (end) => start + step + end\nconst g = deep(1)(2)(3)\n");
+    assert_eq!(
+        [
+            not.of("lone"),
+            not.of("wide"),
+            not.of("late"),
+            not.of("deep")
+        ],
+        ["?", "?", "?", "?"]
+    );
+}
+
+#[test]
+fn an_arrow_written_for_a_key_takes_what_the_function_passes_to_that_key() {
+    let text = "const make = ({ keep, useState }) => {\n  const inner = ({ start }) => {\n    const { value, set } = useState(start)\n    keep(value)\n    set(value + 1)\n    return value\n  }\n  return inner\n}\nconst seen = [0]\nconst plain = make({ keep: (_item) => undefined, useState: (first) => ({ value: first, set: (_next) => undefined }) })\nconst made = make({ keep: (item) => {\n  seen.push(item)\n}, useState: (first) => ({ value: first + 1, set: (next) => {\n  seen.push(next)\n} }) })\nconst a = plain({ start: 1 })\nconst b = made({ start: 2 })\n";
+    let typed = checked(text);
+    assert_eq!(typed.found, NONE);
+    assert_eq!(
+        typed.of("make"),
+        "make(_: { keep: (a: number): undefined, useState: (a: int32): { set: (a: number): undefined, value: number } } | { keep: <T>(a: T): undefined, useState: <T>(a: T): { set: <T>(a: T): undefined, value: T } }): (a: { start: int32 }): number"
+    );
+    assert_eq!([typed.of("a"), typed.of("b")], ["number", "number"]);
+    // Nothing is said of a key that is called with a spread, or that a pattern
+    // inside the pattern takes.
+    let wide = checked("const make = ({ keep, box: { inner } }) => {\n  keep(...xs)\n  return inner(1)\n}\nconst seen = [0]\nconst a = make({ keep: (item) => {\n  seen.push(item)\n}, box: { inner: (n) => n } })\n");
+    assert_eq!(wide.of("make"), "?");
+    // One call alone, whose arrows wait on what they give themselves: no type,
+    // and no finding for it.
+    let alone = checked("const make = ({ useState }) => {\n  const inner = ({ start }) => {\n    const { value, set } = useState(start)\n    set(value + 1)\n    return value\n  }\n  return inner\n}\nconst seen = [0]\nconst made = make({ useState: (first) => ({ value: first + 1, set: (next) => {\n  seen.push(next)\n} }) })\nconst a = made({ start: 1 })\n");
+    assert_eq!(
+        (alone.of("make"), alone.found),
+        ("?".to_owned(), Vec::new())
+    );
+}
+
+#[test]
+fn what_a_function_passes_to_a_key_is_told_to_the_modules_that_import_it() {
+    let (_dir, typed) = program(
+        &[
+            ("entry.js", "import { make, adder, pick } from \"./lib.js\"\nconst seen = [0]\nconst plain = make({ keep: (_item) => undefined, useState: (first) => ({ value: first, set: (_next) => undefined }) })\nconst made = make({ keep: (item) => {\n  seen.push(item)\n}, useState: (first) => ({ value: first + 1, set: (next) => {\n  seen.push(next)\n} }) })\nexport const a = plain({ start: 1 })\nexport const b = made({ start: 2 })\nexport const c = adder(1)(2)\nconst plus = adder(3)\nexport const d = plus(4)\nexport const e = pick(true)(5)\n"),
+            ("lib.js", "export const make = ({ keep, useState }) => {\n  const inner = ({ start }) => {\n    const { value, set } = useState(start)\n    keep(value)\n    set(value + 1)\n    return value\n  }\n  return inner\n}\nexport const adder = (step) => (start) => start + step\nconst up = (n) => n + 1\nconst down = (m) => m - 1\nexport const pick = (flag) => (flag ? up : down)\n"),
+        ],
+        &["entry.js"],
+    );
+    let of = |name: &str| {
+        typed
+            .iter()
+            .find(|(declared, ..)| declared == name)
+            .map(|(_, ty, _)| ty.as_str())
+    };
+    assert_eq!(
+        of("lib.js make"),
+        Some("(a: { keep: (a: number): undefined, useState: (a: int32): { set: (a: number): undefined, value: number } } | { keep: <T>(a: T): undefined, useState: <T>(a: T): { set: <T>(a: T): undefined, value: T } }): (a: { start: int32 }): number")
+    );
+    assert_eq!(of("entry.js b"), Some("number"));
+    assert_eq!(of("lib.js adder"), Some("(a: int32): (a: int32): number"));
+    assert_eq!(of("entry.js d"), Some("number"));
+    assert_eq!(
+        [of("lib.js n"), of("lib.js m")],
+        [Some("int32"), Some("int32")]
+    );
+    assert!(typed.iter().all(|(.., found)| found.is_empty()));
 }

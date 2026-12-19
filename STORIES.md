@@ -3168,12 +3168,40 @@ mutated only in a test file is mutated program-wide.
 > `@param` names it. **What it showed:** typed at last, the counter of `ports/`
 > was wrong: an array holds one type, so the pair its stand-in for `useState`
 > gave was no pair (`E139`, `E138`). Both ports now take `{ value, set }`, which
-> their hosts make of React's pair (`docs/host-boundary.md`). **Limits:** the
-> factories of the ports themselves still have no signature: their stand-ins
-> are arrows inside an object literal, some of which only the calls inside the
-> factory could type; and a chain of names each given a call of the one before
-> may want more rounds than there are (`const d = two(5)` after `one = top()`,
-> `two = one()`), as before.
+> their hosts make of React's pair (`docs/host-boundary.md`).
+> **Since (2026-12-19), what a factory passes (SPEC §3.2):** the factories of
+> the ports have their signatures. (1) `String(x)` and `Number(x)` had no type
+> at all, so nothing made of `String(count)` had one: they are a `string` and a
+> `number`. (2) A function says what it passes to the functions it takes by
+> the keys of a pattern (`Facts::asked`, by function, how many calls away the
+> one that takes the pattern is, place and key; one step on for what such a
+> function gives, `useState.set`), and an arrow written for that key at a call
+> takes its parameters from it when its body cannot say (`asked_at`, after
+> `alone`, so that an arrow that is generic stays so). It is told to the
+> modules that import the function, is part of what a round is held against
+> the one before by (with what a module passes), and of what a typing is
+> remembered by. (3) So that the function is told of the rest first, an object
+> literal with an arrow of no type yet is a call site without it (`never` for
+> that key, `Typer::site_type`); a name of the pattern that every call leaves
+> so has no type, and such a site is no part of the signature. (4) A name that
+> is a parameter of an arrow is told by typing the arrow, wherever the name is
+> asked for first. (5) What a function gives is followed through each function
+> it may return (`a ? b : c`, a `return` on each path), through `await` of an
+> `async` function and through a `let` assigned calls; an arrow returned where
+> it is written takes what its own body does not say from the calls of what
+> its function gives (`Facts::arrows`, `given_at`). (6) An object literal
+> passed for a pattern carries no key the pattern does not take (`E101`). (7)
+> A chain of names each given a call of the one before settles: a function
+> takes two rounds, so there are as many rounds as declarations and functions.
+> **What it showed:** the tests of the ports read `children[0]` and took three
+> names from an array unchecked (`E124`, `E137`); they map over the children
+> and call what `Object.values` gives of their properties. **Limits:** a call
+> through a member is not followed (`box.make()(2)`, a namespace, a method);
+> an arrow that gives an arrow that gives an arrow is typed one step deep; a
+> destructured parameter of an arrow returned where it is written has no type;
+> a stand-in whose only calls pass what depends on the stand-in itself is not
+> typed, and its call site says nothing; across modules a call site that has
+> no type is passed over, as before.
 
 **Scope.** Program-wide call-site collection per function (declaration, arrow, method,
 constructor) before bodies are checked; parameter type = union of argument types at all

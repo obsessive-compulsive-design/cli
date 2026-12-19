@@ -166,3 +166,23 @@ fn what_is_passed_for_a_pattern_and_to_what_a_function_gives_is_found_again() {
     program.put("index.js", Some(index));
     assert_eq!(codes(&program.again(), "lib.js"), []);
 }
+
+#[test]
+fn what_a_function_passes_to_its_stand_ins_is_found_again() {
+    let lib = "/**\n * Makes what keeps a value.\n *\n * @param options How.\n * @param options.keep Keeps it.\n * @returns What keeps a start.\n */\nexport const make = ({ keep }) => {\n  const inner = ({ start }) => {\n    keep(start)\n    return start\n  }\n  return inner\n}\n\n/**\n * Adds a step.\n *\n * @param step The step.\n * @returns What adds it.\n */\nexport const adder = (step) => (start) => start + step\n";
+    let index = "import { adder, make } from \"./lib.js\"\n\nconst seen = [0]\nconst made = make(\n  {\n    keep: (item) => {\n      seen.push(item)\n    },\n  },\n)\n\n/** One. */\nexport const ONE = made({ start: 1 }) + adder(2)(3)\n";
+    let mut program = Checked::new(&owned(&[("index.js", index), ("lib.js", lib)]));
+    let first = program.again();
+    // A text where the stand-in was passed a number: what it is typed as is
+    // another, in a file that is as it was, and so is what is found of it.
+    program.put("index.js", Some(&index.replace("start: 1", "start: \"x\"")));
+    assert_ne!(program.again(), first);
+    // And for the arrow a function gives where it is written.
+    program.put(
+        "index.js",
+        Some(&index.replace("adder(2)(3)", "adder(2)(\"y\")")),
+    );
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    program.put("index.js", Some(index));
+    assert_eq!(program.again(), first);
+}

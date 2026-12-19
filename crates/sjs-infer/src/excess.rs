@@ -53,6 +53,17 @@ impl Typer<'_> {
         keys.filter(|keys| !keys.is_empty())
     }
 
+    /// The keys the parameter at `place` of `function` takes, when it is a pattern
+    /// of an object that takes no rest.
+    fn keys_taken(&self, function: usize, place: usize) -> Option<BTreeSet<String>> {
+        let slot = self.facts.patterned.get(&(function, place))?;
+        let all = self
+            .pattern_keys
+            .get_or_init(|| crate::functions::pattern_keys(self.source, self.tree));
+        let at = slot.saturating_sub(self.bindings.declarations.len());
+        all.get(at).cloned().flatten()
+    }
+
     /// The keys read by name anywhere in the file; `None` when something asks the
     /// keys of a value, so that any key may be read.
     fn keys_named(&mut self, from: NodeRef<'_>) -> Option<BTreeSet<String>> {
@@ -148,6 +159,12 @@ impl Typer<'_> {
                             "the parameter `{}` of `{name}`",
                             self.bindings.declarations[parameter].name
                         );
+                        self.refuse_keys(literal, &read, &by);
+                    }
+                    // A pattern reads the keys it names.
+                    let function = function.unwrap_or_default();
+                    if let Some(read) = self.keys_taken(function, place) {
+                        let by = format!("the parameter `options` of `{name}`");
                         self.refuse_keys(literal, &read, &by);
                     }
                 }

@@ -14,7 +14,7 @@ use sjs_bind::{Bindings, DeclKind};
 use sjs_diag::{Code, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Function, Param, Type, TypeId, VarId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// One call site of a parameter: where the argument is, and its type.
@@ -50,6 +50,9 @@ pub(crate) struct Parameter<'t> {
     /// What stands for it among the declarations, when it is a pattern
     /// ([`patterns_of`]).
     pub pattern: Option<usize>,
+    /// The names an object pattern takes by key: each key with the declaration
+    /// of the name.
+    pub leaves: Vec<(String, usize)>,
     pub default: Option<Element<'t>>,
     pub rest: bool,
 }
@@ -139,9 +142,18 @@ pub(crate) struct Found<'t> {
     pub functions: Vec<Declared<'t>>,
     pub calls: Vec<Call<'t>>,
     pub beyond: Vec<Beyond<'t>>,
-    /// The function each function gives, when all it returns is one function the
-    /// file declares by name: a call of what it gives is a call of that one.
-    pub returned: BTreeMap<usize, usize>,
+    /// The functions each function gives, when all it returns are functions the
+    /// file declares by name: a call of what it gives is a call of each.
+    pub returned: Returned,
+    /// The names that are what a call gives.
+    pub given: Given,
+    /// The parameters of the arrow each function gives where it is written
+    /// (`() => (x) => …`), when all it returns is that one arrow: the declaration
+    /// of each that is a plain name.
+    pub arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    /// What is passed at each call of what a function of the file gives, when
+    /// the function returns no function by name.
+    pub gave: BTreeMap<usize, Vec<Vec<Element<'t>>>>,
 }
 
 pub(crate) fn is_function(node: NodeRef<'_>) -> bool {
@@ -177,6 +189,17 @@ pub(crate) fn returns_of(body: NodeRef<'_>) -> Vec<(NodeRef<'_>, Option<Element<
 /// The block directly inside a clause.
 fn block_of(part: NodeRef<'_>) -> Option<NodeRef<'_>> {
     nodes(part).find(|inner| inner.kind() == NodeKind::Block)
+}
+
+pub(crate) fn is_spread(element: &Element<'_>) -> bool {
+    matches!(element, Element::Node(node) if node.kind() == NodeKind::SpreadElement)
+}
+
+/// Whether a part of an object pattern takes one name by a key: `key`, `key:
+/// name`, with a default or without, and no pattern inside it.
+fn names_one(part: NodeRef<'_>) -> bool {
+    let plain = nodes(part).all(|inner| inner.kind() == NodeKind::Initializer);
+    part.kind() == NodeKind::PatternProperty && plain
 }
 
 impl Typer<'_> {
@@ -267,30 +290,78 @@ impl Parameter<'_> {
 /// them, in the order of the text. It holds what is passed for the parameter,
 /// which the names of the pattern take their types from.
 pub(crate) fn patterns_of(tree: &SyntaxTree, bindings: &Bindings) -> BTreeMap<usize, usize> {
-    let mut starts = Vec::new();
+    let first = bindings.declarations.len();
+    let slots = patterns_in(tree).into_iter().enumerate();
+    slots
+        .map(|(at, pattern)| (pattern.span().byte_start, first + at))
+        .collect()
+}
+
+/// The parameters of a file that are patterns, in the order of the text.
+fn patterns_in(tree: &SyntaxTree) -> Vec<NodeRef<'_>> {
+    let mut patterns = Vec::new();
     let mut pending = vec![tree.root()];
     while let Some(node) = pending.pop() {
         pending.extend(nodes(node));
         let pattern = nodes(node)
             .next()
             .filter(|_| node.kind() == NodeKind::Param);
-        let pattern = pattern.filter(|pattern| pattern.kind() != NodeKind::Initializer);
-        starts.extend(pattern.map(|pattern| pattern.span().byte_start));
+        patterns.extend(pattern.filter(|pattern| pattern.kind() != NodeKind::Initializer));
     }
-    starts.sort_unstable();
-    let first = bindings.declarations.len();
-    let slots = starts.into_iter().enumerate();
-    slots.map(|(at, start)| (start, first + at)).collect()
+    patterns.sort_by_key(|pattern| pattern.span().byte_start);
+    patterns
+}
+
+/// The keys each parameter of a file that is a pattern takes, in the order of
+/// the text: none for a pattern of an array, or one that takes the rest of the
+/// keys, which may be any.
+pub(crate) fn pattern_keys(
+    source: &SourceFile,
+    tree: &SyntaxTree,
+) -> Vec<Option<BTreeSet<String>>> {
+    let keys = |pattern: NodeRef<'_>| -> Option<BTreeSet<String>> {
+        let parts = nodes(pattern).filter(|_| pattern.kind() == NodeKind::ObjectPattern);
+        let mut keys = Some(BTreeSet::new());
+        for part in parts {
+            let first = part.tokens().first().map(|key| key.span);
+            let key = first.and_then(|span| source.slice(&span));
+            let key = key.filter(|_| part.kind() == NodeKind::PatternProperty);
+            keys = keys.zip(key).map(|(mut keys, key)| {
+                keys.insert(key.to_owned());
+                keys
+            });
+        }
+        keys.filter(|keys| !keys.is_empty())
+    };
+    patterns_in(tree).into_iter().map(keys).collect()
 }
 
 /// The parameters of a function, as they are written: `declared_at` has the
 /// declaration of each name by where it begins, and `patterns` what stands for
 /// each pattern.
 pub(crate) fn parameters_of<'t>(
+    source: &SourceFile,
     function: NodeRef<'t>,
     declared_at: &BTreeMap<usize, usize>,
     patterns: &BTreeMap<usize, usize>,
 ) -> Vec<Parameter<'t>> {
+    // The names an object pattern takes outright: `{ key }` and `{ key: name }`.
+    let leaves = |element: Option<&Element<'t>>| -> Vec<(String, usize)> {
+        let pattern = match element {
+            Some(Element::Node(pattern)) if pattern.kind() == NodeKind::ObjectPattern => *pattern,
+            _ => return Vec::new(),
+        };
+        let taken = nodes(pattern).filter(|part| names_one(*part)).map(|part| {
+            let tokens = part.tokens();
+            let key = tokens.first().and_then(|key| source.slice(&key.span));
+            // The name it declares is the first of its names that is declared.
+            let named = tokens.iter().filter(|token| token.kind == TokenKind::Ident);
+            let mut bound = named.filter_map(|name| declared_at.get(&name.span.byte_start));
+            let name = bound.next().copied().unwrap_or_default();
+            (key.unwrap_or_default().to_owned(), name)
+        });
+        taken.collect()
+    };
     let declares = |element: Option<&Element<'t>>| match element {
         Some(Element::Token(name)) => declared_at.get(&name.token().span.byte_start).copied(),
         _ => None,
@@ -310,6 +381,7 @@ pub(crate) fn parameters_of<'t>(
             Parameter {
                 declaration: declares(name),
                 pattern: stands(name),
+                leaves: leaves(name),
                 default: value.and_then(|value| value.children().last()),
                 rest,
             }
@@ -344,7 +416,8 @@ pub(crate) fn declared_in<'t>(
         let first = node.tokens().first().map(|token| token.span);
         first.and_then(|span| source.slice(&span)) == Some(text)
     };
-    let parameters = |function: NodeRef<'t>| parameters_of(function, &declared_at, patterns);
+    let parameters =
+        |function: NodeRef<'t>| parameters_of(source, function, &declared_at, patterns);
     let exported = |name: usize| in_sight_of_others(bindings, name);
     let named = |element: &Element<'t>| named_by(element, &referenced_at, bindings);
     let mut functions = Vec::new();
@@ -356,6 +429,9 @@ pub(crate) fn declared_in<'t>(
     while let Some(node) = pending.pop() {
         pending.extend(nodes(node));
         let children: Vec<Element<'t>> = node.children().collect();
+        if let Some((name, made)) = alias_of(node, &children, &declares, &named) {
+            given.entry(name).or_default().push(made);
+        }
         match node.kind() {
             NodeKind::FunctionDecl => {
                 let name = children.iter().find_map(|child| declares(Some(child)));
@@ -381,12 +457,6 @@ pub(crate) fn declared_in<'t>(
                 });
                 let name = declares(children.get(1));
                 let body = arrow.and_then(|arrow| arrow.children().last());
-                let made = value.and_then(|value| value.children().last());
-                let made = made.and_then(|made| named(&made)).filter(|made| made.1 > 0);
-                given.extend(
-                    name.filter(|_| node.kind() == NodeKind::ConstDecl)
-                        .zip(made),
-                );
                 functions.extend(
                     name.zip(arrow)
                         .zip(body)
@@ -420,13 +490,65 @@ pub(crate) fn declared_in<'t>(
         }
     }
     let returned = returned_by(&functions, &named);
-    let beyond = followed(bindings, (&given, &returned), indirect, &mut calls);
+    let mut gave = BTreeMap::new();
+    let leads = (&given, &returned);
+    let beyond = followed(bindings, leads, indirect, (&mut calls, &mut gave));
+    let arrows = arrows_of(&functions, &parameters);
     Found {
         functions,
         calls,
         beyond,
         returned,
+        given,
+        arrows,
+        gave,
     }
+}
+
+/// The name a declaration or an assignment gives what a call gives, with the
+/// name called and how many calls away from it the value is: `const made =
+/// make()`, `made = make()`.
+fn alias_of<'t>(
+    node: NodeRef<'t>,
+    children: &[Element<'t>],
+    declares: &dyn Fn(Option<&Element<'t>>) -> Option<usize>,
+    named: &dyn Fn(&Element<'t>) -> Option<(usize, usize)>,
+) -> Option<(usize, (usize, usize))> {
+    let (name, value) = match node.kind() {
+        NodeKind::ConstDecl | NodeKind::LetDecl => {
+            let value = nodes(node).find(|part| part.kind() == NodeKind::Initializer);
+            let value = value.and_then(|value| value.children().last());
+            (declares(children.get(1)), value)
+        }
+        NodeKind::AssignExpr if punct(children.get(1)) == Some(Punct::Eq) => {
+            let assigned = children.first().and_then(named);
+            let name = assigned.filter(|(_, depth)| *depth == 0);
+            (name.map(|(name, _)| name), children.last().copied())
+        }
+        _ => (None, None),
+    };
+    let made = value.and_then(|value| named(&value));
+    name.zip(made.filter(|(_, depth)| *depth > 0))
+}
+
+/// The parameters of the arrow each of `functions` gives where it is written,
+/// when all it returns is that one arrow: the declaration of each that is a
+/// plain name.
+fn arrows_of<'t>(
+    functions: &[Declared<'t>],
+    parameters: &dyn Fn(NodeRef<'t>) -> Vec<Parameter<'t>>,
+) -> BTreeMap<usize, Vec<Option<usize>>> {
+    let mut arrows = BTreeMap::new();
+    for function in functions {
+        if let [Some(Element::Node(arrow))] = values_of(function).as_slice() {
+            let listed = parameters(*arrow).into_iter();
+            let listed: Vec<Option<usize>> =
+                listed.map(|parameter| parameter.declaration).collect();
+            let written = arrow.kind() == NodeKind::ArrowFunction && !listed.is_empty();
+            arrows.extend(written.then_some((function.name, listed)));
+        }
+    }
+    arrows
 }
 
 /// Whether a function is exported, or named as a value: then what calls it is
@@ -439,12 +561,19 @@ fn in_sight_of_others(bindings: &Bindings, name: usize) -> bool {
     bindings.declarations[name].exported || escapes
 }
 
-/// The names that are what a call gives: each with the name called, and how
-/// many calls away from it the value is.
-type Given = BTreeMap<usize, (usize, usize)>;
+/// The names that are what a call gives: each with every name it is given a
+/// call of, and how many calls away from that name the value is. A `const` has
+/// one; a `let` one for each such value it is assigned.
+pub type Given = BTreeMap<usize, Vec<(usize, usize)>>;
+
+/// The functions each function gives ([`Found::returned`]).
+pub type Returned = BTreeMap<usize, Vec<usize>>;
+
+/// How many calls away from a name what is called is followed at most.
+const DEPTH: usize = 8;
 
 /// The name an expression calls, and how many calls away from it: `f` is `f`
-/// itself, `f()` what it gives.
+/// itself, `f()` what it gives, and `await f()` what that comes to.
 fn named_by(
     element: &Element<'_>,
     referenced_at: &BTreeMap<usize, usize>,
@@ -452,90 +581,140 @@ fn named_by(
 ) -> Option<(usize, usize)> {
     let mut depth = 0;
     let mut inner = *element;
-    while let Element::Node(call) = inner {
-        let callee = call.children().next();
-        inner = callee.filter(|_| call.kind() == NodeKind::CallExpr)?;
-        depth += 1;
+    while let Element::Node(node) = inner {
+        let waited = node.kind() == NodeKind::AwaitExpr;
+        let called = node.kind() == NodeKind::CallExpr;
+        let next = if waited {
+            node.children().last()
+        } else {
+            node.children().next()
+        };
+        inner = next.filter(|_| waited || called)?;
+        depth += usize::from(called);
     }
     let reference = referenced_at.get(&element_span_of(&inner).byte_start);
     let declaration = reference.and_then(|&at| bindings.references[at].declaration);
     declaration.map(|declaration| (declaration, depth))
 }
 
+/// Where a call of `callee`, `depth` calls away from it, leads: through the names
+/// that are what a call gives and the functions that return functions by name.
+/// Each end is a name, how many calls away from it what is called still is, and
+/// whether a function's return was followed to come to it.
+pub(crate) fn reached(
+    (given, returned): (&Given, &Returned),
+    callee: usize,
+    depth: usize,
+) -> Vec<(usize, usize, bool)> {
+    let mut ends = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![(callee, depth, false)];
+    while let Some((callee, depth, through)) = pending.pop() {
+        if depth > DEPTH || !seen.insert((callee, depth)) {
+            continue;
+        }
+        let onward = returned.get(&callee).filter(|_| depth > 0);
+        if let Some(from) = given.get(&callee) {
+            let each = from.iter();
+            pending.extend(each.map(|(from, further)| (*from, depth + further, through)));
+        } else if let Some(onward) = onward {
+            pending.extend(onward.iter().map(|next| (*next, depth - 1, true)));
+        } else {
+            ends.push((callee, depth, through));
+        }
+    }
+    ends.sort_unstable();
+    ends
+}
+
 /// Follows each call of `indirect`, of a name and so many calls away from it, to
-/// what it calls: through the names that are what a call gives (`given`) and the
-/// functions that return one function (`returned`). A call of a function of the
-/// file is added to `calls`; one of what an import gives is returned.
+/// what it calls ([`reached`]). A call of a function of the file is added to
+/// `calls`; one of what an import gives is returned.
 fn followed<'t>(
     bindings: &Bindings,
-    (given, returned): (&Given, &BTreeMap<usize, usize>),
+    leads: (&Given, &Returned),
     indirect: Vec<(usize, usize, Vec<Element<'t>>)>,
-    calls: &mut Vec<Call<'t>>,
+    (calls, gave): (
+        &mut Vec<Call<'t>>,
+        &mut BTreeMap<usize, Vec<Vec<Element<'t>>>>,
+    ),
 ) -> Vec<Beyond<'t>> {
     let mut beyond = Vec::new();
-    for (mut callee, mut depth, passed) in indirect {
-        // A name called outright is among the calls already.
-        let mut outright = true;
-        // A name that is what a call gives is that call: each such name is
-        // declared once, and none more often than there are of them leads on.
-        for _ in 0..given.len() {
-            if let Some((from, further)) = given.get(&callee) {
-                callee = *from;
-                depth += further;
+    for (callee, depth, passed) in indirect {
+        for (callee, depth, through) in reached(leads, callee, depth) {
+            let imported = bindings.declarations[callee].kind == DeclKind::Import;
+            // A name called outright is among the calls already.
+            if depth == 0 && through {
+                let passed = passed.clone();
+                calls.push(Call { callee, passed });
+            } else if depth > 0 && imported {
+                let passed = passed.clone();
+                beyond.push(Beyond {
+                    callee,
+                    depth,
+                    passed,
+                });
+            } else if depth == 1 {
+                // What a function of the file gives where it is written.
+                gave.entry(callee).or_default().push(passed.clone());
             }
-        }
-        // What a function of the file gives is the function it returns.
-        while let Some(next) = returned.get(&callee).filter(|_| depth > 0) {
-            callee = *next;
-            depth -= 1;
-            outright = false;
-        }
-        let imported = bindings.declarations[callee].kind == DeclKind::Import;
-        if depth == 0 && !outright {
-            calls.push(Call { callee, passed });
-        } else if depth > 0 && imported {
-            beyond.push(Beyond {
-                callee,
-                depth,
-                passed,
-            });
         }
     }
     beyond
 }
 
-/// The function each of `functions` gives, when all it returns is one function
-/// among them, by name: `named` says what an expression names.
+/// What a function returns: the value of each `return` of its body, or the
+/// expression an arrow gives.
+fn values_of<'t>(function: &Declared<'t>) -> Vec<Option<Element<'t>>> {
+    match function.body {
+        Element::Node(block) if block.kind() == NodeKind::Block => {
+            let returns = returns_of(block).into_iter();
+            returns.map(|(_, value)| value).collect()
+        }
+        expression => vec![Some(expression)],
+    }
+}
+
+/// The functions each of `functions` gives, when all it returns are functions
+/// among them, by name: `named` says what an expression names. An `async`
+/// function gives them once it is waited for.
 fn returned_by<'t>(
     functions: &[Declared<'t>],
     named: &dyn Fn(&Element<'t>) -> Option<(usize, usize)>,
-) -> BTreeMap<usize, usize> {
-    let own: Vec<usize> = functions.iter().map(|function| function.name).collect();
+) -> Returned {
+    let own: BTreeSet<usize> = functions.iter().map(|function| function.name).collect();
     let mut returned = BTreeMap::new();
-    for function in functions.iter().filter(|f| f.flavor == Flavor::Plain) {
-        let values: Vec<Option<Element<'t>>> = match function.body {
-            Element::Node(block) if block.kind() == NodeKind::Block => {
-                let returns = returns_of(block).into_iter();
-                returns.map(|(_, value)| value).collect()
+    let plain = |function: &&Declared<'t>| matches!(function.flavor, Flavor::Plain | Flavor::Async);
+    for function in functions.iter().filter(plain) {
+        // Either side of `a ? b : c` is what it may give.
+        let mut values = Vec::new();
+        let mut pending = values_of(function);
+        while let Some(value) = pending.pop() {
+            let inside: Vec<Element<'t>> = match value {
+                Some(Element::Node(node)) => node.children().collect(),
+                _ => Vec::new(),
+            };
+            let kind = match value {
+                Some(Element::Node(node)) => Some(node.kind()),
+                _ => None,
+            };
+            match (kind, inside.as_slice()) {
+                (Some(NodeKind::ParenExpr), [_, inner, _]) => pending.push(Some(*inner)),
+                (Some(NodeKind::CondExpr), [_, _, then, _, other]) => {
+                    pending.extend([Some(*then), Some(*other)]);
+                }
+                _ => values.push(value),
             }
-            expression => vec![Some(expression)],
-        };
-        let given = values.iter().map(|value| {
+        }
+        let gives = values.iter().map(|value| {
             let name = value.as_ref().and_then(named);
             name.filter(|(name, depth)| *depth == 0 && own.contains(name))
         });
-        let given: Option<Vec<(usize, usize)>> = given.collect();
-        let mut given = given.unwrap_or_default();
-        given.dedup();
-        if let [(one, _)] = given.as_slice() {
-            returned.insert(function.name, *one);
-        }
+        let gives: Option<BTreeSet<usize>> = gives.map(|name| name.map(|(name, _)| name)).collect();
+        let gives = gives.filter(|gives| !gives.is_empty());
+        returned.extend(gives.map(|gives| (function.name, gives.into_iter().collect())));
     }
     returned
-}
-
-pub(crate) fn is_spread(element: &Element<'_>) -> bool {
-    matches!(element, Element::Node(node) if node.kind() == NodeKind::SpreadElement)
 }
 
 impl Typer<'_> {
@@ -635,8 +814,9 @@ impl Typer<'_> {
                 };
                 let taken: Vec<&Element<'_>> = taken.into_iter().filter(says).collect();
                 for argument in taken.into_iter().filter(|_| !spreads) {
-                    let ty = self.type_of(*argument).map(|ty| self.loosened(ty));
-                    all_known &= ty.is_some();
+                    let (ty, whole) = self.site_type(*argument);
+                    let ty = ty.map(|ty| self.loosened(ty));
+                    all_known &= whole;
                     sites.extend(ty.map(|ty| Site {
                         path: Arc::clone(&self.path),
                         span: element_span_of(argument),
@@ -680,6 +860,194 @@ impl Typer<'_> {
             });
         }
         typed
+    }
+
+    /// Whether a type is a shape with a key that is `never`: what a call site
+    /// with an arrow of no type yet is ([`Typer::site_type`]).
+    fn holds_untold(&self, ty: TypeId) -> bool {
+        match self.types.get(ty) {
+            Type::Object(properties) => properties.iter().any(|p| p.ty == TypeId::NEVER),
+            _ => false,
+        }
+    }
+
+    /// What `function` passes to each function it takes by a key of a parameter
+    /// that is a pattern, at the calls of it by name: by the place of the
+    /// parameter and the key, what is passed at each place. Nothing for one some
+    /// call of which passes what has no type yet, or spreads.
+    pub(crate) fn asked_by(
+        &mut self,
+        function: &Declared<'_>,
+    ) -> Vec<((usize, String), Vec<TypeId>)> {
+        let mut asked = Vec::new();
+        let plain = function
+            .parameters
+            .iter()
+            .filter(|parameter| !parameter.rest);
+        for (place, parameter) in plain.enumerate() {
+            for (key, leaf) in &parameter.leaves {
+                let calls = self.called.get(leaf).cloned().unwrap_or_default();
+                let given = self.passed_at(&calls).filter(|_| !calls.is_empty());
+                asked.extend(given.map(|given| ((place, key.clone()), given)));
+                // And to the functions it takes by key from what those calls give:
+                // `const { set } = useState(0)`, then `set(1)`.
+                // Every call of each, together: one key may be taken more than once.
+                let mut inner: BTreeMap<String, Vec<NodeRef<'_>>> = BTreeMap::new();
+                for (taken, name) in calls.iter().flat_map(|call| self.taken_from(*call)) {
+                    let calls = self.called.get(&name).cloned().unwrap_or_default();
+                    inner.entry(taken).or_default().extend(calls);
+                }
+                for (taken, calls) in inner {
+                    let given = self.passed_at(&calls).filter(|_| !calls.is_empty());
+                    let key = format!("{key}.{taken}");
+                    asked.extend(given.map(|given| ((place, key), given)));
+                }
+            }
+        }
+        asked
+    }
+
+    /// The declaration of the name that begins at `start`.
+    fn declared(&self, start: usize) -> Option<usize> {
+        let mut declarations = self.bindings.declarations.iter();
+        declarations.position(|declared| declared.span.byte_start == start)
+    }
+
+    /// The names a pattern takes by key from what `call` gives, when that is what
+    /// a `const` is declared with: each key with the declaration of its name.
+    fn taken_from(&self, call: NodeRef<'_>) -> Vec<(String, usize)> {
+        let value = call.parent().filter(|v| v.kind() == NodeKind::Initializer);
+        let declaration = value.and_then(NodeRef::parent);
+        let pattern = declaration.and_then(|declaration| nodes(declaration).next());
+        let pattern = pattern.filter(|pattern| pattern.kind() == NodeKind::ObjectPattern);
+        let parts = pattern.into_iter().flat_map(nodes);
+        let taken = parts.filter(|part| names_one(*part)).map(|part| {
+            let tokens = part.tokens();
+            let key = tokens.first().and_then(|key| self.source.slice(&key.span));
+            // The name it declares is the first of its names that is declared.
+            let named = tokens.iter().filter(|token| token.kind == TokenKind::Ident);
+            let mut bound = named.filter_map(|name| self.declared(name.span.byte_start));
+            let name = bound.next().unwrap_or_default();
+            (key.unwrap_or_default().to_owned(), name)
+        });
+        taken.collect()
+    }
+
+    /// What `calls` pass at each place, when every argument of each has a type.
+    fn passed_at(&mut self, calls: &[NodeRef<'_>]) -> Option<Vec<TypeId>> {
+        let mut places: Vec<Vec<TypeId>> = Vec::new();
+        for call in calls {
+            let children: Vec<Element<'_>> = call.children().collect();
+            let passed = arguments(&children);
+            if passed.iter().any(is_spread) {
+                return None;
+            }
+            for (place, argument) in passed.iter().enumerate() {
+                let ty = self.type_of(*argument)?;
+                if places.len() <= place {
+                    places.push(Vec::new());
+                }
+                let ty = self.loosened(ty);
+                places[place].push(ty);
+            }
+        }
+        let places = places.into_iter();
+        Some(places.map(|place| self.types.union(place)).collect())
+    }
+
+    /// What an arrow written for a key of an object literal that is passed to a
+    /// function takes at `place`, by what that function says it passes to what
+    /// it takes by that key ([`Facts::asked`]).
+    pub(crate) fn asked_at(&mut self, arrow: NodeRef<'_>, place: usize) -> Option<TypeId> {
+        let source = self.source;
+        let key_of = |property: NodeRef<'_>| {
+            let key = property.tokens().first().map(|key| key.span);
+            let key = key.and_then(|span| source.slice(&span));
+            key.unwrap_or_default().to_owned()
+        };
+        let property = arrow.parent().filter(|p| p.kind() == NodeKind::Property)?;
+        let mut literal = property.parent();
+        let mut key = key_of(property);
+        // The literal may be what an arrow gives that is itself written for a key
+        // of what the function is passed: `useState: (first) => ({ set: … })`.
+        let above = literal.and_then(NodeRef::parent);
+        let around = std::iter::successors(above, |inner| inner.parent());
+        let wraps = [NodeKind::ParenExpr, NodeKind::ReturnStmt, NodeKind::Block];
+        let mut around = around.skip_while(|inner| wraps.contains(&inner.kind()));
+        let giver = around.next();
+        let giver = giver.filter(|giver| giver.kind() == NodeKind::ArrowFunction);
+        let outer = giver.and_then(NodeRef::parent);
+        if let Some(outer) = outer.filter(|outer| outer.kind() == NodeKind::Property) {
+            literal = outer.parent();
+            key = format!("{}.{key}", key_of(outer));
+        }
+        let call = literal.and_then(NodeRef::parent);
+        let call = call.filter(|call| call.kind() == NodeKind::CallExpr)?;
+        let written = literal.map(NodeRef::span);
+        let children: Vec<Element<'_>> = call.children().collect();
+        let passed = arguments(&children);
+        let at = passed
+            .iter()
+            .position(|argument| Some(element_span_of(argument)) == written);
+        let at = at.unwrap_or_default();
+        let (callee, depth) = named_by(&children[0], &self.references, self.bindings)?;
+        let leads = (&self.facts.given, &self.facts.returned);
+        let mut told = Vec::new();
+        for (callee, depth, _) in reached(leads, callee, depth) {
+            let there = self.facts.asked.get(&(callee, depth, at, key.clone()));
+            told.extend(there.and_then(|there| there.get(place)));
+        }
+        (!told.is_empty()).then(|| self.types.union(told))
+    }
+
+    /// What the parameter `declaration` of an arrow takes, at `place`, when the
+    /// arrow is what a function declared by name gives where it is written
+    /// (`const make = () => (x) => …`): what the calls of what that function
+    /// gives pass, in this file (`make()(1)`, or `made(1)` where `const made =
+    /// make()`) and in the others. Nothing while one of them has no type.
+    pub(crate) fn given_at(
+        &mut self,
+        arrow: NodeRef<'_>,
+        declaration: usize,
+        place: usize,
+    ) -> Option<TypeId> {
+        // The function that gives it: the arrow is its body, or what it returns.
+        let around = std::iter::successors(arrow.parent(), |inner| inner.parent());
+        let wraps = [NodeKind::ParenExpr, NodeKind::ReturnStmt, NodeKind::Block];
+        let mut around = around.skip_while(|inner| wraps.contains(&inner.kind()));
+        let giver = around.next().filter(|giver| is_function(*giver))?;
+        // It has a name: `const name = (…) => …`, `function name(…) {…}`.
+        let holder = giver.parent().filter(|h| h.kind() == NodeKind::Initializer);
+        let declared = Some(giver).filter(|giver| giver.kind() == NodeKind::FunctionDecl);
+        let owner = holder.and_then(NodeRef::parent).or(declared)?;
+        let names = owner.tokens().iter();
+        let names = names.filter(|token| token.kind == TokenKind::Ident);
+        let mut names = names.filter_map(|name| self.declared(name.span.byte_start));
+        let giver = names.next().unwrap_or_default();
+        // Its calls whose result is called, and the calls of the names given one.
+        let outright = self.called.get(&giver).cloned().unwrap_or_default();
+        let outright = outright.into_iter().filter_map(|call| {
+            let outer = call.parent().filter(|o| o.kind() == NodeKind::CallExpr)?;
+            let first = nodes(outer).next().filter(|first| first.id() == call.id());
+            first.map(|_| outer)
+        });
+        let mut calls: Vec<NodeRef<'_>> = outright.collect();
+        for (alias, from) in &self.facts.given {
+            if from.contains(&(giver, 1)) {
+                calls.extend(self.called.get(alias).into_iter().flatten().copied());
+            }
+        }
+        let external = self.facts.external_sites.get(&declaration);
+        let mut told: Vec<TypeId> = external.into_iter().flatten().map(|site| site.ty).collect();
+        for call in calls {
+            let children: Vec<Element<'_>> = call.children().collect();
+            let passed = arguments(&children);
+            if let Some(argument) = passed.get(place).filter(|_| !passed.iter().any(is_spread)) {
+                let ty = self.type_of(*argument)?;
+                told.push(self.loosened(ty));
+            }
+        }
+        (!told.is_empty()).then(|| self.types.union(told))
     }
 
     /// The type of a parameter by how the body uses it, when that says more than the
@@ -790,9 +1158,16 @@ impl Typer<'_> {
         let has_rest = function.parameters.iter().any(|parameter| parameter.rest);
         let arity = (required, (!has_rest).then(|| plain().count()));
         let returns = known.returns.get(&function.name).copied();
-        let of = |parameter: &Parameter<'_>| {
+        let mut of = |parameter: &Parameter<'_>| {
             let key = parameter.key();
-            key.and_then(|key| known.declarations.get(&key).copied())
+            let ty = key.and_then(|key| known.declarations.get(&key).copied())?;
+            // A call that passes an arrow of no type yet says nothing here.
+            let members = self.members_of(ty);
+            let whole: Vec<TypeId> = members
+                .into_iter()
+                .filter(|member| !self.holds_untold(*member))
+                .collect();
+            (!whole.is_empty()).then(|| self.types.union(whole))
         };
         let mut params = Vec::new();
         for (place, parameter) in plain().enumerate() {

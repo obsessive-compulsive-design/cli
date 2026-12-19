@@ -24,11 +24,8 @@ it(
         },
       },
     )
-    const [time, toggle, clear] = shown.children
     expect(shown.type).toBe("fragment")
-    expect(time.children).toEqual(["0"])
-    expect(toggle.children).toEqual(["start"])
-    expect(clear.children).toEqual(["clear"])
+    expect(shown.children.map((child) => child.children)).toEqual([["0"], ["start"], ["clear"]])
     for (const effect of effects) {
       const stop = effect()
       stop()
@@ -70,16 +67,18 @@ it(
         },
       },
     )
-    const [time, toggle] = shown.children
-    expect(time.children).toEqual(["300"])
-    expect(toggle.children).toEqual(["stop"])
+    expect(shown.children.map((child) => child.children)).toEqual([["300"], ["stop"], ["clear"]])
     for (const effect of effects) {
       const stop = effect()
       stop()
     }
     expect(asked).toEqual([100, 0])
     expect(set.length).toBe(1)
-    toggle.props.onClick()
-    expect(set.length).toBe(2)
+    for (const child of shown.children) {
+      for (const click of Object.values(child.props)) {
+        click()
+      }
+    }
+    expect(set.length).toBe(3)
   },
 )

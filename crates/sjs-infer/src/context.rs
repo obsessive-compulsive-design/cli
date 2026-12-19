@@ -101,8 +101,15 @@ impl Typer<'_> {
             let ty = if let Some(told) = told {
                 self.origins.insert(declaration, told.origins.clone());
                 self.types.union(told.types.clone())
+            } else if let Some(alone) = self.alone(node, declaration, &mut type_params) {
+                alone
+            } else if let Some(asked) = self.asked_at(node, place) {
+                // Written for a key of what a function is passed, it takes what
+                // that function passes to what it takes by the key.
+                asked
             } else {
-                self.alone(node, declaration, &mut type_params)?
+                // What a function gives, it takes what the calls of that pass.
+                self.given_at(node, declaration, place)?
             };
             self.locals.insert(declaration, ty);
             params.push(Param {

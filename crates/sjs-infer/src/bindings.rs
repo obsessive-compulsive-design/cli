@@ -548,6 +548,8 @@ fn contributed(
             for step in path {
                 ty = ty.and_then(|from| taken(typer, from, step, passed));
             }
+            // What every call passes an arrow of no type yet for has none yet.
+            let ty = ty.filter(|ty| !(passed && *ty == TypeId::NEVER));
             // What a pattern takes is no literal any more.
             let ty = ty.map(|ty| typer.widened(ty));
             ty.map(|ty| if loose { typer.loosened(ty) } else { ty })
@@ -698,6 +700,9 @@ fn typed_function(
             partial.insert(parameter);
         }
     }
+    for ((place, key), given) in judge.asked_by(function) {
+        next.asked.insert((function.name, 0, place, key), given);
+    }
     // How many arguments it takes is plain from how it is written.
     let (ty, arity) = judge.signature(function, known, calls);
     next.arity.insert(function.name, arity);
@@ -732,6 +737,8 @@ struct Inputs<'a, 't> {
     cleared: &'a BTreeMap<usize, BTreeSet<String>>,
     functions: &'a [Declared<'t>],
     calls: &'a [Call<'t>],
+    /// What is passed at each call of what a function gives.
+    gave: &'a BTreeMap<usize, Vec<Vec<Element<'t>>>>,
     classes: &'a [Class<'t>],
     /// What stands for each method and setter among the declarations.
     keys: &'a BTreeMap<(ClassId, String), usize>,
@@ -875,7 +882,11 @@ fn function_pass(
             let mut reads = BTreeSet::new();
             layout.read_from(&BTreeSet::from([own]), &mut reads);
             let passed = calls.iter().filter(|call| call.callee == function.name);
-            for argument in passed.flat_map(|call| &call.passed) {
+            let passed = passed.map(|call| &call.passed);
+            // And at the calls of what it gives, which say what an arrow it
+            // returns takes.
+            let further = inputs.gave.get(&function.name).into_iter().flatten();
+            for argument in passed.chain(further).flatten() {
                 let span = element_span_of(argument);
                 layout.read_within((span.byte_start, span.byte_end), &mut reads);
             }
@@ -910,8 +921,10 @@ fn rounds(
     memory: &mut Memory,
 ) -> (Facts, BTreeSet<usize>) {
     let bindings = inputs.bindings;
-    // Enough rounds for a chain of declarations each known from the next.
-    let last = bindings.declarations.len().max(ROUNDS);
+    // Enough rounds for a chain of declarations each known from the next: a
+    // function takes two, one for what it returns and one for its type.
+    let chain = bindings.declarations.len() + inputs.functions.len();
+    let last = chain.max(ROUNDS);
     let mut known = inputs.facts.clone();
     // What is mutated says which narrowings a call undoes.
     known.mutated.clone_from(inputs.mutated);
@@ -996,7 +1009,8 @@ fn outgoing(
     let further = further.map(|call| (call.callee, call.depth, &call.passed));
     for (callee, depth, given) in imported.chain(further) {
         for (position, argument) in given.iter().enumerate() {
-            let ty = judge.type_of(*argument).map(|ty| judge.loosened(ty));
+            let ty = judge.site_type(*argument).0;
+            let ty = ty.map(|ty| judge.loosened(ty));
             passed.extend(ty.map(|ty| Passed {
                 callee,
                 position,
@@ -1058,7 +1072,13 @@ pub(crate) struct Reading<'a> {
     /// The calls of what calls of its imports give.
     beyond: Vec<Beyond<'a>>,
     /// The function each of its functions gives, when it returns one by name.
-    returned: BTreeMap<usize, usize>,
+    returned: crate::functions::Returned,
+    /// The names that are what a call gives.
+    aliases: crate::functions::Given,
+    /// The parameters of the arrow each function gives where it is written.
+    arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    /// What is passed at each call of what a function gives.
+    gave: BTreeMap<usize, Vec<Vec<Element<'a>>>>,
     /// What stands for each parameter that is a pattern, by where it begins.
     patterns: BTreeMap<usize, usize>,
     /// Its classes, with every function and call of the file: found when it is
@@ -1105,6 +1125,9 @@ impl<'a> Reading<'a> {
             calls: found.calls,
             beyond: found.beyond,
             returned: found.returned,
+            aliases: found.given,
+            arrows: found.arrows,
+            gave: found.gave,
             classed: OnceCell::new(),
         }
     }
@@ -1206,6 +1229,8 @@ pub(crate) fn infer_reading(
         .collect();
     facts.patterned = patterned(functions);
     facts.returned.clone_from(&reading.returned);
+    facts.given.clone_from(&reading.aliases);
+    facts.arrows.clone_from(&reading.arrows);
     let facts = &facts;
     let layout = memory.layout(tree.root(), bindings, &reading.patterns);
     let inputs = Inputs {
@@ -1220,6 +1245,7 @@ pub(crate) fn infer_reading(
         cleared: &uses.cleared,
         functions,
         calls,
+        gave: &reading.gave,
         classes: &collected.classes,
         keys: &collected.keys,
         extent: collected.extent,

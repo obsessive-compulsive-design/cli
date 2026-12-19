@@ -12,7 +12,7 @@ use sjs_bind::Bindings;
 use sjs_diag::{Code, Diagnostic, Diagnostics, SourceFile, Span};
 use sjs_syntax::{Element, Keyword, NodeKind, NodeRef, Punct, SyntaxTree, TokenKind};
 use sjs_types::{ClassId, Integer, Literal, Number, Printer, Property, Type, TypeId, Types, VarId};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -141,7 +141,23 @@ pub struct Facts {
     /// The function each function declared by name gives, when all it returns is
     /// one function the file declares by name: a call of what it gives is a call
     /// of that one, wherever it is written.
-    pub returned: BTreeMap<usize, usize>,
+    pub returned: crate::functions::Returned,
+    /// The names that are what a call gives: each with the names it is given a
+    /// call of, and how many calls away from each the value is.
+    pub given: crate::functions::Given,
+    /// The parameters of the arrow each function gives where it is written
+    /// (`() => (x) => …`), when all it returns is that one arrow: the
+    /// declaration of each that is a plain name. A call of what the function
+    /// gives is a call site of these, when the arrow's own body cannot say what
+    /// they are.
+    pub arrows: BTreeMap<usize, Vec<Option<usize>>>,
+    /// What a function passes to each function it takes by a key of a parameter
+    /// that is a pattern, when it calls it: by the function, how many calls away
+    /// from it the one that takes the pattern is (none in the file that declares
+    /// it), the place of the parameter and the key; for each place of such a
+    /// call, what is passed there. An arrow written for that key in a call of
+    /// the function takes its parameters from this when its body cannot say.
+    pub asked: BTreeMap<(usize, usize, usize, String), Vec<TypeId>>,
     /// The type of the elements of each rest parameter, by its declaration.
     pub rest: BTreeMap<usize, TypeId>,
     /// The call sites of each parameter, by its declaration: those of this file and
@@ -189,6 +205,7 @@ pub struct Prepared<'a> {
     called: Rc<BTreeMap<usize, Vec<NodeRef<'a>>>>,
     consumed: Rc<BTreeSet<usize>>,
     member_sites: Rc<Vec<MemberSite<'a>>>,
+    pattern_keys: Rc<OnceCell<Vec<Option<BTreeSet<String>>>>>,
     read: Rc<Read<'a>>,
 }
 
@@ -229,6 +246,13 @@ pub struct Typer<'a> {
     /// Where a method may be called or a setter assigned to: each call and each
     /// assignment whose target is a member.
     pub(crate) member_sites: Rc<Vec<MemberSite<'a>>>,
+    /// The keys each parameter that is a pattern takes, in the order of the text:
+    /// read when first asked for ([`crate::functions::pattern_keys`]).
+    pub(crate) pattern_keys: Rc<OnceCell<Vec<Option<BTreeSet<String>>>>>,
+    /// Whether an object literal is being typed as a call site has it: an arrow
+    /// in it that has no type yet is `never`, so that the rest is told
+    /// ([`Typer::site_type`]).
+    partly: bool,
     /// The arrows typed as values, by where each begins: `None` for one that has no
     /// type, or that is being typed.
     pub(crate) arrows: BTreeMap<usize, Option<TypeId>>,
@@ -325,6 +349,7 @@ impl<'a> Prepared<'a> {
             called: Rc::new(calls),
             consumed: Rc::new(consumed),
             member_sites: Rc::new(member_sites(tree.root())),
+            pattern_keys: Rc::new(OnceCell::new()),
             read: Rc::new(read),
         }
     }
@@ -369,6 +394,8 @@ impl<'a> Typer<'a> {
             called: Rc::clone(&prepared.called),
             consumed: Rc::clone(&prepared.consumed),
             member_sites: Rc::clone(&prepared.member_sites),
+            pattern_keys: Rc::clone(&prepared.pattern_keys),
+            partly: false,
             arrows: BTreeMap::new(),
             origins: BTreeMap::new(),
             narrowing: Narrowing::of(Rc::clone(&prepared.read)),
@@ -498,6 +525,15 @@ impl<'a> Typer<'a> {
                     TokenKind::Keyword(Keyword::Super) => self.base_of(token.parent()),
                     TokenKind::Ident => {
                         let text = self.source.slice(&span).unwrap_or_default();
+                        // A parameter of an arrow is told when the arrow is typed.
+                        if self.name(span.byte_start, text).is_none() {
+                            let around =
+                                std::iter::successors(Some(token.parent()), |n| n.parent());
+                            let mut arrows = around.filter(|n| n.kind() == NodeKind::ArrowFunction);
+                            if let Some(arrow) = arrows.next() {
+                                self.arrow(arrow);
+                            }
+                        }
                         let declared = self.name(span.byte_start, text)?;
                         Some(self.narrowed(&expression, declared))
                     }
@@ -798,6 +834,25 @@ impl<'a> Typer<'a> {
     /// when the expression is known to be none), and E134 when the key is spelled
     /// already, as a key spelled outright after a computed one is. `None` while a
     /// part of it has no type yet.
+    /// The type of an argument as a call site has it, and whether it is all
+    /// known. An object literal with an arrow that has no type yet is told but
+    /// for that arrow, which is `never` for now: the function called may be what
+    /// says what such an arrow takes ([`Facts::asked`]), and it is told of the
+    /// rest first.
+    pub(crate) fn site_type(&mut self, argument: Element<'_>) -> (Option<TypeId>, bool) {
+        if let Some(ty) = self.type_of(argument) {
+            return (Some(ty), true);
+        }
+        let literal = match argument {
+            Element::Node(literal) if literal.kind() == NodeKind::ObjectLit => literal,
+            _ => return (None, false),
+        };
+        self.partly = true;
+        let ty = self.object(literal);
+        self.partly = false;
+        (ty, false)
+    }
+
     fn object(&mut self, node: NodeRef<'_>) -> Option<TypeId> {
         let first = self.first_time(node);
         // Each shape the literal may be: more than one after a union is spread.
@@ -867,7 +922,10 @@ impl<'a> Typer<'a> {
                     format!("the key `{key}` is spelled twice in this literal (SPEC.md §4.6)");
                 self.report(first, Code::E134, at, message);
             }
-            let Some(ty) = ty else {
+            // An arrow of a call site that has no type yet is told later.
+            let arrow = matches!(value, Some(Element::Node(value)) if value.kind() == NodeKind::ArrowFunction);
+            let later = (self.partly && arrow).then_some(TypeId::NEVER);
+            let Some(ty) = ty.or(later) else {
                 known = false;
                 continue;
             };

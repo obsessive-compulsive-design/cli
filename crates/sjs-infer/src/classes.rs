@@ -256,7 +256,7 @@ impl Names<'_> {
         } else {
             found.extent
         };
-        let parameters = parameters_of(member, &self.declared_at, self.patterns);
+        let parameters = parameters_of(self.source, member, &self.declared_at, self.patterns);
         let taken = parameters.first().and_then(|first| first.declaration);
         let what = match member.kind() {
             NodeKind::ClassField => {

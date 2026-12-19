@@ -3,7 +3,7 @@
 
 use crate::bindings::{infer_reading, Reading};
 use crate::expressions::Facts;
-use crate::functions::Site;
+use crate::functions::{Passed, Site};
 use crate::memory::{class_row, classes_in, ClassRow, Memory};
 use crate::mutation::{settled, Mutations};
 use crate::tables::ByClass;
@@ -100,6 +100,46 @@ fn accepted<'a>(graph: &'a ModuleGraph, links: &'a Links) -> Vec<Scanned<'a>> {
     scanned
 }
 
+/// How many calls away from an import what it gives is followed at most.
+const DEPTH: usize = 8;
+
+/// The functions of a module that are `depth` calls away from `function`: itself,
+/// the functions it returns by name, those they return, and so on.
+fn given_by(facts: &Facts, function: usize, depth: usize) -> Vec<usize> {
+    let mut functions = vec![function];
+    for _ in 0..depth {
+        let gives = functions
+            .iter()
+            .filter_map(|function| facts.returned.get(function));
+        functions = gives.flatten().copied().collect();
+    }
+    functions
+}
+
+/// Tells a module that imports `function` of the module `home` as `import` what
+/// that function, and the functions it gives, pass to what they take by the keys
+/// of their patterns ([`Facts::asked`]): `asked` is the importing module's.
+fn asked_elsewhere(
+    home: Option<&Facts>,
+    (function, import): (usize, usize),
+    asked: &mut BTreeMap<(usize, usize, usize, String), Vec<TypeId>>,
+) {
+    // A module that says nothing is most of them.
+    let Some(home) = home.filter(|home| !home.asked.is_empty()) else {
+        return;
+    };
+    for depth in 0..=DEPTH {
+        for function in given_by(home, function, depth) {
+            let from = (function, 0, 0, String::new());
+            let to = (function, 1, 0, String::new());
+            for ((_, _, place, key), types) in home.asked.range(from..to) {
+                let told = (import, depth, *place, key.clone());
+                asked.entry(told).or_insert_with(|| types.clone());
+            }
+        }
+    }
+}
+
 /// The call sites each module's parameters have in the other modules, as the round
 /// before found them: for the module at each place of `paths`, by parameter.
 fn sites_elsewhere(
@@ -114,26 +154,38 @@ fn sites_elsewhere(
             let (home, function) = canonical(at, passed.callee);
             let declared = previous.get(paths[home]);
             let facts = declared.map(|inferred| &inferred.facts);
-            // What is called may be what the import gives: the function it returns.
-            let mut function = Some(function);
-            for _ in 0..passed.depth {
-                let gives = facts.zip(function);
-                function =
-                    gives.and_then(|(facts, function)| facts.returned.get(&function).copied());
+            // What is called may be what the import gives: each function it returns.
+            let functions = facts.map(|facts| given_by(facts, function, passed.depth));
+            for function in functions.unwrap_or_default() {
+                let parameters = facts.and_then(|facts| facts.parameters.get(&function));
+                let named =
+                    parameters.and_then(|list| list.get(passed.position).copied().flatten());
+                // A pattern has no declaration: what stands for it has its sites.
+                let place = (function, passed.position);
+                let slot = facts.and_then(|facts| facts.patterned.get(&place));
+                let parameter = named.or(slot.copied());
+                if let Some(parameter) = parameter {
+                    external[home]
+                        .entry(parameter)
+                        .or_default()
+                        .push(passed.site.clone());
+                }
             }
-            let Some(function) = function else {
-                continue;
-            };
-            let parameters = facts.and_then(|facts| facts.parameters.get(&function));
-            let named = parameters.and_then(|list| list.get(passed.position).copied().flatten());
-            // A pattern has no declaration: what stands for it has its sites.
-            let slot = facts.and_then(|facts| facts.patterned.get(&(function, passed.position)));
-            let parameter = named.or(slot.copied());
-            if let Some(parameter) = parameter {
-                external[home]
-                    .entry(parameter)
-                    .or_default()
-                    .push(passed.site.clone());
+            // Or the arrow a function gives where it is written.
+            let before = passed.depth.checked_sub(1);
+            let givers = facts
+                .zip(before)
+                .map(|(facts, depth)| given_by(facts, function, depth));
+            for giver in givers.unwrap_or_default() {
+                let listed = facts.and_then(|facts| facts.arrows.get(&giver));
+                let parameter =
+                    listed.and_then(|list| list.get(passed.position).copied().flatten());
+                if let Some(parameter) = parameter {
+                    external[home]
+                        .entry(parameter)
+                        .or_default()
+                        .push(passed.site.clone());
+                }
             }
         }
     }
@@ -198,12 +250,20 @@ pub fn infer_program(
 
 /// What a round is held against the round before by: the type of each declaration
 /// and what each function returns, module by module.
-fn told<'a>(
-    modules: &'a BTreeMap<PathBuf, Round<'_>>,
-) -> impl Iterator<Item = (&'a BTreeMap<usize, TypeId>, &'a BTreeMap<usize, TypeId>)> {
+fn told<'a>(modules: &'a BTreeMap<PathBuf, Round<'_>>) -> impl Iterator<Item = Told<'a>> {
     let facts = modules.values().map(|inferred| &inferred.facts);
-    facts.map(|facts| (&facts.declarations, &facts.returns))
+    facts.map(|facts| (&facts.declarations, &facts.returns, &facts.passed))
 }
+
+/// What a round is held against the round before by, of one module: the types
+/// of its declarations, what its functions return, and what it passes to the
+/// functions it imports (which may change with what those say they pass,
+/// [`Facts::asked`], while the types of the module stay).
+type Told<'a> = (
+    &'a BTreeMap<usize, TypeId>,
+    &'a BTreeMap<usize, TypeId>,
+    &'a Vec<Passed>,
+);
 
 /// What each import of each module is bound to: for the module at each place, by
 /// declaration, and nothing for a declaration that is no import.
@@ -592,6 +652,8 @@ pub fn infer_program_again(
                     .returns
                     .extend(returns.map(|&returns| (index, returns)));
                 facts.arity.extend(arity.map(|&arity| (index, arity)));
+                let home = declared.map(|declared| &declared.facts);
+                asked_elsewhere(home, (function, index), &mut facts.asked);
             }
             // Typed from this before: what came of it then comes of it now.
             let kept = &mut kept[at];

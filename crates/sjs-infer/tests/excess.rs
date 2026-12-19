@@ -109,9 +109,15 @@ fn excess_is_judged_for_each_receiver() {
 #[test]
 fn a_receiver_that_uses_the_whole_value_reads_every_key() {
     assert_eq!(
-        found("function keep(value) {\n  return value\n}\nfunction listed(o) {\n  return Object.keys(o).length + o.a\n}\nfunction spread(o) {\n  return { ...o, a: o.a }\n}\nfunction computed(o) {\n  const key = \"zz\"\n  return o[key] + o.a\n}\nfunction unused(o) {\n  return 1\n}\nfunction taken({ a }) {\n  return a\n}\nexport const all = [keep({ any: 1 }), listed({ a: 1, zz: 2 }), spread({ a: 1, zz: 2 }), computed({ a: 1, zz: 2 }), unused({ zz: 1 }), taken({ a: 1, zz: 2 })]\n"),
+        found("function keep(value) {\n  return value\n}\nfunction listed(o) {\n  return Object.keys(o).length + o.a\n}\nfunction spread(o) {\n  return { ...o, a: o.a }\n}\nfunction computed(o) {\n  const key = \"zz\"\n  return o[key] + o.a\n}\nfunction unused(o) {\n  return 1\n}\nfunction taken({ a }) {\n  return a\n}\nexport const all = [keep({ any: 1 }), listed({ a: 1, zz: 2 }), spread({ a: 1, zz: 2 }), computed({ a: 1, zz: 2 }), unused({ zz: 1 }), taken({ a: 1 })]\n"),
         [""; 0],
-        "a generic parameter, one whose keys are asked, one spread, one read by a computed key; one never read and a pattern are not judged"
+        "a generic parameter, one whose keys are asked, one spread, one read by a computed key; one never read is not judged"
+    );
+    // A pattern reads the keys it takes: no other, unless it takes the rest, and
+    // a pattern of an array takes no key.
+    assert_eq!(
+        found("const taken = ({ a, b: named = 2 }) => a + named\nconst rest = ({ a, ...others }) => [a, others]\nconst listed = ([first]) => first\nexport const all = [taken({ a: 1, zz: 2 }), taken({ a: 1, b: 3 }), rest({ a: 1, zz: 2 }), listed([{ zz: 1 }])]\n"),
+        ["E101 @4:35"]
     );
     // What is no function of the file by name is not judged.
     assert_eq!(

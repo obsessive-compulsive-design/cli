@@ -47,7 +47,12 @@ about it.
   what the calls in sight pass for it (§3.2): the stand-ins of the tests. The
   component the factory returns is typed the same way, from the calls of what the
   factory gives. So the module is held to its stand-ins, and a stand-in that is not
-  what the module uses it as is a finding in the module. The doc comment names each
+  what the module uses it as is a finding in the module. It goes the other way too: a
+  stand-in whose body does not say what it takes (`useEffect: (run) => {
+  effects.push(run) }`) takes what the module passes it. `sjs lint --signatures`
+  prints what came of it: `createCounter(options: { fragment: string, h: …, useEffect:
+  …, useState: … }): (a: { onCount: …, start: int32 }): { children: …, props: {},
+  type: string }`. The doc comment names each
   key of the options (`@param options.useState …`): `E402` asks for it, and it is the
   only place a reader is told what the host is to bring.
 - **An effect returns on every path, or on none.** `E111 mixed-return` refuses an
@@ -69,6 +74,10 @@ Bun. What the ports ran into on the way:
 - a stand-in takes what the module passes it: a `set` written `() => undefined` is
   called with one argument too many (`E136`), so it names what it is given, `(_next)
   => undefined`;
+- what the component gives is typed, so a test may not read `shown.children[0]`
+  unchecked (`E124`) or take three names from the array (`E137`: each may be
+  `undefined`): map over the children and compare the list, and call what
+  `Object.values(child.props)` gives to press every button;
 - an empty `[]` that nothing is put into has no type (`E110`): compare a length;
 - an array pattern names every element it passes over (`const [, more] = …` is `E000`);
 - a `describe` body counts towards the 60 lines of a function (`E140`): a long suite is

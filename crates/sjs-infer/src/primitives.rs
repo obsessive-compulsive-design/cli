@@ -272,12 +272,13 @@ impl Typer<'_> {
                 let fits = passed.first().is_some_and(|value| self.fits_int32(value));
                 Some(if fits { TypeId::INT32 } else { TypeId::NUMBER })
             }
-            ("String", "raw" | "fromCodePoint") => Some(TypeId::STRING),
+            // `String(x)` says what a value is as a text, and `Number(x)` as a number.
+            ("String", "" | "raw" | "fromCodePoint") => Some(TypeId::STRING),
             ("BigInt", "asIntN" | "asUintN") => Some(TypeId::BIGINT),
             ("Number", "isFinite" | "isInteger" | "isNaN" | "isSafeInteger") => {
                 Some(TypeId::BOOLEAN)
             }
-            ("Math", _) | ("Number", "parseFloat") | ("Date", "now") => Some(TypeId::NUMBER),
+            ("Math", _) | ("Number", "" | "parseFloat") | ("Date", "now") => Some(TypeId::NUMBER),
             ("Number", "parseInt") => {
                 if passed.len() < 2 {
                     let message = "`Number.parseInt` without a radix guesses one from the text: pass it, `Number.parseInt(text, 10)` (SPEC.md §6.1)";

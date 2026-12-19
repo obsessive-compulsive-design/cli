@@ -3,4 +3,4 @@
 const data = JSON.parse("{}")
 
 /** The text. */
-export const text = String(data)
+export const TEXT = String(data)
