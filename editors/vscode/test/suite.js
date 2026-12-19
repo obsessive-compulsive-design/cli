@@ -97,6 +97,17 @@ async function suite() {
   await until('the layout', () => document.getText() !== before)
   assert.equal(document.getText(), before.replace(' ;', ''))
   await until('no finding', () => ours(index).length === 0)
+
+  // And on save, when the editor is set to: the file on disk is the layout.
+  step = 'formatting on save'
+  const laid = document.getText()
+  const end = document.lineAt(document.lineCount - 2).range.end
+  await editor.edit((edit) => edit.insert(end, ' ;'))
+  assert.equal(document.getText(), before)
+  await document.save()
+  await until('the layout on disk', () => fs.readFileSync(index.fsPath, 'utf8') === laid)
+  assert.equal(document.getText(), laid)
+  await until('no finding', () => ours(index).length === 0)
   await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), 'const unused = 1 == 2\n'))
   const after = await until('the new findings', () => (ours(index).length > 0 ? ours(index) : null))
   assert.ok(after.some((each) => each.code === 'E000' && each.range.start.line === 0))

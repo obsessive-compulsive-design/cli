@@ -1,6 +1,10 @@
 //! STORIES.md US-147: `@example` blocks as tests (SPEC.md §13.7). The examples run
 //! on the runtime `sjs test` would find: `node`, `deno` or `bun` on the PATH.
 
+// Some of these tests are of file modes and links that Unix alone has: what only
+// they use is unused elsewhere.
+#![cfg_attr(not(unix), allow(unused_imports, dead_code))]
+
 use sjs_bind::{Disk, ModuleGraph};
 use sjs_cli::{run_examples, run_in, EXIT_ERRORS};
 use sjs_docs::{docs_of, Docs, Status};

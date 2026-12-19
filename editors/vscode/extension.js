@@ -218,7 +218,7 @@ function ended(session, how) {
     givenUp.add(session.key)
     if (!notFoundShown) {
       notFoundShown = true
-      const said = `sjs: \`${session.command}\` could not be run. Install it with \`cargo install --path crates/sjs-cli\`, or set "sjs.path".`
+      const said = `sjs: \`${session.command}\` could not be run. Install it with \`cargo install --git https://github.com/obsessive-compulsive-design/cli sjs-cli\`, or set "sjs.path".`
       vscode.window.showErrorMessage(said, 'Open Settings').then((chosen) => {
         if (chosen) {
           vscode.commands.executeCommand('workbench.action.openSettings', 'sjs.path')

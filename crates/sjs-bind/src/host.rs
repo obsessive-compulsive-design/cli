@@ -9,8 +9,28 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// What tells a file from what it was: when it was last written, and its length.
-pub type Stamp = (SystemTime, u64);
+/// What tells a file from what it was: when it was last written, its length, and
+/// which file it is to the system (where the system says: the number of the file,
+/// and when anything of it last changed, its times among that). A file put in the
+/// place of another with the length and the time of the other is another file.
+pub type Stamp = (SystemTime, u64, [i128; 3]);
+
+/// Which file this is to the system, and when anything of it last changed.
+#[cfg(unix)]
+fn identity(known: &fs::Metadata) -> [i128; 3] {
+    use std::os::unix::fs::MetadataExt;
+    [
+        i128::from(known.ino()),
+        i128::from(known.ctime()),
+        i128::from(known.ctime_nsec()),
+    ]
+}
+
+/// Nothing, where the system does not say.
+#[cfg(not(unix))]
+fn identity(_: &fs::Metadata) -> [i128; 3] {
+    [0; 3]
+}
 
 /// The file system as the module graph sees it. A trait so that a test can refuse a
 /// read or count the calls.
@@ -71,7 +91,10 @@ impl Host for Disk {
 
     fn stamp(&self, path: &Path) -> Option<Stamp> {
         let known = fs::metadata(path).ok();
-        known.and_then(|known| known.modified().ok().map(|written| (written, known.len())))
+        known.and_then(|known| {
+            let written = known.modified().ok();
+            written.map(|written| (written, known.len(), identity(&known)))
+        })
     }
 }
 
@@ -131,7 +154,7 @@ impl Host for Remembered<'_> {
         }
         files.0.remove(path);
         let bytes = self.host.read(path)?;
-        let settled = stamp.filter(|(written, _)| {
+        let settled = stamp.filter(|(written, ..)| {
             let age = SystemTime::now().duration_since(*written);
             age.is_ok_and(|age| age >= SETTLED)
         });

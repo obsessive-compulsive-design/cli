@@ -11,25 +11,17 @@ Strict JavaScript in the editor, from `sjs lsp`:
 The extension has no dependency. `client.js` is the protocol client, and
 `extension.js` connects it to the editor.
 
-## Install
+## Requirements
 
-1. Install the compiler, from the root of this repository:
+The extension runs the `sjs` compiler, which is installed apart from it. With a
+Rust toolchain:
 
-   ```sh
-   cargo install --path crates/sjs-cli
-   ```
+```sh
+cargo install --git https://github.com/obsessive-compulsive-design/cli sjs-cli
+```
 
-2. Package the extension and install it:
-
-   ```sh
-   sh editors/vscode/package.sh
-   code --install-extension target/sjs-vscode-0.1.0.vsix
-   ```
-
-3. Reload the editor's window.
-
-To work on the extension itself, open `editors/vscode` in VS Code and press F5,
-or start an editor with `code --extensionDevelopmentPath=$PWD/editors/vscode`.
+That puts `sjs` in `~/.cargo/bin`, where the extension looks for it when it is
+not on the `PATH`. To run another copy, set `sjs.path`.
 
 ## Settings
 
@@ -61,6 +53,21 @@ A file with a syntax error (E000 or E001) is not formatted, as with `sjs format`
 One server runs for each workspace folder that has a JavaScript file open, with
 the folder as the root of the program (`src/index.js` under it, and every open
 file).
+
+## From source
+
+In a checkout of the repository, to install the compiler and the extension as
+they are there:
+
+```sh
+cargo install --path crates/sjs-cli
+sh editors/vscode/package.sh
+code --install-extension target/sjs-vscode-0.1.0.vsix
+```
+
+To work on the extension, start an editor with
+`code --extensionDevelopmentPath=$PWD/editors/vscode`. `package.sh` needs `zip`
+and nothing else.
 
 ## Tests
 

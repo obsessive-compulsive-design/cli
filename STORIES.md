@@ -5729,7 +5729,8 @@ only declarations.
 > same but for classes it cannot come to (from its imports, what it is passed,
 > and what those are made of) is not typed again, so a class more or less in one
 > file types that file; `sjs lsp` holds the session (US-162) and reads a file of
-> the disk again only when its time or its length is another (`Remembered`, in
+> the disk again only when its time or its length is another, or it is another
+> file in its place (its number and the time it last changed, on Unix) (`Remembered`, in
 > `sjs-bind`: a file written under two seconds ago is read every time, since a
 > coarse clock may give two writings one time). **Measured**
 > (`cargo bench -p sjs-cli --bench incremental`, `benches/incremental.rs`): 1 000
@@ -5796,8 +5797,8 @@ not change the summary stops at that module; deleting a file.
 > is the internal failure it is (70); (7) a program that cannot be loaded is
 > shown to the editor (`window/showMessage`) and what was published stays.
 > **Since (2026-12-18):** what the passes found of a file stands while its text
-> is as it was, the inference did not type it again, and the program exports
-> what it did (`Checks`, in `report.rs`; `tests/recheck.rs` holds every check
+> is as it was, the inference did not type it again, its types are what they
+> were (but for classes it cannot come to), and the program exports what it did (`Checks`, in `report.rs`; `tests/recheck.rs` holds every check
 > against one from nothing, over random edits). On the generated program of
 > 50 000 lines the check an editor waits for went from 1.8 s to 80 ms, for an
 > edit inside a function and for a class more in a file; `cargo bench` fails it
@@ -5996,8 +5997,10 @@ hover on a generic shows the instantiation at that call.
 > testing was a script to be run by hand (since 2026-12-18 it is also
 > `.github/workflows/mutants.yml`: weekly, in 20 parts side by side, the
 > survivors of all held together against the list; and a test binary that runs
-> over 60 s is killed, so a mutant that cannot end is caught in one minute, not
-> two; the workflow has not run yet);
+> over 60 s is killed (or over three times the longest of the unmutated
+> baseline, on a slower machine, and never during the baseline), so a mutant
+> that cannot end is caught in one minute, not two; a part whose
+> `cargo mutants` fails, fails; the workflow has not run yet);
 > the ports are examples, not the teams' own code, and the document is to be
 > read again against a real port.
 

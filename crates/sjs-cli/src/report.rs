@@ -127,6 +127,8 @@ pub struct Kept {
 /// What the passes over one file found of it, and what they found it of.
 struct Seen {
     bytes: Vec<u8>,
+    /// The types the program gave it.
+    facts: Option<sjs_infer::Facts>,
     /// What it exports.
     exports: sjs_lint::Exports,
     found: Diagnostics,
@@ -135,9 +137,11 @@ struct Seen {
 /// What the last check found in each file of a program, for the next check to
 /// go on from: what the passes find of a file ([`check_file`]) depends on its
 /// text, on the types the program gives it and on what every file exports. So a
-/// file whose text is as it was, that the inference did not type again (it is
-/// typed again when what it is typed from is anything else, US-161), in a program
-/// that exports what it did, has the findings it had.
+/// file whose text is as it was, that the inference did not type again, whose
+/// types are what they were (but for classes it cannot come to,
+/// [`sjs_infer::same_within_reach`]), in a program that exports what it did, has
+/// the findings it had. That it was not typed again is not enough: the inference
+/// may come by other types for it that it kept from a round before.
 #[derive(Default)]
 struct Checks {
     /// What every file exported.
@@ -177,9 +181,15 @@ impl Checks {
         let mut found = Diagnostics::new();
         for (file, seen) in files.iter().zip(seen) {
             let given = facts.get(&file.path);
-            let holds = seen.filter(|_| settled && !retyped.contains(file.path.as_str()));
+            let typed_as = |seen: &Seen| match (&seen.facts, given) {
+                (Some(was), Some(now)) => sjs_infer::same_within_reach(was, now, types),
+                (was, now) => was.is_none() && now.is_none(),
+            };
+            let holds = seen
+                .filter(|seen| settled && !retyped.contains(file.path.as_str()) && typed_as(seen));
             let seen = holds.unwrap_or_else(|| Seen {
                 bytes: file.bytes.clone(),
+                facts: given.cloned(),
                 exports: exports.get(&file.path).cloned().unwrap_or_default(),
                 found: check_file(file, false, given, types, &exports),
             });

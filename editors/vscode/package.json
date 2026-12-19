@@ -5,7 +5,16 @@
   "version": "0.1.0",
   "publisher": "sjs",
   "license": "MIT",
-  "private": true,
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/obsessive-compulsive-design/cli.git",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://github.com/obsessive-compulsive-design/cli/tree/main/editors/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/obsessive-compulsive-design/cli/issues"
+  },
   "engines": {
     "vscode": "^1.75.0"
   },

@@ -90,10 +90,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
-      # The compiler is to build on Windows. Its tests were written on Unix and have
-      # not been run there: some name links and file modes Windows has not. They run
-      # here to say what fails, and the job passes whatever they say, until they hold.
+      # The compiler is to build on Windows, and its tests to compile there (those of
+      # links and file modes that Unix alone has are left out). They were written on
+      # Unix and have not been run on Windows: they run here to say what fails, and
+      # the job passes whatever they say, until they hold.
       - run: cargo build --workspace
+      - run: cargo test --workspace --all-targets --no-run
       - run: cargo test --workspace --no-fail-fast
         continue-on-error: true
 

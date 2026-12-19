@@ -396,6 +396,7 @@ fn a_document_the_grammar_rejects_has_its_finding_and_the_other_files_have_their
     assert_eq!(published(&sent), linted(&base));
 }
 
+#[cfg(unix)]
 #[test]
 fn nothing_is_written_to_a_tree_that_cannot_be_written() {
     use std::os::unix::fs::PermissionsExt;
@@ -571,6 +572,7 @@ fn a_file_that_is_no_text_a_json_module_and_the_tests_beside_are_as_sjs_lint_has
     assert!(test.contains(&"S002 3:28".to_owned()), "{test:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_root_that_cannot_be_read_is_shown_to_the_editor_and_served_once_it_can() {
     use std::os::unix::fs::PermissionsExt;

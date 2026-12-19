@@ -132,3 +132,37 @@ fn where_a_path_leads_is_asked_once_in_a_check() {
     assert_eq!(host.canonical(&file).expect("a place"), place);
     assert_eq!(disk.asked.borrow().len(), 4);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_file_put_in_the_place_of_another_with_its_length_and_its_time_is_read() {
+    let dir = TempDir::new("remembered").expect("a temporary directory");
+    let path = written(&dir, "a.js", "one\n", 60);
+    let at = std::fs::metadata(&path)
+        .and_then(|known| known.modified())
+        .expect("its time");
+    let disk = Counted::default();
+    let files = RefCell::new(Files::default());
+    let host = Remembered::new(&disk, &files);
+    assert_eq!(host.read(&path).expect("read"), b"one\n");
+    assert_eq!(host.read(&path).expect("read"), b"one\n");
+    assert_eq!(disk.reads.borrow().len(), 1);
+
+    // Another file moved over it, as `cp -p` and `rsync -t` leave one: the same
+    // length, the same time.
+    let other = dir.write("b.js", "two\n").expect("a file");
+    let file = File::options().write(true).open(&other).expect("the file");
+    file.set_modified(at).expect("a time");
+    drop(file);
+    std::fs::rename(&other, &path).expect("moved over");
+    assert_eq!(host.read(&path).expect("read"), b"two\n");
+
+    // And written where it is, its time put back.
+    std::fs::write(&path, "six\n").expect("written");
+    let file = File::options().write(true).open(&path).expect("the file");
+    file.set_modified(at).expect("a time");
+    drop(file);
+    assert_eq!(host.read(&path).expect("read"), b"six\n");
+    assert_eq!(host.read(&path).expect("read"), b"six\n");
+    assert_eq!(disk.reads.borrow().len(), 3);
+}

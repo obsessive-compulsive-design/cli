@@ -16,7 +16,9 @@
 #
 # `MUTANTS_TEST_MB` is the memory one test binary may hold (default 2048),
 # `MUTANTS_ALL_MB` what the whole run may (default 8192), and `MUTANTS_TEST_SECONDS`
-# how long one test binary may run (default 60; the slowest takes under 30 unmutated).
+# how long one test binary may run at the least (default 60): the limit is that, or
+# three times the longest a test binary ran in the unmutated baseline, whichever is
+# more, and it does not hold while the baseline runs.
 # Needs cargo-mutants on PATH (an external tool, not a crate dependency).
 set -u
 
@@ -67,9 +69,11 @@ if [ -n "$part" ]; then
 else
   cargo mutants --workspace --timeout 120 --jobs 1 --output "$out" > "$out/run.log" 2>&1 &
 fi
-sh scripts/memory-guard.sh "$!" "${MUTANTS_TEST_MB:-2048}" "${MUTANTS_ALL_MB:-8192}" \
-  "${MUTANTS_TEST_SECONDS:-60}" > "$out/guard.log"
-wait
+run="$!"
+sh scripts/memory-guard.sh "$run" "${MUTANTS_TEST_MB:-2048}" "${MUTANTS_ALL_MB:-8192}" \
+  "${MUTANTS_TEST_SECONDS:-60}" "$out/run.log" > "$out/guard.log"
+wait "$run"
+status="$?"
 tail -1 "$out/run.log"
 tail -1 "$out/guard.log"
 
@@ -77,9 +81,20 @@ if [ -s "$out/mutants.out/timeout.txt" ]; then
   echo "out of time, and so caught:"
   cat "$out/mutants.out/timeout.txt"
 fi
+# `cargo mutants` exits 0 when every mutant was caught, 2 when some survived and 3
+# when some ran out of time: each of its mutants was tested. Anything else is a run
+# that tested none, or not all: a baseline that fails, a build that does not build.
+case "$status" in
+  0 | 2 | 3) ;;
+  *)
+    echo "cargo mutants failed ($status), and its mutants are not tested: see $out/run.log" >&2
+    tail -20 "$out/run.log" >&2
+    exit 1
+    ;;
+esac
 if [ ! -f "$out/mutants.out/missed.txt" ]; then
   echo "cargo mutants wrote no list of survivors: see $out/run.log" >&2
-  exit 2
+  exit 1
 fi
 if [ -n "$part" ]; then
   echo "survived in part $part:"

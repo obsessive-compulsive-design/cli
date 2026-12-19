@@ -1,6 +1,10 @@
 //! STORIES.md US-148: `sjs test` (SPEC.md §10, §13.5). The tests run on the runtime
 //! found on the PATH of this process: `node`, `deno` or `bun`.
 
+// Some of these tests are of file modes and links that Unix alone has: what only
+// they use is unused elsewhere.
+#![cfg_attr(not(unix), allow(unused_imports, dead_code))]
+
 use sjs_cli::{run_in_env, EXIT_ERRORS, EXIT_INTERNAL, EXIT_OK, EXIT_USAGE};
 use sjs_testkit::fs::TempDir;
 use std::ffi::OsString;

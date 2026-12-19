@@ -349,6 +349,16 @@ fn as_good(was: &Facts, reach: &BTreeMap<ClassId, ClassRow>, now: &Facts) -> boo
             .all(|(class, row)| class_row(now, *class).0 == *row)
 }
 
+/// Whether a module whose types were `was` has the same types in `now`, as far
+/// as anything read of the module can tell: the two are the same, or differ only
+/// in what is known of classes the module cannot come to ([`Session`] types a
+/// module from the same, so, and what comes of it then has the tables of the
+/// classes as they are now).
+#[must_use]
+pub fn same_within_reach(was: &Facts, now: &Facts, types: &Types) -> bool {
+    was == now || as_good(was, &within_reach(was, types), now)
+}
+
 /// A table of the classes as a typing leaves it that is given `now` and wrote
 /// what `found` holds beyond `was`.
 fn written<V: Clone + PartialEq>(

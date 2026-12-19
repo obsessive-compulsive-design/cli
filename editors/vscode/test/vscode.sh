@@ -22,7 +22,7 @@ mkdir -p "$work/project/.vscode"
 cat > "$work/project/.vscode/settings.json" <<JSON
 {
   "sjs.path": "$sjs",
-  "[javascript]": { "editor.defaultFormatter": "sjs.sjs-vscode" }
+  "[javascript]": { "editor.defaultFormatter": "sjs.sjs-vscode", "editor.formatOnSave": true }
 }
 JSON
 
