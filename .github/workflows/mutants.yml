@@ -1,0 +1,66 @@
+# Every mutant of the workspace (STORIES.md §0.2 item 4, US-165): the whole of what
+# `ci.yml` runs for the files of a change. It takes tens of hours of one machine, so it
+# runs once a week and when it is asked for, in parts that run side by side, and the
+# survivors of all the parts are then held together against `tests/audit/survivors.txt`.
+name: mutants
+
+on:
+  schedule:
+    # Sundays, 03:00 UTC.
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  part:
+    name: mutants (part ${{ matrix.part }} of 20)
+    runs-on: ubuntu-latest
+    # A job is stopped at six hours: a part is to end well before.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      # The tests of `runtime/` run on Node, Deno and Bun, under the host of each.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: oven-sh/setup-bun@v2
+      - uses: taiki-e/install-action@cargo-mutants
+      # One mutant at a time, under the guard that kills a test that fills memory or
+      # does not end.
+      - run: sh scripts/mutants.sh target/mutants-part "${{ matrix.part }}/20"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-part-${{ matrix.part }}
+          path: |
+            target/mutants-part/mutants.out/*.txt
+            target/mutants-part/mutants.out/outcomes.json
+            target/mutants-part/guard.log
+          if-no-files-found: error
+
+  survivors:
+    name: survivors (every one explained)
+    needs: part
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: mutants-part-*
+      - name: Every part reported
+        run: test "$(ls parts/*/mutants.out/missed.txt | wc -l)" -eq 20
+      - name: Out of time, and so caught
+        run: cat parts/*/mutants.out/timeout.txt
+      - name: Survivors against tests/audit/survivors.txt
+        run: sh scripts/mutants.sh --check parts/*/mutants.out/missed.txt

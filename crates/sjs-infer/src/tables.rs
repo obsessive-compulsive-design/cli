@@ -56,6 +56,23 @@ impl<V> ByClass<V> {
         self.0.values().flat_map(|page| page.iter())
     }
 
+    /// What the table holds that `other` does not hold the same, class by class:
+    /// a page the two share is passed over whole.
+    pub(crate) fn beyond<'a>(
+        &'a self,
+        other: &'a Self,
+    ) -> impl Iterator<Item = (&'a ClassId, &'a V)>
+    where
+        V: PartialEq,
+    {
+        let pages = self.0.iter().filter(move |(at, page)| {
+            let theirs = other.0.get(*at);
+            !theirs.is_some_and(|theirs| Arc::ptr_eq(page, theirs))
+        });
+        let held = pages.flat_map(|(_, page)| page.iter());
+        held.filter(move |(class, held)| other.get(class) != Some(*held))
+    }
+
     /// The classes of the table, in order.
     pub fn keys(&self) -> impl Iterator<Item = &ClassId> {
         self.iter().map(|(class, _)| class)

@@ -55,96 +55,124 @@ pub fn check_files_typed(
     let mut diagnostics = Diagnostics::new();
     // What each file exports, for the doc comments of the others (US-133): a `@see`
     // names an export, and a call of what another module deprecates is S030.
-    let mut exports = BTreeMap::new();
+    let exported = files
+        .iter()
+        .filter_map(|file| Some((file.path.clone(), exports_in(file)?)));
+    let exports: BTreeMap<String, sjs_lint::Exports> = exported.collect();
     for file in files {
-        if let Ok(source) = SourceFile::new(file.path.clone(), file.bytes.clone()) {
-            let (tree, _) = sjs_syntax::parse(&source);
-            exports.insert(file.path.clone(), sjs_lint::exports_of(&source, &tree));
-        }
+        let whole = program.get(&file.path);
+        diagnostics.extend(
+            check_file(file, ci, whole, shared, &exports)
+                .iter()
+                .cloned(),
+        );
     }
-    for file in files {
-        match SourceFile::new(file.path.clone(), file.bytes.clone()) {
-            Err(diagnostic) => diagnostics.push(*diagnostic),
-            Ok(source) => {
-                let (tree, found) = sjs_syntax::parse(&source);
-                // An example in which `*/` ends its comment (E403): what follows is
-                // the rest of the example, read as code, and says nothing more.
-                let unclosed = sjs_lint::unclosed_examples(&source, &tree);
-                if let Some(first) = unclosed.first() {
-                    let end = first.span.byte_start;
-                    let before = found
-                        .iter()
-                        .filter(|d| d.span.byte_start.cmp(&end) == Ordering::Less);
-                    diagnostics.extend(before.cloned());
-                    diagnostics.extend(unclosed);
-                    continue;
-                }
-                diagnostics.extend(found.iter().cloned());
-                // The formatter's S-codes (US-041 to US-048): its passes' findings and
-                // one for every other change its layout makes.
-                let formatter = sjs_format::Formatter::new(&source, &tree);
-                diagnostics.extend(formatter.report(&found).findings);
-                // The binder's findings (US-063: E000 for a name declared twice, E135
-                // for a use before its declaration), for a file the grammar accepts:
-                // the names of a tree that was recovered are a guess.
-                let rejected = found
+    diagnostics
+}
+
+/// What a file exports, as the doc comments of the other files see it: `None` for
+/// a file that is no text.
+#[must_use]
+pub fn exports_in(file: &InputFile) -> Option<sjs_lint::Exports> {
+    let source = SourceFile::new(file.path.clone(), file.bytes.clone()).ok()?;
+    let (tree, _) = sjs_syntax::parse(&source);
+    Some(sjs_lint::exports_of(&source, &tree))
+}
+
+/// What every pass finds of one file ([`check_files_typed`]): with the types the
+/// whole program gives it, when it was inferred whole (`whole`, in `shared`), and
+/// with what every file of the program exports. What is found depends on nothing
+/// else: the same file, types and exports are the same findings.
+#[must_use]
+pub fn check_file(
+    file: &InputFile,
+    ci: bool,
+    whole: Option<&sjs_infer::Facts>,
+    shared: &mut sjs_types::Types,
+    exports: &BTreeMap<String, sjs_lint::Exports>,
+) -> Diagnostics {
+    let mut diagnostics = Diagnostics::new();
+    match SourceFile::new(file.path.clone(), file.bytes.clone()) {
+        Err(diagnostic) => diagnostics.push(*diagnostic),
+        Ok(source) => {
+            let (tree, found) = sjs_syntax::parse(&source);
+            // An example in which `*/` ends its comment (E403): what follows is
+            // the rest of the example, read as code, and says nothing more.
+            let unclosed = sjs_lint::unclosed_examples(&source, &tree);
+            if let Some(first) = unclosed.first() {
+                let end = first.span.byte_start;
+                let before = found
                     .iter()
-                    .any(|d| matches!(d.code, Code::E000 | Code::E001 | Code::E002));
-                if !rejected {
-                    let (bindings, bound) = sjs_bind::bind(&source, &tree);
-                    diagnostics.extend(bound.iter().cloned());
-                    // What the flow of control shows (US-110): E117 for code that is
-                    // never reached, E108 for a `case` that runs on into the next,
-                    // E109 for a `return` in a `finally`, E114 for a field a path
-                    // through the constructor leaves unassigned.
-                    diagnostics.extend(sjs_check::check_flow(&source, &tree));
-                    // What a statement and a comment say of themselves (US-123): E116
-                    // for a statement that does nothing, E132 for a comment that is
-                    // code.
-                    diagnostics.extend(sjs_check::check_statements(&source, &tree));
-                    // What a test file says of its tests (US-124): E301 for a test
-                    // that asserts nothing, E302 and E304 under `--ci`.
-                    diagnostics.extend(sjs_check::check_tests(&source, &tree, &bindings, ci));
-                    // The limits of size and complexity (US-130): E140 to E145.
-                    diagnostics.extend(sjs_lint::check_limits(&source, &tree));
-                    // How a module is built (US-132): E160, E162 and E163.
-                    diagnostics.extend(sjs_lint::check_structure(&source, &tree));
-                    // What the expressions say of themselves (US-083): E100 for a
-                    // `null` the program writes, E125 for a template filled with what
-                    // is no text.
-                    let mut own = sjs_types::Types::new();
-                    // The types of the `const` and `let` bindings (US-084): those of
-                    // the program when it was inferred whole, else of the file alone.
-                    let (facts, types) = if let Some(facts) = program.get(&file.path) {
-                        (facts.clone(), &mut *shared)
-                    } else {
-                        let alone = sjs_infer::Facts::default();
-                        let facts =
-                            sjs_infer::infer_bindings(&source, &tree, &bindings, &alone, &mut own);
-                        (facts, &mut own)
-                    };
-                    let found_typed =
-                        sjs_infer::check_expressions(&source, &tree, &bindings, &facts, types);
-                    diagnostics.extend(found_typed.iter().cloned());
-                    // The style finding of what is never mutated and never frozen
-                    // (US-119): S020, which no tool applies.
-                    let candidates =
-                        sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, types);
-                    diagnostics.extend(candidates.iter().cloned());
-                    // How things are named (US-131): E150, E151 and E152.
-                    diagnostics.extend(sjs_lint::check_naming(
-                        &source, &tree, &bindings, &facts, types,
-                    ));
-                    // What the doc comments say (US-133): E401, E402, E301 for an
-                    // example that asserts nothing, S030 for a deprecated call.
-                    let known = sjs_lint::Known {
-                        bindings: &bindings,
-                        facts: &facts,
-                        types,
-                        exports: &exports,
-                    };
-                    diagnostics.extend(sjs_lint::check_docs(&source, &tree, &known));
-                }
+                    .filter(|d| d.span.byte_start.cmp(&end) == Ordering::Less);
+                diagnostics.extend(before.cloned());
+                diagnostics.extend(unclosed);
+                return diagnostics;
+            }
+            diagnostics.extend(found.iter().cloned());
+            // The formatter's S-codes (US-041 to US-048): its passes' findings and
+            // one for every other change its layout makes.
+            let formatter = sjs_format::Formatter::new(&source, &tree);
+            diagnostics.extend(formatter.report(&found).findings);
+            // The binder's findings (US-063: E000 for a name declared twice, E135
+            // for a use before its declaration), for a file the grammar accepts:
+            // the names of a tree that was recovered are a guess.
+            let rejected = found
+                .iter()
+                .any(|d| matches!(d.code, Code::E000 | Code::E001 | Code::E002));
+            if !rejected {
+                let (bindings, bound) = sjs_bind::bind(&source, &tree);
+                diagnostics.extend(bound.iter().cloned());
+                // What the flow of control shows (US-110): E117 for code that is
+                // never reached, E108 for a `case` that runs on into the next,
+                // E109 for a `return` in a `finally`, E114 for a field a path
+                // through the constructor leaves unassigned.
+                diagnostics.extend(sjs_check::check_flow(&source, &tree));
+                // What a statement and a comment say of themselves (US-123): E116
+                // for a statement that does nothing, E132 for a comment that is
+                // code.
+                diagnostics.extend(sjs_check::check_statements(&source, &tree));
+                // What a test file says of its tests (US-124): E301 for a test
+                // that asserts nothing, E302 and E304 under `--ci`.
+                diagnostics.extend(sjs_check::check_tests(&source, &tree, &bindings, ci));
+                // The limits of size and complexity (US-130): E140 to E145.
+                diagnostics.extend(sjs_lint::check_limits(&source, &tree));
+                // How a module is built (US-132): E160, E162 and E163.
+                diagnostics.extend(sjs_lint::check_structure(&source, &tree));
+                // What the expressions say of themselves (US-083): E100 for a
+                // `null` the program writes, E125 for a template filled with what
+                // is no text.
+                let mut own = sjs_types::Types::new();
+                // The types of the `const` and `let` bindings (US-084): those of
+                // the program when it was inferred whole, else of the file alone.
+                let (facts, types) = if let Some(facts) = whole {
+                    (facts.clone(), &mut *shared)
+                } else {
+                    let alone = sjs_infer::Facts::default();
+                    let facts =
+                        sjs_infer::infer_bindings(&source, &tree, &bindings, &alone, &mut own);
+                    (facts, &mut own)
+                };
+                let found_typed =
+                    sjs_infer::check_expressions(&source, &tree, &bindings, &facts, types);
+                diagnostics.extend(found_typed.iter().cloned());
+                // The style finding of what is never mutated and never frozen
+                // (US-119): S020, which no tool applies.
+                let candidates =
+                    sjs_infer::freeze_candidates(&source, &tree, &bindings, &facts, types);
+                diagnostics.extend(candidates.iter().cloned());
+                // How things are named (US-131): E150, E151 and E152.
+                diagnostics.extend(sjs_lint::check_naming(
+                    &source, &tree, &bindings, &facts, types,
+                ));
+                // What the doc comments say (US-133): E401, E402, E301 for an
+                // example that asserts nothing, S030 for a deprecated call.
+                let known = sjs_lint::Known {
+                    bindings: &bindings,
+                    facts: &facts,
+                    types,
+                    exports,
+                };
+                diagnostics.extend(sjs_lint::check_docs(&source, &tree, &known));
             }
         }
     }

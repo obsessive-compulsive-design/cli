@@ -2,7 +2,7 @@
 //! with what only a run knows: the text of each file, for the excerpts, and the
 //! inferred signature of each export, for the findings inside it.
 
-use crate::pipeline::{check_files_typed, check_loaded, InputFile};
+use crate::pipeline::{check_file, check_files_typed, check_loaded, exports_in, InputFile};
 use sjs_bind::{Content, Host, LoadError, ModuleGraph};
 use sjs_diag::{Diagnostics, ReportDocument, ReportExport, ReportModule, Signature, SourceFile};
 use sjs_syntax::{Element, NodeRef};
@@ -121,6 +121,74 @@ pub struct Kept {
     /// The program with its tests and with the modules nothing reaches, loaded
     /// and linked: where the names of all of them lead (STORIES.md US-164).
     wide: Wide,
+    checks: Checks,
+}
+
+/// What the passes over one file found of it, and what they found it of.
+struct Seen {
+    bytes: Vec<u8>,
+    /// What it exports.
+    exports: sjs_lint::Exports,
+    found: Diagnostics,
+}
+
+/// What the last check found in each file of a program, for the next check to
+/// go on from: what the passes find of a file ([`check_file`]) depends on its
+/// text, on the types the program gives it and on what every file exports. So a
+/// file whose text is as it was, that the inference did not type again (it is
+/// typed again when what it is typed from is anything else, US-161), in a program
+/// that exports what it did, has the findings it had.
+#[derive(Default)]
+struct Checks {
+    /// What every file exported.
+    exports: BTreeMap<String, sjs_lint::Exports>,
+    files: BTreeMap<String, Seen>,
+}
+
+impl Checks {
+    /// What the passes find of `files`: of each, what they found the last time
+    /// when that still holds, and else what they find now. `retyped` names the
+    /// files the inference typed again, and `facts` has the types of each.
+    fn again(
+        &mut self,
+        files: &[InputFile],
+        facts: &BTreeMap<String, sjs_infer::Facts>,
+        retyped: &BTreeSet<&str>,
+        types: &mut sjs_types::Types,
+    ) -> Diagnostics {
+        let mut before = std::mem::take(&mut self.files);
+        // What was found of each file, when it was found of the text it has now.
+        let seen = files.iter().map(|file| {
+            let seen = before.remove(&file.path);
+            seen.filter(|seen| seen.bytes == file.bytes)
+        });
+        let seen: Vec<Option<Seen>> = seen.collect();
+        // Every file is a script of the program, and so text: it exports something,
+        // or nothing.
+        let exported = files.iter().zip(&seen).map(|(file, seen)| {
+            let exports = match seen {
+                Some(seen) => seen.exports.clone(),
+                None => exports_in(file).unwrap_or_default(),
+            };
+            (file.path.clone(), exports)
+        });
+        let exports: BTreeMap<String, sjs_lint::Exports> = exported.collect();
+        let settled = exports == self.exports;
+        let mut found = Diagnostics::new();
+        for (file, seen) in files.iter().zip(seen) {
+            let given = facts.get(&file.path);
+            let holds = seen.filter(|_| settled && !retyped.contains(file.path.as_str()));
+            let seen = holds.unwrap_or_else(|| Seen {
+                bytes: file.bytes.clone(),
+                exports: exports.get(&file.path).cloned().unwrap_or_default(),
+                found: check_file(file, false, given, types, &exports),
+            });
+            found.extend(seen.found.iter().cloned());
+            self.files.insert(file.path.clone(), seen);
+        }
+        self.exports = exports;
+        found
+    }
 }
 
 /// A program as it was last loaded and linked.
@@ -231,7 +299,7 @@ impl Going {
         base: &Path,
         roots: &[PathBuf],
         types: &mut sjs_types::Types,
-    ) -> Result<(&ModuleGraph, Diagnostics, &Inferred), LoadError> {
+    ) -> Result<(&ModuleGraph, Diagnostics, &Inferred, &[PathBuf]), LoadError> {
         let loaded = match self.graph.take() {
             Some(earlier) => earlier.reload(host, base, roots),
             None => ModuleGraph::load(host, base, roots),
@@ -241,7 +309,13 @@ impl Going {
         diagnostics.extend(linked.iter().cloned());
         self.inferred = sjs_infer::infer_program_again(&graph, &links, types, &mut self.session);
         self.links = links;
-        Ok((self.graph.insert(graph), diagnostics, &self.inferred))
+        let retyped = self.session.typed();
+        Ok((
+            self.graph.insert(graph),
+            diagnostics,
+            &self.inferred,
+            retyped,
+        ))
     }
 }
 
@@ -251,7 +325,8 @@ pub type CheckedFile = (String, PathBuf, Option<String>);
 
 /// What [`checked_program`] finds of the program at `roots`, a local run's, going
 /// on from what `kept` holds of the check before: a file that is as it was is not
-/// parsed, linked or inferred again. With the findings, every file of the program.
+/// parsed, linked or inferred again, and what the passes found of it holds while
+/// its types do. With the findings, every file of the program.
 ///
 /// # Errors
 ///
@@ -267,8 +342,9 @@ pub fn checked_again(
         program,
         tested,
         wide,
+        checks,
     } = kept;
-    let (graph, mut diagnostics, inferred) = program.again(host, base, roots, types)?;
+    let (graph, mut diagnostics, inferred, retyped) = program.again(host, base, roots, types)?;
     diagnostics.extend(graph.import_cycles().iter().cloned());
     let unreached = graph.unreachable(host);
     diagnostics.extend(unreached.iter().cloned());
@@ -299,7 +375,10 @@ pub fn checked_again(
         Some((module.name.clone(), known.facts.clone()))
     });
     let facts: BTreeMap<String, sjs_infer::Facts> = facts.collect();
-    diagnostics.extend(check_files_typed(&files, false, &facts, types));
+    let retyped = retyped.iter().filter_map(|path| graph.get(path));
+    let retyped: BTreeSet<&str> = retyped.map(|module| module.name.as_str()).collect();
+    let found = checks.again(&files, &facts, &retyped, types);
+    diagnostics.extend(found.iter().cloned());
     let listed =
         |module: &sjs_bind::Module| (module.name.clone(), module.path.clone(), text_of(module));
     let mut files: BTreeMap<PathBuf, CheckedFile> = graph
@@ -320,7 +399,7 @@ pub fn checked_again(
     // The roots loaded once already: with the tests beside them they load again.
     let with_tests = tested.again(host, base, &entries, types);
     let with_tests: Vec<_> = with_tests.into_iter().collect();
-    for (graph, _, inferred) in with_tests {
+    for (graph, _, inferred, _) in with_tests {
         for module in graph.modules() {
             let known = inferred.get(&module.path);
             if let (Content::Script { source, .. }, Some(known)) = (&module.content, known) {

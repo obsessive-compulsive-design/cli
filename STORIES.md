@@ -5720,11 +5720,18 @@ only declarations.
 > that changes the length of a file reaches the modules it calls, and an edit of
 > the same length inside a function reaches no other module; (4) a deleted file
 > is no module, and nothing is kept of it: back again, it is typed again; (5)
-> `Session::typed` says which modules the last inference typed. **Limits:** the
-> classes of a program are numbered in the order of its modules, so an edit that
-> adds or removes a class types every module after it again; the session is not
-> yet used by a command (`sjs lsp`, US-162, is to hold one); every file is still
-> read from disk at each re-check, to see whether it changed. **Measured**
+> `Session::typed` says which modules the last inference typed. **Limits, as
+> they were:** the classes of a program were numbered in the order of its
+> modules, so an edit that added or removed a class typed every module after it
+> again; the session was not yet used by a command; every file was read from
+> disk at each re-check, to see whether it changed. **Since (2026-12-18):** a
+> class keeps the number a session first gave it, and a module typed from the
+> same but for classes it cannot come to (from its imports, what it is passed,
+> and what those are made of) is not typed again, so a class more or less in one
+> file types that file; `sjs lsp` holds the session (US-162) and reads a file of
+> the disk again only when its time or its length is another (`Remembered`, in
+> `sjs-bind`: a file written under two seconds ago is read every time, since a
+> coarse clock may give two writings one time). **Measured**
 > (`cargo bench -p sjs-cli --bench incremental`, `benches/incremental.rs`): 1 000
 > random edits of the 50 000-line program (`sjs_testkit::edits`: a digit changed,
 > a line removed, a line added first or last, a number made a text, a file
@@ -5788,8 +5795,15 @@ not change the summary stops at that module; deleting a file.
 > is gone, is exit 70 with a line on stderr; a stream that is no framed message
 > is the internal failure it is (70); (7) a program that cannot be loaded is
 > shown to the editor (`window/showMessage`) and what was published stays.
-> **Limits:** every file is run through every pass at each check: only loading,
-> linking and inference go on from the check before; a number in a message must
+> **Since (2026-12-18):** what the passes found of a file stands while its text
+> is as it was, the inference did not type it again, and the program exports
+> what it did (`Checks`, in `report.rs`; `tests/recheck.rs` holds every check
+> against one from nothing, over random edits). On the generated program of
+> 50 000 lines the check an editor waits for went from 1.8 s to 80 ms, for an
+> edit inside a function and for a class more in a file; `cargo bench` fails it
+> at 250 ms. **Limits:** loading, linking and inference are still gone through
+> for the program three times at each check (alone, with its tests, and with
+> what nothing reaches); a number in a message must
 > be whole (the JSON of `sjs-diag` reads no other); only `\n` ends a line when
 > places are counted; E207 is not reported of a file while it is open, since it
 > is then a root; hover, definition, references, symbols and signature help are
@@ -5979,7 +5993,11 @@ hover on a generic shows the instantiation at that call.
 > `scripts/memory-guard.sh`, which kills a test that holds more than 2 GB (the
 > most a test holds is 670 MB): the run held 3.7 GB at most. **Limits:** the examples in the prose of
 > the spec are matched to fixtures by no machine; whole-workspace mutation
-> testing is a script to be run by hand, not a CI job, for the hours it takes;
+> testing was a script to be run by hand (since 2026-12-18 it is also
+> `.github/workflows/mutants.yml`: weekly, in 20 parts side by side, the
+> survivors of all held together against the list; and a test binary that runs
+> over 60 s is killed, so a mutant that cannot end is caught in one minute, not
+> two; the workflow has not run yet);
 > the ports are examples, not the teams' own code, and the document is to be
 > read again against a real port.
 

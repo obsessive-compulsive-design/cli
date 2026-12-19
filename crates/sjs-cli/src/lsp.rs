@@ -14,11 +14,12 @@ use crate::exit::Outcome;
 use crate::navigate;
 use crate::report::{checked_again, script_of, Kept, Known};
 use sjs_bind::{Bound, DeclKind};
-use sjs_bind::{Disk, Host, LoadError};
+use sjs_bind::{Disk, Files, Host, LoadError, Remembered, Stamp};
 use sjs_diag::Span;
 use sjs_lint::{documentation, Doc};
 use sjs_lsp::text::position;
 use sjs_lsp::{serve, Checked, Hover, Inbox, Location, Piped, Signature, Symbol, Workspace};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -48,6 +49,13 @@ impl Host for Editor<'_> {
     fn is_file(&self, path: &Path) -> bool {
         self.open.contains_key(path) || Disk.is_file(path)
     }
+
+    fn stamp(&self, path: &Path) -> Option<Stamp> {
+        // A document the editor holds is as the editor has it, whatever the disk
+        // says of its file.
+        let on_disk = !self.open.contains_key(path);
+        on_disk.then(|| Disk.stamp(path)).flatten()
+    }
 }
 
 /// Why a program cannot be checked: a root of it cannot be read.
@@ -61,6 +69,8 @@ pub struct Program {
     cwd: PathBuf,
     kept: Kept,
     names: Names,
+    /// The files of the program as they were last read from the disk.
+    files: RefCell<Files>,
 }
 
 /// How the editor names the files of the program. The program is checked by
@@ -93,6 +103,7 @@ impl Program {
             cwd: cwd.to_path_buf(),
             kept: Kept::default(),
             names: Names::default(),
+            files: RefCell::default(),
         }
     }
 }
@@ -117,7 +128,9 @@ impl Workspace for Program {
             root: (base.clone(), given.to_path_buf()),
         };
         let editor = &self.names;
-        let host = Editor { open: &open };
+        let documents = Editor { open: &open };
+        // A file that is as it was on the disk is not read again.
+        let host = Remembered::new(&documents, &self.files);
         let index = base.join("src").join("index.js");
         let mut roots: Vec<PathBuf> = Vec::new();
         roots.extend(Some(index).filter(|index| host.is_file(index)));

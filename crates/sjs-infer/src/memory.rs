@@ -189,7 +189,7 @@ struct Seen {
 }
 
 /// What is known of one class: its row in each of the tables of the classes.
-type ClassRow = (
+pub(crate) type ClassRow = (
     Option<Arc<BTreeMap<String, TypeId>>>,
     Option<Arc<BTreeSet<String>>>,
     Option<Arc<ClassFacts>>,
@@ -304,7 +304,7 @@ pub struct Memory {
 
 /// The classes of a program that are anywhere in a type: one of the ambient library
 /// is not among them, its tables being the same for every typing.
-fn classes_in(
+pub(crate) fn classes_in(
     types: &Types,
     ty: TypeId,
     classed: &mut BTreeMap<TypeId, Rc<BTreeSet<ClassId>>>,
@@ -354,7 +354,7 @@ fn classes_in(
 }
 
 /// What is known of a class, and the types it is known by.
-fn class_row(known: &Facts, class: ClassId) -> (ClassRow, Vec<TypeId>) {
+pub(crate) fn class_row(known: &Facts, class: ClassId) -> (ClassRow, Vec<TypeId>) {
     let fields = known.fields.get(&class).cloned();
     let own = known.classes.get(&class).cloned();
     let to_string = known.to_string.get(&class).copied();

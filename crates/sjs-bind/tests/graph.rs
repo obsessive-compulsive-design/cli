@@ -1,6 +1,6 @@
 //! STORIES.md US-060: the module graph over real directories.
 
-use sjs_bind::{Content, Disk, Host, ModuleGraph};
+use sjs_bind::{Content, Disk, Host, ModuleGraph, Stamp};
 use sjs_diag::Code;
 use sjs_testkit::fs::TempDir;
 use std::cell::RefCell;
@@ -44,6 +44,10 @@ impl Host for Watched {
     fn is_file(&self, path: &Path) -> bool {
         self.files.borrow_mut().push(path.to_path_buf());
         Disk.is_file(path)
+    }
+
+    fn stamp(&self, path: &Path) -> Option<Stamp> {
+        Disk.stamp(path)
     }
 }
 

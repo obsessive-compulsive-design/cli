@@ -4,8 +4,10 @@
 use crate::bindings::{infer_reading, Reading};
 use crate::expressions::Facts;
 use crate::functions::Site;
-use crate::memory::Memory;
+use crate::memory::{class_row, classes_in, ClassRow, Memory};
 use crate::mutation::{settled, Mutations};
+use crate::tables::ByClass;
+use crate::typed_arrays::is_ambient;
 use sjs_bind::{Bindings, Bound, Content, DeclKind, Links, Module, ModuleGraph};
 use sjs_diag::SourceFile;
 use sjs_syntax::SyntaxTree;
@@ -235,17 +237,34 @@ fn homes_of(scanned: &[Scanned<'_>], bound: &[Vec<Option<Bound>>]) -> Vec<Vec<(u
     .collect()
 }
 
+/// The classes a session has numbered: each by the module it is in, its name,
+/// and how many classes of that name the module declares before it.
+#[derive(Default)]
+struct Numbered {
+    classes: BTreeMap<(PathBuf, String, usize), ClassId>,
+    /// The first number no class was given.
+    free: u32,
+}
+
 /// The classes of the program: each a class of its own, with its static side
-/// after it.
-fn classes_of(scanned: &[Scanned<'_>]) -> Vec<BTreeMap<usize, ClassId>> {
-    let mut free = 0;
+/// after it. A class keeps the number it was first given, as long as its module
+/// declares it: one that is new takes a number no class had, so a class more or
+/// less in a module is nothing to the classes of the others.
+fn classes_of(scanned: &[Scanned<'_>], numbered: &mut Numbered) -> Vec<BTreeMap<usize, ClassId>> {
+    let mut before = std::mem::take(&mut numbered.classes);
     let mut class_of = Vec::new();
-    for (.., bindings) in scanned {
+    for (module, .., bindings) in scanned {
         let mut classes = BTreeMap::new();
+        let mut named: BTreeMap<&str, usize> = BTreeMap::new();
         for (index, declaration) in bindings.declarations.iter().enumerate() {
             if declaration.kind == DeclKind::Class {
-                classes.insert(index, ClassId(free));
-                free += 2;
+                let nth = named.entry(declaration.name.as_str()).or_default();
+                let key = (module.path.clone(), declaration.name.clone(), *nth);
+                *nth += 1;
+                let class = before.remove(&key).unwrap_or(ClassId(numbered.free));
+                numbered.free = numbered.free.max(class.0 + 2);
+                classes.insert(index, class);
+                numbered.classes.insert(key, class);
             }
         }
         class_of.push(classes);
@@ -271,6 +290,91 @@ struct Step {
     found: Facts,
     /// Whether the inference under way came by it.
     met: bool,
+    /// The classes the module could come to from what it was typed from, each as
+    /// it was known then: worked out when it is first asked for.
+    reach: OnceCell<BTreeMap<ClassId, ClassRow>>,
+}
+
+/// The classes a module can come to from what it is typed from: those its
+/// declarations name or are of, each with its static side, the class each
+/// extends, and the classes their members are of; each with what is known of it.
+/// A class of the ambient library is not among them: it is the same for every
+/// typing.
+fn within_reach(given: &Facts, types: &Types) -> BTreeMap<ClassId, ClassRow> {
+    let mut classed = BTreeMap::new();
+    let mut pending: Vec<ClassId> = given.class_of.values().copied().collect();
+    let passed = given.external_sites.values().flatten();
+    let known = given.declarations.values().chain(given.returns.values());
+    let known: Vec<TypeId> = known.copied().chain(passed.map(|site| site.ty)).collect();
+    for ty in known {
+        pending.extend(classes_in(types, ty, &mut classed).iter());
+    }
+    let mut rows = BTreeMap::new();
+    while let Some(class) = pending.pop() {
+        // A class and its static side are one apart, the static side after: both
+        // neighbours are taken, whichever of the two this is.
+        let before = ClassId(class.0.saturating_sub(1));
+        let after = ClassId(class.0.saturating_add(1));
+        let sides = [before, class, after].into_iter();
+        let fresh: Vec<ClassId> = sides
+            .filter(|side| !is_ambient(*side) && !rows.contains_key(side))
+            .collect();
+        for side in fresh {
+            let (row, of) = class_row(given, side);
+            pending.extend(row.3);
+            for ty in of {
+                pending.extend(classes_in(types, ty, &mut classed).iter());
+            }
+            rows.insert(side, row);
+        }
+    }
+    rows
+}
+
+/// Whether a module that was typed from `was` is typed from the same in `now`,
+/// as far as it can tell: the two differ in the tables of the classes alone, and
+/// every class within the module's reach (`reach`, as it was) is known as it was.
+/// A class more, or less, or another, that the module cannot come to is nothing
+/// to its typing.
+fn as_good(was: &Facts, reach: &BTreeMap<ClassId, ClassRow>, now: &Facts) -> bool {
+    let mut like = was.clone();
+    like.fields.clone_from(&now.fields);
+    like.methods.clone_from(&now.methods);
+    like.superclass.clone_from(&now.superclass);
+    like.class_names.clone_from(&now.class_names);
+    like.classes.clone_from(&now.classes);
+    like == *now
+        && reach
+            .iter()
+            .all(|(class, row)| class_row(now, *class).0 == *row)
+}
+
+/// A table of the classes as a typing leaves it that is given `now` and wrote
+/// what `found` holds beyond `was`.
+fn written<V: Clone + PartialEq>(
+    found: &ByClass<V>,
+    was: &ByClass<V>,
+    now: &ByClass<V>,
+) -> ByClass<V> {
+    let mut next = now.clone();
+    // What it wrote is of classes within its reach, which `now` has as `was` had
+    // them: it is written over that, as the typing wrote it.
+    let wrote = found.beyond(was);
+    next.extend(wrote.map(|(class, held)| (*class, held.clone())));
+    next
+}
+
+/// What comes of typing a module from `now`, when `found` came of typing it from
+/// `was` and the two are [`as_good`] as each other: the same, in the tables of
+/// the classes as they are now, with what the typing itself wrote in them.
+fn carried(found: &Facts, was: &Facts, now: &Facts) -> Facts {
+    let mut next = found.clone();
+    next.fields = written(&found.fields, &was.fields, &now.fields);
+    next.methods = written(&found.methods, &was.methods, &now.methods);
+    next.superclass = written(&found.superclass, &was.superclass, &now.superclass);
+    next.class_names = written(&found.class_names, &was.class_names, &now.class_names);
+    next.classes = written(&found.classes, &was.classes, &now.classes);
+    next
 }
 
 /// What is kept of a module from one inference of its program to the next: its
@@ -286,17 +390,48 @@ struct Kept {
     steps: Vec<Step>,
 }
 
+impl Kept {
+    /// The typing of the module that was from `facts`, or from the same but for
+    /// classes the module cannot come to: which it is, and whether it was from
+    /// `facts` to the letter.
+    fn met(&self, facts: &Facts, types: &Types) -> Option<(usize, bool)> {
+        let same = self.steps.iter().position(|step| step.given == *facts);
+        let near = || {
+            self.steps.iter().position(|step| {
+                let reach = step.reach.get_or_init(|| within_reach(&step.given, types));
+                as_good(&step.given, reach, facts)
+            })
+        };
+        same.map(|at| (at, true))
+            .or_else(|| near().map(|at| (at, false)))
+    }
+
+    /// What came of the typing `at`, as it comes of typing the module from
+    /// `facts`, which the typing is from now on.
+    fn again(&mut self, (at, same): (usize, bool), facts: Facts) -> Facts {
+        let step = &mut self.steps[at];
+        if !same {
+            step.found = carried(&step.found, &step.given, &facts);
+        }
+        step.met = true;
+        step.given = facts;
+        step.found.clone()
+    }
+}
+
 /// What an inference of a program keeps for the next one of it (SPEC.md §11.1,
 /// STORIES.md US-161): for each module, by a hash of its text, what it was typed
 /// from in each round and what came of it. A module is typed again only when its
 /// text changed or what it is typed from did: what it imports, what the other
-/// modules pass it, what is mutated, the classes. So after an edit of one file,
+/// modules pass it, what is mutated, the classes (which keep their numbers from
+/// one inference to the next). So after an edit of one file,
 /// that file is typed again, and then each module that is given something else
 /// for it, until none is.
 pub struct Session {
     remember: fn() -> Memory,
     modules: BTreeMap<PathBuf, Kept>,
     typed: Vec<PathBuf>,
+    numbered: Numbered,
 }
 
 impl Default for Session {
@@ -313,6 +448,7 @@ impl Session {
             remember,
             modules: BTreeMap::new(),
             typed: Vec::new(),
+            numbered: Numbered::default(),
         }
     }
 
@@ -395,7 +531,7 @@ pub fn infer_program_again(
         .map(|kept| kept.mutations.as_ref().unwrap_or(&none))
         .collect();
     let mutated = mutated_anywhere(&uses, &canonical);
-    let class_of = classes_of(&scanned);
+    let class_of = classes_of(&scanned, &mut session.numbered);
     let mut shared = Facts::default();
     // A parameter is what every module passes for it, and what a module passes
     // depends on the others: the modules are inferred until nothing changes.
@@ -436,11 +572,8 @@ pub fn infer_program_again(
             }
             // Typed from this before: what came of it then comes of it now.
             let kept = &mut kept[at];
-            let met = kept.steps.iter_mut().find(|step| step.given == facts);
-            let facts = if let Some(step) = met {
-                step.met = true;
-                step.given = facts;
-                step.found.clone()
+            let facts = if let Some(met) = kept.met(&facts, types) {
+                kept.again(met, facts)
             } else {
                 let found = infer_reading(read(at), &facts, types, &mut kept.memory);
                 session.typed.push(module.path.clone());
@@ -448,6 +581,7 @@ pub fn infer_program_again(
                     given: facts,
                     found: found.clone(),
                     met: true,
+                    reach: OnceCell::new(),
                 });
                 found
             };

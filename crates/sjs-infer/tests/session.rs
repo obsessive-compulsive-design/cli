@@ -133,3 +133,84 @@ fn a_file_that_is_deleted_is_gone_and_one_that_is_back_is_typed_again() {
         "nothing is kept of a file that was gone"
     );
 }
+
+#[test]
+fn a_class_more_or_less_in_a_module_is_nothing_to_the_classes_of_the_others() {
+    let files = generated(700);
+    let world = World::new(&files);
+    let mut warm = Warm::new(Session::default());
+    let first = warm.again(&world);
+    // A class nothing uses: every class of the modules after this one would
+    // have another number, were the classes numbered in the order of the program.
+    let more = format!(
+        "{}class Unused {{\n  count = 0\n}}\n",
+        text_of(&files, "m1.js")
+    );
+    world.put("m1.js", Some(&more));
+    let second = warm.again(&world);
+    assert_eq!(second, world.cold());
+    assert_eq!(warm.typed(), names(&["m1.js"]), "only the file edited");
+    // A second class of the same name, in a block of its own.
+    let twice = format!("{more}{{\n  class Unused {{\n    count = 1\n  }}\n}}\n");
+    world.put("m1.js", Some(&twice));
+    assert_eq!(warm.again(&world), world.cold());
+    assert_eq!(warm.typed(), names(&["m1.js"]));
+    // And gone again: the program is as it was first.
+    world.put("m1.js", Some(text_of(&files, "m1.js")));
+    assert_eq!(warm.again(&world), first);
+    assert_eq!(warm.typed(), names(&["m1.js"]));
+    // A module that is gone takes its classes with it, and they are new when it
+    // is back.
+    world.put("m6.js", None);
+    assert_eq!(warm.again(&world), world.cold());
+    world.put("m6.js", Some(text_of(&files, "m6.js")));
+    assert_eq!(warm.again(&world), first);
+}
+
+#[test]
+fn a_class_that_changes_reaches_the_modules_that_can_come_to_it_and_no_other() {
+    let counter = "export class Counter {\n  size = 0\n}\n";
+    let files: Vec<(String, String)> = [
+        (
+            "index.js",
+            "import { sized } from \"./b.js\"\nimport { held } from \"./c.js\"\nexport const both = () => [sized(), held()]\n",
+        ),
+        ("a.js", counter),
+        (
+            "b.js",
+            "import { Counter } from \"./a.js\"\nexport const sized = () => new Counter().size\n",
+        ),
+        (
+            "c.js",
+            "class Own {\n  value = 1\n}\nexport const held = () => new Own().value\n",
+        ),
+    ]
+    .iter()
+    .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+    .collect();
+    let world = World::new(&files);
+    let mut warm = Warm::new(Session::default());
+    let first = warm.again(&world);
+    assert_eq!(first, world.cold());
+    // A field of another type: what reads the field is typed again, and what
+    // cannot come to the class is not.
+    world.put("a.js", Some(&counter.replace("size = 0", "size = \"s\"")));
+    let second = warm.again(&world);
+    assert_eq!(second, world.cold());
+    assert_ne!(second, first);
+    let typed = warm.typed();
+    assert!(
+        typed.contains("a.js") && typed.contains("b.js"),
+        "{typed:?}"
+    );
+    assert!(!typed.contains("c.js"), "{typed:?}");
+    // A class more in the module of the class: the class is as it was.
+    let more = format!("{counter}class Spare {{\n  kept = 2\n}}\n");
+    world.put("a.js", Some(&more));
+    assert_eq!(warm.again(&world), world.cold());
+    world.put("a.js", Some(&format!("{more}// and a comment\n")));
+    assert_eq!(warm.again(&world), world.cold());
+    assert_eq!(warm.typed(), names(&["a.js"]));
+    world.put("a.js", Some(counter));
+    assert_eq!(warm.again(&world), first);
+}

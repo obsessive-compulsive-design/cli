@@ -31,7 +31,7 @@ mod unreachable;
 
 pub use cfg::{body_of, graphs, is_scope, running, Cfg, Edge, Node, ENTRY, EXIT, RAISE};
 pub use graph::{Content, Import, LoadError, Module, ModuleGraph};
-pub use host::{Disk, Host};
+pub use host::{Disk, Files, Host, Remembered, Stamp};
 pub use json::is_json;
 pub use links::{Bound, Links};
 pub use scopes::{bind, Bindings, DeclKind, Declaration, Reference, Scope, ScopeKind};
