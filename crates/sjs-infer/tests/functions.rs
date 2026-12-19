@@ -173,8 +173,8 @@ fn a_parameter_is_what_is_passed_for_it_at_every_call() {
             untyped.of("h"),
             untyped.of("i")
         ],
-        ["?", "?", "?", "?"],
-        "nothing passed, a pattern, an argument of no type yet, a spread"
+        ["?", "g<T>(a: T, _: { b: int32 }): T", "?", "?"],
+        "nothing passed, an argument of no type yet, a spread; a pattern is what is passed for it"
     );
     assert_eq!(untyped.found, NONE);
     assert_eq!(
@@ -666,4 +666,81 @@ fn ten_thousand_call_sites_resolve_in_linear_time() {
         large < small * 16 + std::time::Duration::from_millis(500),
         "four times the call sites took {large:?}, against {small:?}: more than linear"
     );
+}
+
+#[test]
+fn a_pattern_is_what_is_passed_for_it_and_its_names_take_from_that() {
+    let add = "const add = ({ left, right = 2 }) => left + right\nadd({ left: 1 })\nadd({ left: 3, right: 4 })\n";
+    assert_eq!(
+        clean(add, "add"),
+        "add(_: { left: int32 } | { left: int32, right: int32 }): number",
+        "a key with a default may be left out"
+    );
+    assert_eq!(clean(add, "right"), "int32");
+    let pick = "const pick = ({ inner: { deep } }, [first, ...others]) => [deep, first, others]\npick({ inner: { deep: 1 } }, [\"a\", \"b\"])\n";
+    assert_eq!(clean(pick, "pick"), "pick(_: { inner: { deep: int32 } }, _: readonly string[]): readonly (int32 | string | readonly string[] | undefined)[]", "patterns nest, and an array is one");
+    let get = "const get = ({ a } = { a: 1 }) => a\nget()\nget({ a: \"s\" })\n";
+    assert_eq!(
+        clean(get, "get"),
+        "get(_?: { a: int32 } | { a: string }): int32 | string",
+        "the default of the pattern joins"
+    );
+    // The body is held to what is passed.
+    let size = "const size = ({ text }) => text * 2\nsize({ text: \"a\" })\n";
+    assert_eq!(found(size), ["E138 @1:33 *"]);
+    // Nothing passed, and a key one call leaves out that has no default: no type.
+    let lone = checked(
+        "const lone = ({ a }) => a\nconst read = ({ a }) => a\nread({ a: 1 })\nread({ b: 2 })\n",
+    );
+    assert_eq!([lone.of("lone"), lone.of("read")], ["?", "?"]);
+}
+
+#[test]
+fn what_a_function_gives_is_called_as_the_function_it_returns() {
+    let made = "const make = () => {\n  const inner = (start) => start + 1\n  return inner\n}\nconst got = make()\nconst a = got(2)\nconst b = make()(3)\n";
+    assert_eq!(
+        clean(made, "inner"),
+        "inner(start: int32): number",
+        "by a name it is given to, and outright"
+    );
+    assert_eq!(clean(made, "make"), "make(): (a: int32): number");
+    assert_eq!(clean(made, "a"), "number");
+    // As far as the functions give functions, and the names are given calls.
+    let far = "const deep = (last) => last * 2\nconst mid = () => deep\nconst top = () => mid\nconst c = top()()(4)\nconst one = top()\nconst e = one()(5)\n";
+    assert_eq!(clean(far, "deep"), "deep(last: int32): number");
+    // The same function on every path is that function.
+    let same = "const inner = (n) => n + 1\nconst same = (flag) => {\n  if (flag) {\n    return inner\n  }\n  return inner\n}\nconst e = same(true)(1)\n";
+    assert_eq!(clean(same, "inner"), "inner(n: int32): number");
+    // Not followed: one of two functions, a promise of one, nothing, what is no
+    // function of the file, a `let`, a member, and what a parameter gives.
+    let not = checked("const one = (a) => a + 1\nconst other = (b) => b + 1\nconst either = (flag) => {\n  if (flag) {\n    return one\n  }\n  return other\n}\neither(true)(1)\nconst waited = (c) => c + 1\nconst later = async () => waited\nlater()(1)\nconst none = (flag) => {\n  if (flag) {\n    return\n  }\n  return\n}\nnone(true)(1)\nconst held = (d) => d + 1\nconst value = 1\nconst gives = () => value\ngives()(1)\nlet kept = (() => held)()\nkept(1)\nconst box = { make: () => held }\nbox.make()(1)\nconst run = (cb) => cb()(1)\nrun(() => held)\n");
+    assert_eq!(
+        [not.of("a"), not.of("b"), not.of("c"), not.of("d")],
+        ["?", "?", "?", "?"]
+    );
+}
+
+#[test]
+fn what_an_import_gives_is_called_as_the_function_it_returns_where_it_is_declared() {
+    let (_dir, typed) = program(
+        &[
+            ("entry.js", "import { make, plain } from \"./lib.js\"\nconst made = make({ step: 2 })\nexport const a = made({ start: 3 })\nexport const b = make({ step: 1 })({ start: 4 })\nexport const c = plain()(1)\n"),
+            ("lib.js", "export const make = ({ step }) => {\n  const inner = ({ start }) => start + step\n  return inner\n}\nexport const plain = () => 1\n"),
+        ],
+        &["entry.js"],
+    );
+    let of = |name: &str| {
+        typed
+            .iter()
+            .find(|(declared, ..)| declared == name)
+            .map(|(_, ty, _)| ty.as_str())
+    };
+    assert_eq!(of("lib.js step"), Some("int32"));
+    assert_eq!(of("lib.js start"), Some("int32"));
+    assert_eq!(
+        of("lib.js make"),
+        Some("(a: { step: int32 }): (a: { start: int32 }): number")
+    );
+    assert_eq!(of("entry.js a"), Some("number"));
+    assert_eq!(of("entry.js b"), Some("number"));
 }

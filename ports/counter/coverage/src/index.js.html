@@ -39,7 +39,7 @@ mark { background: var(--branch); color: inherit; }
 <tr><td class="at">11</td><td class="hits"></td><td> */</td></tr>
 <tr><td class="at">12</td><td class="hits">1x</td><td>export const createCounter = ({ h, useState, useEffect, fragment }) =&gt; {</td></tr>
 <tr><td class="at">13</td><td class="hits">2x</td><td>  const counter = ({ start, onCount }) =&gt; {</td></tr>
-<tr><td class="at">14</td><td class="hits">2x</td><td>    const [count, setCount] = useState(start)</td></tr>
+<tr><td class="at">14</td><td class="hits">2x</td><td>    const { value: count, set: setCount } = useState(start)</td></tr>
 <tr><td class="at">15</td><td class="hits">2x</td><td>    useEffect(</td></tr>
 <tr><td class="at">16</td><td class="hits"></td><td>      () =&gt; {</td></tr>
 <tr><td class="at">17</td><td class="hits">1x</td><td>        onCount(count)</td></tr>

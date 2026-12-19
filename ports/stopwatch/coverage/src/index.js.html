@@ -39,8 +39,8 @@ mark { background: var(--branch); color: inherit; }
 <tr><td class="at">11</td><td class="hits"></td><td> */</td></tr>
 <tr><td class="at">12</td><td class="hits">1x</td><td>export const createStopwatch = ({ h, useState, useEffect, fragment }) =&gt; {</td></tr>
 <tr><td class="at">13</td><td class="hits">2x</td><td>  const stopwatch = ({ step, every }) =&gt; {</td></tr>
-<tr><td class="at">14</td><td class="hits">2x</td><td>    const [ticks, setTicks] = useState(0)</td></tr>
-<tr><td class="at">15</td><td class="hits">2x</td><td>    const [isRunning, setRunning] = useState(false)</td></tr>
+<tr><td class="at">14</td><td class="hits">2x</td><td>    const { value: ticks, set: setTicks } = useState(0)</td></tr>
+<tr><td class="at">15</td><td class="hits">2x</td><td>    const { value: isRunning, set: setRunning } = useState(false)</td></tr>
 <tr><td class="at">16</td><td class="hits">2x</td><td>    useEffect(</td></tr>
 <tr><td class="at">17</td><td class="hits"></td><td>      () =&gt; {</td></tr>
 <tr><td class="at">18</td><td class="hits">2x</td><td>        if (!isRunning) {</td></tr>

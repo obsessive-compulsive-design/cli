@@ -133,6 +133,15 @@ pub struct Facts {
     /// The parameters of each function declared by name, in order: the declaration
     /// of each that is a plain name.
     pub parameters: BTreeMap<usize, Vec<Option<usize>>>,
+    /// What stands for each parameter that is a pattern (`({ a, b }) => …`), by
+    /// its function and its place: an index past the last declaration, which its
+    /// type and its call sites are kept by as those of a name are by its
+    /// declaration.
+    pub patterned: BTreeMap<(usize, usize), usize>,
+    /// The function each function declared by name gives, when all it returns is
+    /// one function the file declares by name: a call of what it gives is a call
+    /// of that one, wherever it is written.
+    pub returned: BTreeMap<usize, usize>,
     /// The type of the elements of each rest parameter, by its declaration.
     pub rest: BTreeMap<usize, TypeId>,
     /// The call sites of each parameter, by its declaration: those of this file and

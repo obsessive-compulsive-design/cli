@@ -35,6 +35,9 @@ pub struct Passed {
     pub callee: usize,
     /// The place of the argument.
     pub position: usize,
+    /// How many calls away from the import what is called is: none for the
+    /// import itself, one for the function it returns (`made()(…)`), and so on.
+    pub depth: usize,
     /// The call site.
     pub site: Site,
 }
@@ -44,6 +47,9 @@ pub struct Passed {
 pub(crate) struct Parameter<'t> {
     /// Its declaration, when it is a plain name.
     pub declaration: Option<usize>,
+    /// What stands for it among the declarations, when it is a pattern
+    /// ([`patterns_of`]).
+    pub pattern: Option<usize>,
     pub default: Option<Element<'t>>,
     pub rest: bool,
 }
@@ -82,6 +88,18 @@ pub(crate) enum Flavor {
     AsyncGenerator,
 }
 
+impl Flavor {
+    /// What a function is that is a generator or not, `async` or not.
+    fn of(generator: bool, asynchronous: bool) -> Self {
+        match (generator, asynchronous) {
+            (true, false) => Self::Generator,
+            (true, true) => Self::AsyncGenerator,
+            (false, true) => Self::Async,
+            (false, false) => Self::Plain,
+        }
+    }
+}
+
 /// What a round finds of one parameter.
 pub(crate) struct Typed {
     /// The declaration of the parameter.
@@ -103,6 +121,27 @@ pub(crate) struct Typed {
 pub(crate) struct Call<'t> {
     pub callee: usize,
     pub passed: Vec<Element<'t>>,
+}
+
+/// A call of what calls of an import give: `made()(…)`, or `handle(…)` where
+/// `const handle = made()`. For the module that declares the import.
+#[derive(Clone)]
+pub(crate) struct Beyond<'t> {
+    /// The declaration of the import.
+    pub callee: usize,
+    /// How many calls away from it what is called is: one at least.
+    pub depth: usize,
+    pub passed: Vec<Element<'t>>,
+}
+
+/// The functions of a file and its calls, as [`declared_in`] finds them.
+pub(crate) struct Found<'t> {
+    pub functions: Vec<Declared<'t>>,
+    pub calls: Vec<Call<'t>>,
+    pub beyond: Vec<Beyond<'t>>,
+    /// The function each function gives, when all it returns is one function the
+    /// file declares by name: a call of what it gives is a call of that one.
+    pub returned: BTreeMap<usize, usize>,
 }
 
 pub(crate) fn is_function(node: NodeRef<'_>) -> bool {
@@ -215,13 +254,49 @@ impl Typer<'_> {
     }
 }
 
-/// The parameters of a function, as they are written.
+impl Parameter<'_> {
+    /// What its type and its call sites are kept by: its declaration, or what
+    /// stands for it.
+    pub(crate) fn key(&self) -> Option<usize> {
+        self.declaration.or(self.pattern)
+    }
+}
+
+/// What stands among the declarations for each parameter that is a pattern
+/// (`({ a, b }) => …`), by where the pattern begins: an index past the last of
+/// them, in the order of the text. It holds what is passed for the parameter,
+/// which the names of the pattern take their types from.
+pub(crate) fn patterns_of(tree: &SyntaxTree, bindings: &Bindings) -> BTreeMap<usize, usize> {
+    let mut starts = Vec::new();
+    let mut pending = vec![tree.root()];
+    while let Some(node) = pending.pop() {
+        pending.extend(nodes(node));
+        let pattern = nodes(node)
+            .next()
+            .filter(|_| node.kind() == NodeKind::Param);
+        let pattern = pattern.filter(|pattern| pattern.kind() != NodeKind::Initializer);
+        starts.extend(pattern.map(|pattern| pattern.span().byte_start));
+    }
+    starts.sort_unstable();
+    let first = bindings.declarations.len();
+    let slots = starts.into_iter().enumerate();
+    slots.map(|(at, start)| (start, first + at)).collect()
+}
+
+/// The parameters of a function, as they are written: `declared_at` has the
+/// declaration of each name by where it begins, and `patterns` what stands for
+/// each pattern.
 pub(crate) fn parameters_of<'t>(
     function: NodeRef<'t>,
     declared_at: &BTreeMap<usize, usize>,
+    patterns: &BTreeMap<usize, usize>,
 ) -> Vec<Parameter<'t>> {
     let declares = |element: Option<&Element<'t>>| match element {
         Some(Element::Token(name)) => declared_at.get(&name.token().span.byte_start).copied(),
+        _ => None,
+    };
+    let stands = |element: Option<&Element<'t>>| match element {
+        Some(Element::Node(pattern)) => patterns.get(&pattern.span().byte_start).copied(),
         _ => None,
     };
     let list = nodes(function).find(|part| part.kind() == NodeKind::Params);
@@ -234,6 +309,7 @@ pub(crate) fn parameters_of<'t>(
             let value = nodes(parameter).find(|inner| inner.kind() == NodeKind::Initializer);
             Parameter {
                 declaration: declares(name),
+                pattern: stands(name),
                 default: value.and_then(|value| value.children().last()),
                 rest,
             }
@@ -246,12 +322,16 @@ pub(crate) fn places(starts: impl Iterator<Item = usize>) -> BTreeMap<usize, usi
     starts.enumerate().map(|(at, start)| (start, at)).collect()
 }
 
-/// The functions a file declares by name and the calls of names in it.
+/// The functions a file declares by name and the calls of names in it. A call of
+/// what a function gives (`made()(…)`, or `handle(…)` where `const handle =
+/// made()`) is a call of the function that one returns, when it returns one by
+/// name; of what an import gives, it is kept for the module of the import.
 pub(crate) fn declared_in<'t>(
     source: &SourceFile,
     tree: &'t SyntaxTree,
     bindings: &Bindings,
-) -> (Vec<Declared<'t>>, Vec<Call<'t>>) {
+    patterns: &BTreeMap<usize, usize>,
+) -> Found<'t> {
     let declarations = bindings.declarations.iter();
     let references = bindings.references.iter();
     let declared_at = places(declarations.map(|d| d.span.byte_start));
@@ -264,17 +344,14 @@ pub(crate) fn declared_in<'t>(
         let first = node.tokens().first().map(|token| token.span);
         first.and_then(|span| source.slice(&span)) == Some(text)
     };
-    let parameters = |function: NodeRef<'t>| parameters_of(function, &declared_at);
-    // Exported, or named as a value: then what calls it is not all in sight.
-    let exported = |name: usize| {
-        let escapes = bindings
-            .references
-            .iter()
-            .any(|r| !r.call && r.declaration == Some(name));
-        bindings.declarations[name].exported || escapes
-    };
+    let parameters = |function: NodeRef<'t>| parameters_of(function, &declared_at, patterns);
+    let exported = |name: usize| in_sight_of_others(bindings, name);
+    let named = |element: &Element<'t>| named_by(element, &referenced_at, bindings);
     let mut functions = Vec::new();
     let mut calls = Vec::new();
+    // The names that are what a call gives, and the calls of what calls give.
+    let mut given = Given::new();
+    let mut indirect: Vec<(usize, usize, Vec<Element<'t>>)> = Vec::new();
     let mut pending = vec![tree.root()];
     while let Some(node) = pending.pop() {
         pending.extend(nodes(node));
@@ -290,12 +367,7 @@ pub(crate) fn declared_in<'t>(
                     name,
                     parameters: parameters(node),
                     body,
-                    flavor: match (generator, word(node, "async")) {
-                        (true, false) => Flavor::Generator,
-                        (true, true) => Flavor::AsyncGenerator,
-                        (false, true) => Flavor::Async,
-                        (false, false) => Flavor::Plain,
-                    },
+                    flavor: Flavor::of(generator, word(node, "async")),
                     node,
                     generalizes: true,
                     exported: exported(name),
@@ -309,6 +381,12 @@ pub(crate) fn declared_in<'t>(
                 });
                 let name = declares(children.get(1));
                 let body = arrow.and_then(|arrow| arrow.children().last());
+                let made = value.and_then(|value| value.children().last());
+                let made = made.and_then(|made| named(&made)).filter(|made| made.1 > 0);
+                given.extend(
+                    name.filter(|_| node.kind() == NodeKind::ConstDecl)
+                        .zip(made),
+                );
                 functions.extend(
                     name.zip(arrow)
                         .zip(body)
@@ -316,11 +394,7 @@ pub(crate) fn declared_in<'t>(
                             name,
                             parameters: parameters(arrow),
                             body,
-                            flavor: if word(arrow, "async") {
-                                Flavor::Async
-                            } else {
-                                Flavor::Plain
-                            },
+                            flavor: Flavor::of(false, word(arrow, "async")),
                             node: arrow,
                             generalizes: node.kind() == NodeKind::ConstDecl,
                             exported: exported(name),
@@ -338,11 +412,126 @@ pub(crate) fn declared_in<'t>(
                     callee,
                     passed: arguments(&children),
                 }));
+                let target = children.first().and_then(named);
+                indirect
+                    .extend(target.map(|(callee, depth)| (callee, depth, arguments(&children))));
             }
             _ => {}
         }
     }
-    (functions, calls)
+    let returned = returned_by(&functions, &named);
+    let beyond = followed(bindings, (&given, &returned), indirect, &mut calls);
+    Found {
+        functions,
+        calls,
+        beyond,
+        returned,
+    }
+}
+
+/// Whether a function is exported, or named as a value: then what calls it is
+/// not all in sight.
+fn in_sight_of_others(bindings: &Bindings, name: usize) -> bool {
+    let escapes = bindings
+        .references
+        .iter()
+        .any(|r| !r.call && r.declaration == Some(name));
+    bindings.declarations[name].exported || escapes
+}
+
+/// The names that are what a call gives: each with the name called, and how
+/// many calls away from it the value is.
+type Given = BTreeMap<usize, (usize, usize)>;
+
+/// The name an expression calls, and how many calls away from it: `f` is `f`
+/// itself, `f()` what it gives.
+fn named_by(
+    element: &Element<'_>,
+    referenced_at: &BTreeMap<usize, usize>,
+    bindings: &Bindings,
+) -> Option<(usize, usize)> {
+    let mut depth = 0;
+    let mut inner = *element;
+    while let Element::Node(call) = inner {
+        let callee = call.children().next();
+        inner = callee.filter(|_| call.kind() == NodeKind::CallExpr)?;
+        depth += 1;
+    }
+    let reference = referenced_at.get(&element_span_of(&inner).byte_start);
+    let declaration = reference.and_then(|&at| bindings.references[at].declaration);
+    declaration.map(|declaration| (declaration, depth))
+}
+
+/// Follows each call of `indirect`, of a name and so many calls away from it, to
+/// what it calls: through the names that are what a call gives (`given`) and the
+/// functions that return one function (`returned`). A call of a function of the
+/// file is added to `calls`; one of what an import gives is returned.
+fn followed<'t>(
+    bindings: &Bindings,
+    (given, returned): (&Given, &BTreeMap<usize, usize>),
+    indirect: Vec<(usize, usize, Vec<Element<'t>>)>,
+    calls: &mut Vec<Call<'t>>,
+) -> Vec<Beyond<'t>> {
+    let mut beyond = Vec::new();
+    for (mut callee, mut depth, passed) in indirect {
+        // A name called outright is among the calls already.
+        let mut outright = true;
+        // A name that is what a call gives is that call: each such name is
+        // declared once, and none more often than there are of them leads on.
+        for _ in 0..given.len() {
+            if let Some((from, further)) = given.get(&callee) {
+                callee = *from;
+                depth += further;
+            }
+        }
+        // What a function of the file gives is the function it returns.
+        while let Some(next) = returned.get(&callee).filter(|_| depth > 0) {
+            callee = *next;
+            depth -= 1;
+            outright = false;
+        }
+        let imported = bindings.declarations[callee].kind == DeclKind::Import;
+        if depth == 0 && !outright {
+            calls.push(Call { callee, passed });
+        } else if depth > 0 && imported {
+            beyond.push(Beyond {
+                callee,
+                depth,
+                passed,
+            });
+        }
+    }
+    beyond
+}
+
+/// The function each of `functions` gives, when all it returns is one function
+/// among them, by name: `named` says what an expression names.
+fn returned_by<'t>(
+    functions: &[Declared<'t>],
+    named: &dyn Fn(&Element<'t>) -> Option<(usize, usize)>,
+) -> BTreeMap<usize, usize> {
+    let own: Vec<usize> = functions.iter().map(|function| function.name).collect();
+    let mut returned = BTreeMap::new();
+    for function in functions.iter().filter(|f| f.flavor == Flavor::Plain) {
+        let values: Vec<Option<Element<'t>>> = match function.body {
+            Element::Node(block) if block.kind() == NodeKind::Block => {
+                let returns = returns_of(block).into_iter();
+                returns.map(|(_, value)| value).collect()
+            }
+            expression => vec![Some(expression)],
+        };
+        let given = values.iter().map(|value| {
+            let name = value.as_ref().and_then(named);
+            name.filter(|(name, depth)| *depth == 0 && own.contains(name))
+        });
+        let given: Option<Vec<(usize, usize)>> = given.collect();
+        let mut given = given.unwrap_or_default();
+        given.dedup();
+        if let [(one, _)] = given.as_slice() {
+            returned.insert(function.name, *one);
+        }
+    }
+    returned
 }
 
 pub(crate) fn is_spread(element: &Element<'_>) -> bool {
@@ -418,7 +607,7 @@ impl Typer<'_> {
         let shape = function.class.and_then(|class| known.classes.get(&class));
         let mut taken: Vec<VarId> = shape.map(|shape| shape.params.clone()).unwrap_or_default();
         for (place, parameter) in function.parameters.iter().enumerate() {
-            let Some(declaration) = parameter.declaration else {
+            let Some(declaration) = parameter.key() else {
                 continue;
             };
             let mut sites: Vec<Site> = known
@@ -506,9 +695,12 @@ impl Typer<'_> {
         from_calls: (Option<TypeId>, bool),
         uncalled: bool,
     ) -> (Option<TypeId>, bool, Says) {
-        let declaration = parameter.declaration.unwrap_or_default();
-        let uses = uses_in(self, function.node, declaration);
         let calls = (from_calls.0, from_calls.1, Says::Typed);
+        // A pattern is what is passed for it: its names are read, not it.
+        let Some(declaration) = parameter.declaration else {
+            return calls;
+        };
+        let uses = uses_in(self, function.node, declaration);
         if parameter.rest || parameter.default.is_some() || self.escapes(function.node, &uses) {
             return calls;
         }
@@ -599,9 +791,8 @@ impl Typer<'_> {
         let arity = (required, (!has_rest).then(|| plain().count()));
         let returns = known.returns.get(&function.name).copied();
         let of = |parameter: &Parameter<'_>| {
-            parameter
-                .declaration
-                .and_then(|declaration| known.declarations.get(&declaration).copied())
+            let key = parameter.key();
+            key.and_then(|key| known.declarations.get(&key).copied())
         };
         let mut params = Vec::new();
         for (place, parameter) in plain().enumerate() {

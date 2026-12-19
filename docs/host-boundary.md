@@ -28,6 +28,7 @@ about it.
 | `import React from "https://esm.sh/react@19"` | `E201 foreign-import`: a path is relative and ends in `.js` or `.json`; and a default import of a `.js` module is `E000` | imports React, and passes `useState`, `useEffect` and `React.Fragment` to a factory, `createCounter({ … })`, which returns the component |
 | JSX, `<>…</>` | not in the grammar (§2) | passes `h`, a function that makes an element; the module calls `h(fragment, {}, [ … ])` |
 | `React.createElement(type, props, ...children)` with any number of children | nothing forbids it, but a function the module is passed is typed by how the module calls it (§3.2), and one that is called with one, two or five arguments has no one shape to read | adapts it: `h: (type, props, children) => React.createElement(type, props, ...children)`; the module passes its children as one list, every time |
+| `const [count, setCount] = useState(0)`, the pair `React.useState` gives | nothing forbids the pattern, but an array holds one type (§3.2): what a function returns as `[value, set]` is an array of a value or a function, and neither name can be used as what it is (`E139`, `E138`) | adapts it: `useState: (first) => { const [value, set] = React.useState(first); return { value, set } }`; the module writes `const { value: count, set: setCount } = useState(0)` |
 | `React.Fragment` as a parameter named `Fragment` | `E150 naming-case`: a parameter is in camelCase | passes it as `fragment` |
 | `null` for "no properties" | `E100 null-produced` | nothing: the module passes `{}` |
 | `document.title = …` in an effect | `E204 unknown-global`: `document` is not on all five runtimes | passes `onCount`, a function that does it |
@@ -41,12 +42,14 @@ about it.
   takes what the host has: `export const createCounter = ({ h, useState, useEffect,
   fragment }) => …`. Nothing of React is named at the top of the module, so the module
   is a program of its own, and its tests give it stand-ins.
-- **Everything the host passes is typed by how the module uses it.** There is no
-  declaration of what `useState` is. The checker infers that it is called with one
-  argument and gives a pair, from the body alone, and holds every call in the tests to
-  that. The doc comment names each key of the options (`@param options.useState …`):
-  `E402` asks for it, and it is the only place a reader is told what the host is to
-  bring.
+- **Everything the host passes is typed by what the tests pass.** There is no
+  declaration of what `useState` is. The options are a pattern, and a pattern is
+  what the calls in sight pass for it (§3.2): the stand-ins of the tests. The
+  component the factory returns is typed the same way, from the calls of what the
+  factory gives. So the module is held to its stand-ins, and a stand-in that is not
+  what the module uses it as is a finding in the module. The doc comment names each
+  key of the options (`@param options.useState …`): `E402` asks for it, and it is the
+  only place a reader is told what the host is to bring.
 - **An effect returns on every path, or on none.** `E111 mixed-return` refuses an
   effect that gives a cleanup when it runs and nothing when it does not. The stopwatch
   returns a cleanup that does nothing.
@@ -58,11 +61,14 @@ about it.
 ## What the tests look like
 
 The tests of a port import the factory and give it stand-ins written in the test file:
-`h` builds a plain object, `useState` gives a value and a function that records what it
-is given, `useEffect` keeps the effect for the test to run. There is no mocking library
+`h` builds a plain object, `useState` gives `{ value, set }`, a value and a function
+that records what it is given, `useEffect` keeps the effect for the test to run. There is no mocking library
 and no DOM (SPEC.md §10.3), so the tests are the same under `sjs test`, Jest, Vitest and
 Bun. What the ports ran into on the way:
 
+- a stand-in takes what the module passes it: a `set` written `() => undefined` is
+  called with one argument too many (`E136`), so it names what it is given, `(_next)
+  => undefined`;
 - an empty `[]` that nothing is put into has no type (`E110`): compare a length;
 - an array pattern names every element it passes over (`const [, more] = …` is `E000`);
 - a `describe` body counts towards the 60 lines of a function (`E140`): a long suite is

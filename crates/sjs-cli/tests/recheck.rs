@@ -126,3 +126,43 @@ fn a_type_that_changes_in_one_file_is_found_in_the_files_it_reaches() {
     program.put("lib.js", Some(lib));
     assert_eq!(program.again(), first);
 }
+
+#[test]
+fn types_kept_from_a_round_before_are_found_in_a_file_that_is_not_typed_again() {
+    let lib = "import { ONE } from \"./one.js\"\n\n/**\n * One more than a number.\n *\n * @param value The number.\n * @returns The number after it.\n */\nexport const next = (value) => value + ONE\n";
+    let one = "/** One. */\nexport const ONE = 1\n";
+    let calls =
+        "import { next } from \"./lib.js\"\n\n/** A word. */\nexport const WORD = next(\"one\")\n";
+    let mut program = Checked::new(&owned(&[
+        ("index.js", calls),
+        ("lib.js", lib),
+        ("one.js", one),
+    ]));
+    // The other file passes a text: adding one to it is an error in this one,
+    // which is typed twice, before the call is known and after.
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    // The call is gone: the file is as it was typed first, which the inference
+    // kept, so it is not typed again. Its types are another all the same, and
+    // what was found of it does not hold.
+    program.put("index.js", Some(&calls.replace("next(\"one\")", "\"one\"")));
+    assert_eq!(codes(&program.again(), "lib.js"), []);
+    program.put("index.js", Some(calls));
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+}
+
+#[test]
+fn what_is_passed_for_a_pattern_and_to_what_a_function_gives_is_found_again() {
+    let lib = "/**\n * Makes what adds a step.\n *\n * @param options How.\n * @param options.step The step.\n * @returns What adds it.\n */\nexport const make = ({ step }) => {\n  const inner = ({ start }) => start + step\n  return inner\n}\n";
+    let index = "import { make } from \"./lib.js\"\n\nconst made = make({ step: 2 })\n\n/** Five. */\nexport const FIVE = made({ start: 3 })\n";
+    let mut program = Checked::new(&owned(&[("index.js", index), ("lib.js", lib)]));
+    assert_eq!(codes(&program.again(), "lib.js"), []);
+    // A text for the start: the sum inside the function the factory gives is an
+    // error, in a file that is as it was.
+    program.put("index.js", Some(&index.replace("start: 3", "start: \"x\"")));
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    // And for the step, which the pattern of the factory takes.
+    program.put("index.js", Some(&index.replace("step: 2", "step: \"y\"")));
+    assert_eq!(codes(&program.again(), "lib.js"), [Code::E138]);
+    program.put("index.js", Some(index));
+    assert_eq!(codes(&program.again(), "lib.js"), []);
+}

@@ -10,7 +10,12 @@ import { createStopwatch } from "./src/index.js"
 const Stopwatch = createStopwatch({
   // `React.createElement` takes its children one by one; the module passes a list.
   h: (type, props, children) => React.createElement(type, props, ...children),
-  useState: React.useState,
+  // `React.useState` gives a pair; an array of the module holds one type, so the
+  // module takes the value and what sets it by name.
+  useState: (first) => {
+    const [value, set] = React.useState(first)
+    return { value, set }
+  },
   useEffect: React.useEffect,
   fragment: React.Fragment,
 })

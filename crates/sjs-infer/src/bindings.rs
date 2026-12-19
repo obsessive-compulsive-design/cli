@@ -4,7 +4,7 @@
 
 use crate::classes::{classes_in, set_down, Class};
 use crate::expressions::{element_span_of, nodes, punct, Facts, Prepared, Typer};
-use crate::functions::{declared_in, Call, Declared, Passed, Site};
+use crate::functions::{declared_in, patterns_of, Beyond, Call, Declared, Passed, Site};
 use crate::generics::Says;
 use crate::memory::{Came, Layout, Memory, Outcome};
 use crate::mutation::{arguments, settled, uses_of, Fill};
@@ -38,10 +38,20 @@ enum Step<'t> {
     Each(bool),
 }
 
+/// What a pattern takes from.
+#[derive(Clone, Copy)]
+enum Origin<'t> {
+    /// A value that is written.
+    Value(Element<'t>),
+    /// What is passed for a parameter that is a pattern: by what stands for the
+    /// parameter among the declarations.
+    Passed(usize),
+}
+
 /// Something a binding is given.
 enum Given<'t> {
-    /// The value it is declared with, through the pattern that declares it.
-    Declared(Element<'t>, Vec<Step<'t>>),
+    /// What it is declared with, through the pattern that declares it.
+    Declared(Origin<'t>, Vec<Step<'t>>),
     /// `name = value`.
     Assigned(Element<'t>),
     /// `name ??= value`.
@@ -65,6 +75,8 @@ struct Collector<'a, 't> {
     given: BTreeMap<usize, Vec<Given<'t>>>,
     /// The writes that are accounted for, by where the name begins.
     handled: BTreeSet<usize>,
+    /// What stands for each parameter that is a pattern, by where it begins.
+    patterns: &'a BTreeMap<usize, usize>,
 }
 
 fn value_of(node: NodeRef<'_>) -> Option<Element<'_>> {
@@ -74,7 +86,7 @@ fn value_of(node: NodeRef<'_>) -> Option<Element<'_>> {
 
 impl<'t> Collector<'_, 't> {
     /// Records what `target`, a name or a pattern, takes from `value` by `path`.
-    fn declare(&mut self, target: Element<'t>, value: Element<'t>, path: &[Step<'t>]) {
+    fn declare(&mut self, target: Element<'t>, value: Origin<'t>, path: &[Step<'t>]) {
         let pattern = match target {
             Element::Token(token) => {
                 let declaration = self.declared_at.get(&token.token().span.byte_start);
@@ -194,7 +206,18 @@ impl<'t> Collector<'_, 't> {
                 NodeKind::ConstDecl | NodeKind::LetDecl => {
                     let bound = children.get(1).copied();
                     if let Some((bound, value)) = bound.zip(value_of(node)) {
-                        self.declare(bound, value, &[]);
+                        self.declare(bound, Origin::Value(value), &[]);
+                    }
+                }
+                NodeKind::Param => {
+                    // The names of a pattern take from what is passed for it.
+                    let bound = children.first().copied();
+                    let start = bound
+                        .as_ref()
+                        .map(|bound| element_span_of(bound).byte_start);
+                    let slot = start.and_then(|start| self.patterns.get(&start).copied());
+                    if let Some((bound, slot)) = bound.zip(slot) {
+                        self.declare(bound, Origin::Passed(slot), &[]);
                     }
                 }
                 NodeKind::ForOfStmt => {
@@ -211,7 +234,9 @@ impl<'t> Collector<'_, 't> {
                     });
                     let each = [Step::Each(awaited)];
                     let declared = bound.zip(iterable).into_iter();
-                    declared.for_each(|(bound, iterable)| self.declare(bound, iterable, &each));
+                    declared.for_each(|(bound, iterable)| {
+                        self.declare(bound, Origin::Value(iterable), &each);
+                    });
                 }
                 NodeKind::AssignExpr | NodeKind::UpdateExpr | NodeKind::ForUpdate => {
                     let value = children.last().copied();
@@ -240,15 +265,26 @@ impl<'t> Collector<'_, 't> {
     }
 }
 
-/// What a step takes from a value of type `from`.
-fn taken(typer: &mut Typer<'_>, from: TypeId, step: &Step<'_>) -> Option<TypeId> {
+/// What a step takes from a value of type `from`. Of what is `passed` for a
+/// parameter, a key that is not there is `undefined` when it has a default: a
+/// call may leave out what the function has a default for.
+fn taken(typer: &mut Typer<'_>, from: TypeId, step: &Step<'_>, passed: bool) -> Option<TypeId> {
     if let Step::Each(awaited) = step {
         return typer.item_of(from, *awaited);
+    }
+    // Of a value that is one of several, what the step takes from each.
+    if let Type::Union(members) = typer.types().get(from).clone() {
+        let each = members
+            .into_iter()
+            .map(|member| taken(typer, member, step, passed));
+        let each: Option<Vec<TypeId>> = each.collect();
+        return each.map(|each| typer.types_mut().union(each));
     }
     let (found, default) = match (typer.types().get(from).clone(), step) {
         (Type::Object(properties), Step::Key(key, default)) => {
             let property = properties.iter().find(|property| &property.key == key);
-            (property.map(|property| property.ty), default)
+            let missing = default.filter(|_| passed).map(|_| TypeId::UNDEFINED);
+            (property.map(|property| property.ty).or(missing), default)
         }
         (Type::Class(..), Step::Key(key, default)) => (typer.read(from, key), default),
         (Type::Dictionary(value), Step::Key(_, default)) => (
@@ -494,7 +530,7 @@ fn contributed(
     // A `let` and an object written into hold no literal types.
     let loose = !holder.constant || holder.mutated;
     match given {
-        Given::Declared(value, path) if path.is_empty() => {
+        Given::Declared(Origin::Value(value), path) if path.is_empty() => {
             let ty = held(typer, *value, holder);
             ty.map(|ty| if loose { typer.loosened(ty) } else { ty })
         }
@@ -505,9 +541,12 @@ fn contributed(
                 mutated: false,
                 fills: &[],
             };
-            let mut ty = held(typer, *value, &apart);
+            let (mut ty, passed) = match value {
+                Origin::Value(value) => (held(typer, *value, &apart), false),
+                Origin::Passed(slot) => (typer.facts.declarations.get(slot).copied(), true),
+            };
             for step in path {
-                ty = ty.and_then(|from| taken(typer, from, step));
+                ty = ty.and_then(|from| taken(typer, from, step, passed));
             }
             // What a pattern takes is no literal any more.
             let ty = ty.map(|ty| typer.widened(ty));
@@ -580,6 +619,7 @@ fn collected<'a, 't>(
     source: &'a SourceFile,
     tree: &'t SyntaxTree,
     bindings: &'a Bindings,
+    patterns: &'a BTreeMap<usize, usize>,
 ) -> Collector<'a, 't> {
     let spans = |starts: Vec<usize>| -> BTreeMap<usize, usize> {
         starts
@@ -607,6 +647,7 @@ fn collected<'a, 't>(
         ),
         given: BTreeMap::new(),
         handled: BTreeSet::new(),
+        patterns,
     };
     collector.collect(tree.root());
     collector
@@ -942,7 +983,7 @@ fn outgoing(
     (prepared, bindings): (&Prepared<'_>, &Bindings),
     known: &mut Facts,
     types: &mut Types,
-    calls: &[Call<'_>],
+    (calls, beyond): (&[Call<'_>], &[Beyond<'_>]),
 ) {
     let mut passed = Vec::new();
     let facts = known.clone();
@@ -950,12 +991,16 @@ fn outgoing(
     let imported = calls
         .iter()
         .filter(|call| bindings.declarations[call.callee].kind == DeclKind::Import);
-    for call in imported {
-        for (position, argument) in call.passed.iter().enumerate() {
+    let imported = imported.map(|call| (call.callee, 0, &call.passed));
+    let further = beyond.iter();
+    let further = further.map(|call| (call.callee, call.depth, &call.passed));
+    for (callee, depth, given) in imported.chain(further) {
+        for (position, argument) in given.iter().enumerate() {
             let ty = judge.type_of(*argument).map(|ty| judge.loosened(ty));
             passed.extend(ty.map(|ty| Passed {
-                callee: call.callee,
+                callee,
                 position,
+                depth,
                 site: Site {
                     path: Arc::clone(&judge.path),
                     span: element_span_of(argument),
@@ -1010,6 +1055,12 @@ pub(crate) struct Reading<'a> {
     uses: crate::mutation::Uses<'a>,
     functions: Vec<Declared<'a>>,
     calls: Vec<Call<'a>>,
+    /// The calls of what calls of its imports give.
+    beyond: Vec<Beyond<'a>>,
+    /// The function each of its functions gives, when it returns one by name.
+    returned: BTreeMap<usize, usize>,
+    /// What stands for each parameter that is a pattern, by where it begins.
+    patterns: BTreeMap<usize, usize>,
     /// Its classes, with every function and call of the file: found when it is
     /// first typed, by the classes its declarations are then said to name. Every
     /// typing of one reading is to say the same of them.
@@ -1023,7 +1074,8 @@ impl<'a> Reading<'a> {
         tree: &'a SyntaxTree,
         bindings: &'a Bindings,
     ) -> Self {
-        let collector = collected(source, tree, bindings);
+        let patterns = patterns_of(tree, bindings);
+        let collector = collected(source, tree, bindings, &patterns);
         // A binding written in a way that is not followed here has no type yet.
         let unfollowed = bindings.references.iter().filter(|reference| {
             reference.write && !collector.handled.contains(&reference.span.byte_start)
@@ -1038,17 +1090,21 @@ impl<'a> Reading<'a> {
                 .any(|given| matches!(given, Given::Declared(..)))
         });
         unknown.extend(undeclared.map(|(at, _)| *at));
-        let (functions, calls) = declared_in(source, tree, bindings);
+        let found = declared_in(source, tree, bindings, &patterns);
+        let given = collector.given;
         Self {
             source,
             tree,
             bindings,
             prepared: Prepared::new(source, tree, bindings),
-            given: collector.given,
+            given,
             unknown,
+            patterns,
             uses: uses_of(source, tree, bindings),
-            functions,
-            calls,
+            functions: found.functions,
+            calls: found.calls,
+            beyond: found.beyond,
+            returned: found.returned,
             classed: OnceCell::new(),
         }
     }
@@ -1059,6 +1115,22 @@ impl<'a> Reading<'a> {
     pub(crate) fn uses(&self) -> &crate::mutation::Uses<'a> {
         &self.uses
     }
+}
+
+/// What stands for each parameter of `functions` that is a pattern, by its
+/// function and its place.
+fn patterned(functions: &[Declared<'_>]) -> BTreeMap<(usize, usize), usize> {
+    let each = functions.iter().flat_map(|function| {
+        let plain = function
+            .parameters
+            .iter()
+            .filter(|parameter| !parameter.rest);
+        let slots = plain
+            .enumerate()
+            .filter_map(|(place, parameter)| Some((place, parameter.pattern?)));
+        slots.map(|(place, slot)| ((function.name, place), slot))
+    });
+    each.collect()
 }
 
 /// [`infer_bindings_with`], of a file that was read already.
@@ -1111,7 +1183,7 @@ pub(crate) fn infer_reading(
         }
     }
     let collected = reading.classed.get_or_init(|| {
-        let mut collected = classes_in(source, tree, bindings, &facts.class_of);
+        let mut collected = classes_in(source, tree, bindings, &facts.class_of, &reading.patterns);
         let of_classes = std::mem::replace(&mut collected.functions, reading.functions.clone());
         collected.functions.extend(of_classes);
         let of_classes = std::mem::replace(&mut collected.calls, reading.calls.clone());
@@ -1132,8 +1204,10 @@ pub(crate) fn infer_reading(
         .iter()
         .map(|function| (function.name, listed(function)))
         .collect();
+    facts.patterned = patterned(functions);
+    facts.returned.clone_from(&reading.returned);
     let facts = &facts;
-    let layout = memory.layout(tree.root(), bindings);
+    let layout = memory.layout(tree.root(), bindings, &reading.patterns);
     let inputs = Inputs {
         prepared,
         layout: &layout,
@@ -1160,7 +1234,12 @@ pub(crate) fn infer_reading(
             break settled;
         }
     };
-    outgoing((prepared, bindings), &mut known, types, calls);
+    outgoing(
+        (prepared, bindings),
+        &mut known,
+        types,
+        (calls, &reading.beyond),
+    );
     for at in unknown {
         known.declarations.remove(&at);
     }

@@ -3150,6 +3150,30 @@ mutated only in a test file is mutated program-wide.
 > 100% line and region coverage, `cargo mutants --in-diff` 163 caught, 0 missed, 36
 > unviable, 1 timeout (the outer settle loop made endless); 10 000 call sites are
 > checked against 2 500 for linear time.
+> **Since (2026-12-19), patterns and what a function gives (SPEC §3.2):** limit
+> (4) no longer holds of a destructured parameter. A parameter that is a pattern
+> is what every call passes for it, as a name is, and each name of the pattern
+> takes from that through the pattern (`Origin::Passed`, in `bindings.rs`): keys,
+> places, rests, nested patterns; a key with a default may be left out of a call,
+> and of a union each member is taken from. What stands for such a parameter is
+> an index past the declarations (`patterns_of`, `Facts::patterned`), before
+> those of the members of the classes, so its type and its call sites are kept,
+> remembered and passed between modules as those of a name. And limit (2) is
+> less: a call of what a function gives (`make()(2)`, or `made(2)` where `const
+> made = make()`) is a call of the function it returns, when all it returns is
+> one function declared by name (`Facts::returned`), as many calls deep as that
+> goes, and in another module too (`Passed::depth`). Not followed: an arrow
+> returned where it is written, one of several functions, a promise of one, a
+> `let`, a member. A parameter shown without a name is shown as `options`, as
+> `@param` names it. **What it showed:** typed at last, the counter of `ports/`
+> was wrong: an array holds one type, so the pair its stand-in for `useState`
+> gave was no pair (`E139`, `E138`). Both ports now take `{ value, set }`, which
+> their hosts make of React's pair (`docs/host-boundary.md`). **Limits:** the
+> factories of the ports themselves still have no signature: their stand-ins
+> are arrows inside an object literal, some of which only the calls inside the
+> factory could type; and a chain of names each given a call of the one before
+> may want more rounds than there are (`const d = two(5)` after `one = top()`,
+> `two = one()`), as before.
 
 **Scope.** Program-wide call-site collection per function (declaration, arrow, method,
 constructor) before bodies are checked; parameter type = union of argument types at all
@@ -5802,7 +5826,10 @@ not change the summary stops at that module; deleting a file.
 > **Since (2026-12-18):** what the passes found of a file stands while its text
 > is as it was, the inference did not type it again, its types are what they
 > were (but for classes it cannot come to), and the program exports what it did (`Checks`, in `report.rs`; `tests/recheck.rs` holds every check
-> against one from nothing, over random edits). On the generated program of
+> against one from nothing, over random edits, and since 2026-12-19 the case
+> the types were added for: a file typed twice in one inference, before a call
+> in another file is known and after, is as it was first typed once that call
+> is gone, so it is not typed again though its types are others). On the generated program of
 > 50 000 lines the check an editor waits for went from 1.8 s to 80 ms, for an
 > edit inside a function and for a class more in a file; `cargo bench` fails it
 > at 250 ms. **Limits:** loading, linking and inference are still gone through
@@ -5956,6 +5983,10 @@ hover on a generic shows the instantiation at that call.
 > (E201 for the CDN import, no JSX in the grammar, E150 for a parameter named
 > `Fragment`, E100 for `null` properties, E204 for `document`, E111 for an effect
 > that returns a cleanup on one path only), and where the line should fall.
+> **Since (2026-12-19):** the ports take `{ value, set }` from `useState`, which
+> their hosts make of the pair React gives: once a destructured parameter and
+> what a factory returns were typed (US-089), the pair was an array of one type
+> and the counter did not pass the checker.
 > **The audit** (`cargo test -p sjs-cli --test audit`): (1) every story is
 > marked complete, and every story `codes.txt` names is one; (2) every code has
 > a fixture that expects it, and a near miss: a fixture named `near-miss…` in a

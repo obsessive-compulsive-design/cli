@@ -132,7 +132,7 @@ fn a_predicate_over_another_parameter_and_one_that_calls_another() {
     );
     // A parameter that is no plain name is passed over; a predicate that calls
     // itself is followed only so far.
-    let text = "const second = ({ a }, x, ...rest) => x !== undefined\nfunction again(x) {\n  return again(x) && x !== undefined\n}\nconst a = second({ a: 1 }, v, v) ? v : 0\nconst b = again(v) ? v : 0\n";
+    let text = "const second = ({ k }, x, ...rest) => x !== undefined\nfunction again(x) {\n  return again(x) && x !== undefined\n}\nconst a = second({ k: 1 }, v, v) ? v : 0\nconst b = again(v) ? v : 0\n";
     assert_eq!(
         with(text, &["a", "b"]),
         ["number | string", "number | string"]

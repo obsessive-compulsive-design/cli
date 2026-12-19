@@ -8,7 +8,7 @@ it(
     const stopwatch = createStopwatch(
       {
         h: (type, props, children) => ({ type, props, children }),
-        useState: (first) => [first, () => undefined],
+        useState: (first) => ({ value: first, set: (_next) => undefined }),
         useEffect: (run) => {
           effects.push(run)
         },
@@ -46,12 +46,12 @@ it(
     const stopwatch = createStopwatch(
       {
         h: (type, props, children) => ({ type, props, children }),
-        useState: (first) => [
-          typeof first === "boolean" ? !first : first + 3,
-          (next) => {
+        useState: (first) => ({
+          value: typeof first === "boolean" ? !first : first + 3,
+          set: (next) => {
             set.push(next)
           },
-        ],
+        }),
         useEffect: (run) => {
           effects.push(run)
         },

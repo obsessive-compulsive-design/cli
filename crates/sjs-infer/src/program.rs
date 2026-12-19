@@ -113,9 +113,22 @@ fn sites_elsewhere(
         for passed in passed.into_iter().flatten() {
             let (home, function) = canonical(at, passed.callee);
             let declared = previous.get(paths[home]);
-            let parameters = declared.and_then(|inferred| inferred.facts.parameters.get(&function));
-            let parameter =
-                parameters.and_then(|list| list.get(passed.position).copied().flatten());
+            let facts = declared.map(|inferred| &inferred.facts);
+            // What is called may be what the import gives: the function it returns.
+            let mut function = Some(function);
+            for _ in 0..passed.depth {
+                let gives = facts.zip(function);
+                function =
+                    gives.and_then(|(facts, function)| facts.returned.get(&function).copied());
+            }
+            let Some(function) = function else {
+                continue;
+            };
+            let parameters = facts.and_then(|facts| facts.parameters.get(&function));
+            let named = parameters.and_then(|list| list.get(passed.position).copied().flatten());
+            // A pattern has no declaration: what stands for it has its sites.
+            let slot = facts.and_then(|facts| facts.patterned.get(&(function, passed.position)));
+            let parameter = named.or(slot.copied());
             if let Some(parameter) = parameter {
                 external[home]
                     .entry(parameter)

@@ -42,15 +42,25 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    pub(crate) fn new(root: NodeRef<'_>, bindings: &Bindings) -> Self {
+    /// `patterns` has what stands for each parameter that is a pattern, by where
+    /// the pattern begins: each is read as a declaration of its statement is.
+    pub(crate) fn new(
+        root: NodeRef<'_>,
+        bindings: &Bindings,
+        patterns: &BTreeMap<usize, usize>,
+    ) -> Self {
         let starts: Vec<usize> = crate::expressions::nodes(root)
             .map(|statement| statement.span().byte_start)
             .collect();
         let statement_of = |byte: usize| starts.partition_point(|start| *start <= byte).max(1) - 1;
         let count = starts.len().max(1);
         let declared = bindings.declarations.iter();
+        let declared = declared.map(|declaration| declaration.span.byte_start);
+        // What stands for a pattern comes after the declarations, in the order of
+        // the text, as the patterns are numbered.
         let homes: Vec<usize> = declared
-            .map(|declaration| statement_of(declaration.span.byte_start))
+            .chain(patterns.keys().copied())
+            .map(statement_of)
             .collect();
         let mut users: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); homes.len()];
         let mut needs: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); count];
@@ -84,6 +94,7 @@ impl Layout {
         let declarations = bindings.declarations.iter().enumerate();
         let mut declared: Vec<(usize, usize)> = declarations
             .map(|(at, declaration)| (declaration.span.byte_start, at))
+            .chain(patterns.iter().map(|(start, slot)| (*start, *slot)))
             .collect();
         declared.sort_unstable();
         let words = root.tokens().iter();
@@ -394,10 +405,15 @@ impl Memory {
     }
 
     /// The statements of the file, read once.
-    pub(crate) fn layout(&mut self, root: NodeRef<'_>, bindings: &Bindings) -> Rc<Layout> {
+    pub(crate) fn layout(
+        &mut self,
+        root: NodeRef<'_>,
+        bindings: &Bindings,
+        patterns: &BTreeMap<usize, usize>,
+    ) -> Rc<Layout> {
         let layout = self
             .layout
-            .get_or_insert_with(|| Rc::new(Layout::new(root, bindings)));
+            .get_or_insert_with(|| Rc::new(Layout::new(root, bindings, patterns)));
         Rc::clone(layout)
     }
 

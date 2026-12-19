@@ -11,7 +11,7 @@
  */
 export const createCounter = ({ h, useState, useEffect, fragment }) => {
   const counter = ({ start, onCount }) => {
-    const [count, setCount] = useState(start)
+    const { value: count, set: setCount } = useState(start)
     useEffect(
       () => {
         onCount(count)

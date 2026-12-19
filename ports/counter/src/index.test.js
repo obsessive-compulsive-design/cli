@@ -11,7 +11,7 @@ describe(
         const counter = createCounter(
           {
             h: (type, props, children) => ({ type, props, children }),
-            useState: (first) => [first, () => undefined],
+            useState: (first) => ({ value: first, set: (_next) => undefined }),
             useEffect: (run, deps) => {
               effects.push({ run, deps })
             },
@@ -45,12 +45,12 @@ describe(
         const counter = createCounter(
           {
             h: (type, props, children) => ({ type, props, children }),
-            useState: (first) => [
-              first + 5,
-              (next) => {
+            useState: (first) => ({
+              value: first + 5,
+              set: (next) => {
                 set.push(next)
               },
-            ],
+            }),
             useEffect: () => undefined,
             fragment: "fragment",
           },

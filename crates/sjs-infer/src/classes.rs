@@ -179,6 +179,8 @@ struct Names<'a> {
     bindings: &'a Bindings,
     declared_at: BTreeMap<usize, usize>,
     referenced_at: BTreeMap<usize, usize>,
+    /// What stands for each parameter that is a pattern.
+    patterns: &'a BTreeMap<usize, usize>,
 }
 
 impl Names<'_> {
@@ -254,7 +256,7 @@ impl Names<'_> {
         } else {
             found.extent
         };
-        let parameters = parameters_of(member, &self.declared_at);
+        let parameters = parameters_of(member, &self.declared_at, self.patterns);
         let taken = parameters.first().and_then(|first| first.declaration);
         let what = match member.kind() {
             NodeKind::ClassField => {
@@ -316,6 +318,7 @@ pub(crate) fn classes_in<'t>(
     tree: &'t SyntaxTree,
     bindings: &Bindings,
     class_of: &BTreeMap<usize, ClassId>,
+    patterns: &BTreeMap<usize, usize>,
 ) -> Collected<'t> {
     let declarations = bindings.declarations.iter();
     let references = bindings.references.iter();
@@ -324,13 +327,14 @@ pub(crate) fn classes_in<'t>(
         bindings,
         declared_at: places(declarations.map(|d| d.span.byte_start)),
         referenced_at: places(references.map(|r| r.span.byte_start)),
+        patterns,
     };
     let mut found = Collected {
         classes: Vec::new(),
         functions: Vec::new(),
         calls: Vec::new(),
         keys: BTreeMap::new(),
-        extent: bindings.declarations.len(),
+        extent: bindings.declarations.len() + patterns.len(),
     };
     let mut pending = vec![tree.root()];
     while let Some(node) = pending.pop() {

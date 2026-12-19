@@ -258,7 +258,9 @@ pub fn types_document(
                     let labels: Vec<&str> = parameters
                         .into_iter()
                         .flatten()
-                        .map(|parameter| parameter.map_or("_", |at| declarations[at].name.as_str()))
+                        .map(|parameter| {
+                            parameter.map_or("options", |at| declarations[at].name.as_str())
+                        })
                         .collect();
                     let class = |class: ClassId| {
                         let name = home.facts.class_names.get(&class);

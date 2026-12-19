@@ -317,7 +317,7 @@ fn named_elsewhere(known: &Known<'_>, declaration: usize) -> Option<Vec<String>>
             names
                 .map(|parameter| {
                     parameter
-                        .map_or("_", |at| declarations[at].name.as_str())
+                        .map_or("options", |at| declarations[at].name.as_str())
                         .to_owned()
                 })
                 .collect()
