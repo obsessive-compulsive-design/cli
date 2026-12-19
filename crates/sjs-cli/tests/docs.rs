@@ -224,34 +224,3 @@ fn an_example_is_checked_against_its_module_and_what_is_wrong_is_found_at_the_ex
         assert!(tested.contains(line), "{line}: {tested}");
     }
 }
-
-#[test]
-fn dts_writes_what_each_module_exports_as_typescript_reads_it() {
-    let counter = "/**\n * A count that goes up.\n *\n * @field count How many.\n */\nexport class Counter {\n  count = 0\n\n  /**\n   * One more.\n   *\n   * @returns The count.\n   */\n  up() {\n    this.count += 1\n    return this.count\n  }\n}\n";
-    // A function, one that takes what a host passes, a constant, a value of an
-    // ambient class, a function nothing calls, which is generic, and one that
-    // inference has no type for.
-    let index = "import { Counter } from \"./counter.js\"\n\n/**\n * The longer of two texts.\n *\n * @param left One.\n * @param right The other.\n * @returns The longer, or the first.\n */\nexport const longer = (left, right) => (right.length > left.length ? right : left)\n\n/**\n * Says the time.\n *\n * @param log Where to say it.\n * @param now The time.\n * @returns The count of what was said.\n */\nexport const say = (log, now) => {\n  log(`at ${String(now())}`)\n  return new Counter().up()\n}\n\n/**\n * A text as bytes.\n *\n * @param text The text.\n * @returns Its bytes.\n */\nexport const bytes = (text) => new TextEncoder().encode(text)\n\n/**\n * Nothing calls this.\n *\n * @param value Anything.\n * @returns The same.\n */\nexport const same = (value) => value\n\n/**\n * A counter, and what it counts by.\n *\n * @param options What to count with.\n * @param options.step How much at a time.\n * @returns Both.\n */\nexport const counting = ({ step }) => ({ counter: new Counter(), step })\n\n/** The longer of two. */\nexport const LONGER = longer(\"a\", \"bc\")\n\n/** Two bytes. */\nexport const pair = bytes(\"ab\")\n";
-    let dir = project(index);
-    fs::remove_file(dir.path().join("src/one.js")).expect("removed");
-    dir.write("src/counter.js", counter).expect("a file");
-    dir.write("src/data.json", "{ \"depth\": 1 }\n")
-        .expect("a file");
-    let out = dir.path().to_string_lossy().into_owned();
-    let (code, said, err) = sjs(&dir, &["docs", "--format", "dts", "--out", &out]);
-    assert_eq!((code, err.as_str()), (EXIT_OK, ""), "{said}");
-    let read = |name: &str| fs::read_to_string(dir.path().join(name)).expect("a file");
-    assert_eq!(
-        read("src/index.d.ts"),
-        "// Written by `sjs docs --format dts` from the types inferred of src/index.js.\nexport declare const LONGER: string\nexport declare function bytes(text: string): Uint8Array\n// Not inferred.\nexport declare const counting: any\nexport declare function longer(left: string, right: string): string\nexport declare const pair: Uint8Array\nexport declare function same<T>(value: T): T\nexport declare function say<T, U>(log: (a: string) => T, now: () => U): number\n",
-        "beside its module, when the project is where they are written"
-    );
-    assert_eq!(
-        read("src/counter.d.ts"),
-        "// Written by `sjs docs --format dts` from the types inferred of src/counter.js.\nexport declare class Counter {\n  constructor(...given: any[])\n  [member: string]: any\n}\n"
-    );
-    // Nothing else is written, and no source is touched.
-    assert_eq!(read("src/index.js"), index);
-    assert!(!dir.path().join("index.html").exists());
-    assert!(!dir.path().join("src/data.d.ts").exists(), "a script alone");
-}

@@ -439,9 +439,6 @@ pub struct Built {
     pub types: String,
     /// Every module, a JSON module too: where it is, and its path in the project.
     pub modules: Vec<(PathBuf, String)>,
-    /// A declaration file for each script, by the path of the script: what it
-    /// exports, as TypeScript reads it ([`sjs_infer::declarations`]).
-    pub declarations: Vec<(String, String)>,
 }
 
 /// [`checked_program`], with the `types.json` of the program and where each of its
@@ -542,7 +539,6 @@ pub fn built_loaded(
         .modules()
         .map(|module| (module.path.clone(), module.name.clone()));
     Built {
-        declarations: sjs_infer::declarations(graph, &links, &inferred, &types),
         document: report,
         files,
         types: document.to_json(),

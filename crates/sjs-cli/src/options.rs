@@ -44,8 +44,6 @@ pub enum DocsFormat {
     Html,
     /// One Markdown file per module plus an index.
     Md,
-    /// A TypeScript declaration file per module, for the hosts of the program.
-    Dts,
 }
 
 /// The values specific to one command, already validated.
@@ -345,8 +343,7 @@ fn specific(invocation: &Invocation) -> Result<CommandOptions, UsageError> {
             format: match value("--format") {
                 None | Some("html") => DocsFormat::Html,
                 Some("md") => DocsFormat::Md,
-                Some("dts") => DocsFormat::Dts,
-                Some(other) => return Err(invalid(command, "--format", other, "html, md or dts")),
+                Some(other) => return Err(invalid(command, "--format", other, "html or md")),
             },
         },
         Command::Help => CommandOptions::Help,
@@ -760,12 +757,7 @@ mod tests {
                 format: DocsFormat::Html
             }
         );
-        let formats = [
-            ("html", DocsFormat::Html),
-            ("md", DocsFormat::Md),
-            ("dts", DocsFormat::Dts),
-        ];
-        for (name, format) in formats {
+        for (name, format) in [("html", DocsFormat::Html), ("md", DocsFormat::Md)] {
             assert_eq!(
                 ok(&["docs", "--format", name], dir.path()).specific,
                 CommandOptions::Docs { format },

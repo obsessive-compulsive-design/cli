@@ -154,11 +154,7 @@ const MAP_FLAGS: &[FlagSpec] = &[
     QUIET,
 ];
 const DOCS_FLAGS: &[FlagSpec] = &[
-    valued!(
-        "--format",
-        "<fmt>",
-        "html (default), md, or dts: a TypeScript declaration file for each module",
-    ),
+    valued!("--format", "<fmt>", "html (default) or md"),
     valued!("--out", "<dir>", "output directory (default docs/)"),
     JSON,
     QUIET,

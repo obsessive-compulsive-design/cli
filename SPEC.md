@@ -639,7 +639,7 @@ Each removal is either a duplicate of a kept construct or a hole in static infer
 | `sjs format [entries…] [--write] [--check]`                                                            | parser only                           | with `--write`: the canonical layout, S020/S021 excluded; otherwise nothing | files that would change, capped at 255 |
 | `sjs test [entries…] [--no-coverage] [--ci] [--reporter …] [--coverage-lines N --coverage-branches N]` | all six, then the runner              | coverage report under `--out`                                               | failed files, capped at 255            |
 | `sjs map [entries…] [--format html\|json\|dot\|md] [--out map]`                                        | parser, binder, inference             | the map in the chosen format                                                | 0 if no E-code, else 1                 |
-| `sjs docs [entries…] [--format html\|md\|dts] [--out docs]`                                           | all six                               | the generated site or markdown tree                                         | 0 if no E-code, else 1                 |
+| `sjs docs [entries…] [--format html\|md] [--out docs]`                                                 | all six                               | the generated site or markdown tree                                         | 0 if no E-code, else 1                 |
 | `sjs help [command]`                                                                                   | none                                  | nothing                                                                     | 0                                      |
 | sjs lsp                                                                                                | all six, incremental, on stdin/stdout | nothing; edits are returned to the editor, never applied                    | 0 on clean shutdown                    |
 
@@ -703,7 +703,6 @@ A tag the table does not list is `E401 unknown-doc-tag`. A `@param` naming a par
 - An index page: the dependency layering from `map`, every export with its summary, and a search box (html only).
 - Inferred signatures use a readable notation: `greet(name: string, opts: { loud: boolean }): string`, `parse(text: string): { ok: true, value: Config } | { ok: false, error: ParseError }`. The notation is output only; it is never accepted as input anywhere.
 - `md` output is one file per module plus `index.md`, designed to be committed and viewed in a repository browser; `html` is a self-contained static site.
-- `dts` output is for the hosts of the program (§5.2), which the compiler does not check: one TypeScript declaration file per module, `src/index.d.ts` for `src/index.js` under `--out`, declaring each export with its inferred type as TypeScript writes it (`int32` is `number`; a class is declared loosely and an instance of a class of the program is `object`; an export with no inferred type is `any`). With `--out .` each file is beside its module, where an editor or `tsc --checkJs` finds it, and a host that passes the wrong thing to the program is told so. The files are output only: the compiler never reads a declaration file.
 
 Because `@example` blocks are real tests, `sjs test` includes them and `sjs docs` shows their status; an example that fails to compile fails the docs build.
 

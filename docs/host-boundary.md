@@ -103,36 +103,6 @@ What it showed that the components had not:
   some eighty lines, and every branch of it is run by its tests (`sjs test` reports
   the coverage of each line and branch as 100%).
 
-## Checking the host against the program
-
-`sjs` does not read a host file, but it knows what the program takes, and can say
-so in a form that another checker reads. `sjs docs --format dts --out .` writes a
-TypeScript declaration file beside each module (`src/index.d.ts` for
-`src/index.js`), with each export as inference found it:
-
-```ts
-export declare function longer(left: string, right: string): string
-export declare function say<T, U>(log: (a: string) => T, now: () => U): number
-```
-
-A host that begins with `// @ts-check` is then checked by the editor, or by
-`tsc --checkJs`, wherever it calls into the program: a text where a number is taken,
-an argument too few, a key the result does not have. Nothing of this is part of the
-program: the compiler never reads a declaration file, and a `.d.ts` beneath `src` is
-no module.
-
-What it does not do:
-
-- An export inference has no type for is declared `any`, under a comment that says
-  so. A factory that takes what its host passes as one object of options
-  (`createCounter({ h, useState, … })`) is such an export today, so the two React
-  ports get no check from this; the functions of a module that take their host's
-  functions one by one, as `say` above, do.
-- A class is declared loosely (it is constructed, and has members), and an instance
-  of a class of the program is an `object`.
-- The files are written when asked, and are as old as the last time: write them
-  again when the program changes.
-
 ## Where the line should fall
 
 1. **Put the platform in the host and the decisions in the module.** The counter's rule

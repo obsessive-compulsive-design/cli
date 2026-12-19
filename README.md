@@ -123,10 +123,6 @@ The codes with the most findings come first, and each says whether the formatter
 apply it for you. A file that nothing imports is reported as unreachable and checked
 all the same, so the report covers everything beneath `src`.
 
-To have an editor check a host file's calls into the program, write TypeScript
-declarations of what each module exports with `sjs docs --format dts --out .`, and begin
-the host with `// @ts-check`.
-
 Three worked ports are in the repository: two React components in [ports/](ports), and
 the message framing of the VS Code extension, which was ordinary JavaScript before it
 was ported ([editors/vscode/framing](editors/vscode/framing)).

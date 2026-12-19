@@ -44,22 +44,13 @@ pub(crate) fn run(
     let mut docs = sjs_docs::docs_of(&graph, &links, &options.entries);
     run_examples(&graph, &mut docs, vars);
     let out = options.out.clone().unwrap_or(base.join("docs"));
-    let written = match options.specific {
-        CommandOptions::Docs {
-            format: DocsFormat::Md,
-        } => docs.to_markdown(),
-        // What each module exports, for its hosts: `src/index.d.ts` of
-        // `src/index.js`, which is beside it when `--out` is the project.
-        CommandOptions::Docs {
-            format: DocsFormat::Dts,
-        } => {
-            let named = built.declarations.iter().map(|(module, text)| {
-                let stem = module.strip_suffix(".js").unwrap_or(module);
-                (format!("{stem}.d.ts"), text.clone())
-            });
-            named.collect()
-        }
-        _ => docs.to_html(),
+    let markdown = CommandOptions::Docs {
+        format: DocsFormat::Md,
+    };
+    let written = if options.specific == markdown {
+        docs.to_markdown()
+    } else {
+        docs.to_html()
     };
     for (name, text) in written {
         put(&out.join(name), &From::Text(&text))?;

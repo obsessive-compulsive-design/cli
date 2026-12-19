@@ -81,7 +81,7 @@ mod typed_arrays;
 
 pub use at::{call_at, hover_at, Elsewhere, Hovered, Signed};
 pub use bindings::{infer_bindings, infer_bindings_with};
-pub use document::{declarations, types_document, types_json, KINDS};
+pub use document::{types_document, types_json, KINDS};
 pub use expressions::{check_expressions, ClassFacts, Facts, Others, Shared, Typer};
 pub use frozen::freeze_candidates;
 pub use functions::{Passed, Site};

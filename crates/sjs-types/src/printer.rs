@@ -8,9 +8,6 @@ use crate::{Builtin, ClassId, Function, Literal, Property, Type, TypeId, Types, 
 pub struct Printer<'a> {
     types: &'a Types,
     class: &'a dyn Fn(ClassId) -> String,
-    /// Whether the types are written as TypeScript reads them
-    /// ([`Printer::typescript`]).
-    typescript: bool,
 }
 
 /// A string as JavaScript writes one, in double quotes.
@@ -51,26 +48,7 @@ impl<'a> Printer<'a> {
     /// A printer of `types` that names each class by `class`.
     #[must_use]
     pub fn new(types: &'a Types, class: &'a dyn Fn(ClassId) -> String) -> Self {
-        Self {
-            types,
-            class,
-            typescript: false,
-        }
-    }
-
-    /// A printer of `types` that writes what TypeScript reads, for a declaration
-    /// file a host is checked against (SPEC.md §5.2): the notation is TypeScript's
-    /// but for an `int32`, which is a `number` there; a function that is a type,
-    /// which has an arrow before what it returns; the marks of a key, which
-    /// TypeScript has none of; and the type arguments of a class, which are left
-    /// out, a class being whatever `class` says it is, and no more.
-    #[must_use]
-    pub fn typescript(types: &'a Types, class: &'a dyn Fn(ClassId) -> String) -> Self {
-        Self {
-            types,
-            class,
-            typescript: true,
-        }
+        Self { types, class }
     }
 
     /// The type in the notation: `string | undefined`, `{ ok: true, value: Config }`,
@@ -83,7 +61,6 @@ impl<'a> Printer<'a> {
         };
         match self.types.get(id) {
             Type::Number => "number".to_owned(),
-            Type::Int32 if self.typescript => "number".to_owned(),
             Type::Int32 => "int32".to_owned(),
             Type::BigInt => "bigint".to_owned(),
             Type::String => "string".to_owned(),
@@ -92,17 +69,7 @@ impl<'a> Printer<'a> {
             Type::Undefined => "undefined".to_owned(),
             Type::Unknown => "unknown".to_owned(),
             Type::Never => "never".to_owned(),
-            Type::Literal(Literal::Number(value)) => {
-                // TypeScript has no literal type for what is no numeral: `NaN`, an
-                // infinity.
-                let text = value.text();
-                let numeral = text.ends_with(|last: char| last.is_ascii_digit());
-                if self.typescript && !numeral {
-                    "number".to_owned()
-                } else {
-                    text
-                }
-            }
+            Type::Literal(Literal::Number(value)) => value.text(),
             Type::Literal(Literal::BigInt(value)) => format!("{}n", value.decimal()),
             Type::Literal(Literal::String(value)) => quoted(value),
             Type::Literal(Literal::Boolean(value)) => value.to_string(),
@@ -117,10 +84,8 @@ impl<'a> Printer<'a> {
                 format!("{readonly}{}[]", self.element(*element))
             }
             Type::Tuple(elements) => format!("[{}]", list(elements)),
-            Type::Function(function) => self.function(function, &[], self.typescript),
-            Type::Class(class, arguments) if arguments.is_empty() || self.typescript => {
-                (self.class)(*class)
-            }
+            Type::Function(function) => self.function(function, &[]),
+            Type::Class(class, arguments) if arguments.is_empty() => (self.class)(*class),
             Type::Class(class, arguments) => {
                 format!("{}<{}>", (self.class)(*class), list(arguments))
             }
@@ -167,9 +132,7 @@ impl<'a> Printer<'a> {
     #[must_use]
     pub fn signature(&self, name: &str, params: &[&str], id: TypeId) -> String {
         match self.types.get(id) {
-            Type::Function(function) => {
-                format!("{name}{}", self.function(function, params, false))
-            }
+            Type::Function(function) => format!("{name}{}", self.function(function, params)),
             _ => format!("{name}: {}", self.print(id)),
         }
     }
@@ -208,7 +171,6 @@ impl<'a> Printer<'a> {
             _ => is_literal(&property.ty),
         };
         let mark = match (property.literal, literal) {
-            _ if self.typescript => "",
             (true, false) => "literal ",
             (false, true) => "mutable ",
             _ => "",
@@ -222,9 +184,8 @@ impl<'a> Printer<'a> {
     }
 
     /// `<T>(a: T, b?: U, ...rest: V[]): R`, the parameters named by `names` as far as
-    /// they go and by their place after that; with an arrow before what it returns
-    /// when `arrow`, as TypeScript writes a function that is a type.
-    fn function(&self, function: &Function, names: &[&str], arrow: bool) -> String {
+    /// they go and by their place after that.
+    fn function(&self, function: &Function, names: &[&str]) -> String {
         let params = self.listed(function, names);
         let variables: Vec<String> = function.type_params.iter().map(|v| variable(*v)).collect();
         let generic = if variables.is_empty() {
@@ -232,9 +193,8 @@ impl<'a> Printer<'a> {
         } else {
             format!("<{}>", variables.join(", "))
         };
-        let gives = if arrow { " =>" } else { ":" };
         format!(
-            "{generic}({}){gives} {}",
+            "{generic}({}): {}",
             params.join(", "),
             self.print(function.returns)
         )
